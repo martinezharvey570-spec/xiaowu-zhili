@@ -297,6 +297,12 @@ let bootSeeded = false;
 let bootPromise = null;
 let schemaInitialized = false;
 
+// 通知列表短 TTL 内存缓存（隔离实例级，20 秒）：/api/sync/boot 与 /api/notices 高频读取不再每次打 D1；通知写操作即时失效
+let __noticesListCache = null;
+const NOTICES_CACHE_TTL_MS = 20000;
+// 知识库目录列表短 TTL 缓存（按部门维度，30 秒）：避免重复合并/序列化 40KB 目录；自定义制度变更时清空
+const __kbListCache = new Map();
+
 async function ensureSchema(env) {
     if (schemaInitialized) return;
     try {
@@ -1941,6 +1947,7 @@ function buildDocCatalog(chunks) {
 let _customKbCache = { docs: null, exp: 0 };
 function invalidateCustomKnowledgeCache() {
     _customKbCache = { docs: null, exp: 0 };
+    __kbListCache.clear();
 }
 
 async function loadCustomKnowledgeDocs(env, { bypassCache = false } = {}) {
@@ -5562,11 +5569,16 @@ async function handleNoticeRoutes(reqCtx) {
                     whereClauses.push("(lower(n.title) LIKE ? ESCAPE '\\' OR lower(n.body) LIKE ? ESCAPE '\\' OR lower(n.category) LIKE ? ESCAPE '\\' OR lower(n.audience) LIKE ? ESCAPE '\\')");
                     bindings.push(likePat, likePat, likePat, likePat);
                 }
+                const useCache = !whereClauses.length; // 无筛选条件的默认列表才走缓存
+                if (useCache && __noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS) {
+                    return json(__noticesListCache.data, 200, headers);
+                }
                 const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")} ` : "";
                 const stmt = env.DB.prepare(
                     `SELECT n.*, COALESCE(u.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users u ON u.id=n.publisher_id ${whereSql}ORDER BY n.created_at DESC LIMIT 200`
                 );
                 const { results = [] } = await (bindings.length ? stmt.bind(...bindings).all() : stmt.all());
+                if (useCache) __noticesListCache = { ts: Date.now(), data: results };
                 return json(results, 200, headers);
             }
 
@@ -5612,6 +5624,8 @@ async function handleNoticeRoutes(reqCtx) {
                     }
                 }
 
+                __noticesListCache = null;
+
                 return json({ id: noticeId, message: "通知发布成功" }, 201, headers);
             }
 
@@ -5645,6 +5659,8 @@ async function handleNoticeRoutes(reqCtx) {
                     ).bind(title, deadline, id)
                 ]);
 
+                __noticesListCache = null;
+
                 return json({ ok: true, id, message: "通知更新成功" }, 200, headers);
             }
 
@@ -5660,6 +5676,8 @@ async function handleNoticeRoutes(reqCtx) {
                     env.DB.prepare("DELETE FROM tasks WHERE notice_id=?").bind(id),
                     env.DB.prepare("DELETE FROM notices WHERE id=?").bind(id)
                 ]);
+
+                __noticesListCache = null;
 
                 return json({ ok: true, message: "通知删除成功" }, 200, headers);
             }
@@ -5946,13 +5964,18 @@ async function handleKnowledgeRoutes(reqCtx) {
                 const list = dept && dept !== "all"
                     ? allDocs.filter(d => d.dept === dept)
                     : allDocs;
-
-                return json({
+                const kbCacheKey = dept || "all";
+                const kbCached = __kbListCache.get(kbCacheKey);
+                if (kbCached && Date.now() - kbCached.ts < 30000) return json(kbCached.payload, 200, headers);
+                const kbPayload = {
                     total_docs: totalDocsCount,
                     custom_count: customDocs.length,
                     total_chunks: getKnowledgeEngine().chunks.length + customDocs.length,
                     docs: list
-                }, 200, headers);
+                };
+                if (__kbListCache.size > 60) __kbListCache.clear();
+                __kbListCache.set(kbCacheKey, { ts: Date.now(), payload: kbPayload });
+                return json(kbPayload, 200, headers);
             }
 
             if (path === "/api/knowledge/custom" && request.method === "POST") {
