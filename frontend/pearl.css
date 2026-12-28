@@ -42,6 +42,32 @@
   --pearl-danger-bg: radial-gradient(125% 95% at 24% 0%, rgba(254, 202, 202, 0.30) 0%, rgba(254, 202, 202, 0.05) 54%, transparent 72%), linear-gradient(150deg, #ef4444 0%, #dc2626 54%, #b91c1c 100%);
   --pearl-danger-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.20), inset 0 -2px 5px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(153, 27, 27, 0.20), 0 4px 12px -3px rgba(220, 38, 38, 0.30);
 
+  /* ---- 彩色宝石（与超级课表同一配方：斜向高光 + 155° 三段渐变 + 白内环 + 彩色柔光） ---- */
+  --pearl-gem-blue: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%);
+  --pearl-gem-blue-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(15, 23, 42, 0.24), 0 6px 16px -4px rgba(37, 99, 235, 0.38);
+  --pearl-gem-green: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #34d399 0%, #10b981 52%, #047857 100%);
+  --pearl-gem-green-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(6, 78, 59, 0.26), 0 6px 16px -4px rgba(16, 185, 129, 0.38);
+  --pearl-gem-red: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fb7185 0%, #ef4444 50%, #dc2626 100%);
+  --pearl-gem-red-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(127, 29, 29, 0.30), 0 6px 16px -4px rgba(220, 38, 38, 0.38);
+  --pearl-gem-amber: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%);
+  --pearl-gem-amber-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(120, 53, 15, 0.25), 0 6px 16px -4px rgba(245, 158, 11, 0.38);
+  --pearl-gem-cyan: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #22d3ee 0%, #06b6d4 52%, #0e7490 100%);
+  --pearl-gem-cyan-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(22, 78, 99, 0.26), 0 6px 16px -4px rgba(6, 182, 212, 0.38);
+  --pearl-gem-purple: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #a78bfa 0%, #8b5cf6 52%, #6d28d9 100%);
+  --pearl-gem-purple-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(76, 29, 149, 0.28), 0 6px 16px -4px rgba(139, 92, 246, 0.38);
+
+  /* 浅色 tint 宝石（供选项行 / 备注 / 标签等大面积或小胶囊使用，保证文字对比度） */
+  --pearl-tint-blue-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 70%), linear-gradient(155deg, rgba(96, 165, 250, 0.32) 0%, rgba(59, 130, 246, 0.18) 55%, rgba(37, 99, 235, 0.14) 100%);
+  --pearl-tint-blue-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.36), inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(37, 99, 235, 0.25);
+  --pearl-tint-green-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 70%), linear-gradient(155deg, rgba(52, 211, 153, 0.32) 0%, rgba(16, 185, 129, 0.20) 55%, rgba(4, 120, 87, 0.16) 100%);
+  --pearl-tint-green-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(16, 185, 129, 0.25);
+  --pearl-tint-red-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 70%), linear-gradient(155deg, rgba(251, 113, 133, 0.30) 0%, rgba(239, 68, 68, 0.18) 55%, rgba(220, 38, 38, 0.14) 100%);
+  --pearl-tint-red-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.40), inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(220, 38, 38, 0.24);
+  --pearl-tint-amber-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 70%), linear-gradient(155deg, rgba(251, 191, 36, 0.34) 0%, rgba(245, 158, 11, 0.20) 55%, rgba(217, 119, 6, 0.16) 100%);
+  --pearl-tint-amber-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.40), inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(245, 158, 11, 0.25);
+  --pearl-tint-purple-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.50) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 70%), linear-gradient(155deg, rgba(167, 139, 250, 0.30) 0%, rgba(139, 92, 246, 0.18) 55%, rgba(109, 40, 217, 0.14) 100%);
+  --pearl-tint-purple-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.40), inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 4px 12px -4px rgba(139, 92, 246, 0.24);
+
   /* ---- 模糊与动效 ---- */
   --pearl-blur-l1: 16px;
   --pearl-blur-l2: 26px;
@@ -102,6 +128,18 @@ html.dark,
 
   --pearl-primary-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.18), inset 0 -2px 5px rgba(0, 0, 0, 0.30), 0 0 0 1px rgba(96, 165, 250, 0.30), 0 4px 12px -3px rgba(37, 99, 235, 0.40);
   --pearl-danger-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.14), inset 0 -2px 5px rgba(0, 0, 0, 0.30), 0 0 0 1px rgba(248, 113, 113, 0.26), 0 4px 12px -3px rgba(220, 38, 38, 0.36);
+
+  /* 深色 tint 宝石：压低白色高光、增强色环 */
+  --pearl-tint-blue-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 52%, transparent 70%), linear-gradient(155deg, rgba(59, 130, 246, 0.34) 0%, rgba(37, 99, 235, 0.24) 55%, rgba(29, 78, 216, 0.22) 100%);
+  --pearl-tint-blue-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  --pearl-tint-green-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 52%, transparent 70%), linear-gradient(155deg, rgba(52, 211, 153, 0.30) 0%, rgba(16, 185, 129, 0.22) 55%, rgba(4, 120, 87, 0.20) 100%);
+  --pearl-tint-green-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  --pearl-tint-red-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 52%, transparent 70%), linear-gradient(155deg, rgba(248, 113, 113, 0.32) 0%, rgba(220, 38, 38, 0.22) 55%, rgba(185, 28, 28, 0.20) 100%);
+  --pearl-tint-red-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  --pearl-tint-amber-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.03) 52%, transparent 70%), linear-gradient(155deg, rgba(251, 191, 36, 0.30) 0%, rgba(245, 158, 11, 0.22) 55%, rgba(217, 119, 6, 0.20) 100%);
+  --pearl-tint-amber-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.45);
+  --pearl-tint-purple-bg: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.03) 52%, transparent 70%), linear-gradient(155deg, rgba(167, 139, 250, 0.30) 0%, rgba(139, 92, 246, 0.22) 55%, rgba(109, 40, 217, 0.20) 100%);
+  --pearl-tint-purple-shadow: inset 0 0 0 1px rgba(167, 139, 250, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px -4px rgba(0, 0, 0, 0.45);
 
   --status-ok: #34d399;
   --status-ok-bg: rgba(52, 211, 153, 0.14);

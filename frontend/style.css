@@ -7249,23 +7249,22 @@ button.danger:hover, .danger:hover, .sched-btn-danger:hover {
 }
 button.danger:active, .danger:active, .sched-btn-danger:active { transform: scale(0.965); }
 .tag, .due-tag {
-  background: radial-gradient(120% 80% at 25% 0%, rgba(255, 255, 255, 0.72) 0%, transparent 60%), linear-gradient(180deg, rgba(239, 246, 255, 0.92) 0%, rgba(219, 234, 254, 0.78) 100%) !important;
-  border: 1px solid rgba(59, 130, 246, 0.18) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.75), 0 2px 6px rgba(21, 94, 239, 0.08) !important;
+  /* 彩色宝石（tint）：与超级课表同配方的浅色宝石，明暗由 pearl.css token 自动适配 */
+  background: var(--pearl-tint-blue-bg) !important;
+  border: 0 !important;
+  box-shadow: var(--pearl-tint-blue-shadow) !important;
 }
 .tag.star-tag, .due-tag.soon {
-  background: radial-gradient(120% 80% at 25% 0%, rgba(255, 255, 255, 0.72) 0%, transparent 60%), linear-gradient(180deg, rgba(255, 251, 235, 0.94) 0%, rgba(254, 243, 199, 0.80) 100%) !important;
-  border-color: rgba(245, 158, 11, 0.25) !important;
+  background: var(--pearl-tint-amber-bg) !important;
+  border-color: transparent !important;
+  box-shadow: var(--pearl-tint-amber-shadow) !important;
 }
 .due-tag.overdue {
-  background: radial-gradient(120% 80% at 25% 0%, rgba(255, 255, 255, 0.70) 0%, transparent 60%), linear-gradient(180deg, rgba(254, 242, 242, 0.94) 0%, rgba(254, 226, 226, 0.82) 100%) !important;
-  border-color: rgba(239, 68, 68, 0.26) !important;
+  background: var(--pearl-tint-red-bg) !important;
+  border-color: transparent !important;
+  box-shadow: var(--pearl-tint-red-shadow) !important;
 }
-html.dark .tag, html.dark .due-tag {
-  background: linear-gradient(180deg, rgba(59, 130, 246, 0.24) 0%, rgba(37, 99, 235, 0.16) 100%) !important;
-  border-color: rgba(96, 165, 250, 0.28) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
-}
+/* 标签暗色由 pearl.css 的 tint 宝石 token 自动适配，不再单独覆写配方 */
 .sidebottom button {
   border-radius: 999px !important;
   transition: background 0.16s ease, transform 0.14s var(--lg-spring), box-shadow 0.16s ease;
@@ -11548,16 +11547,9 @@ body.on-ai-page #aiPage .sug-nav-btn, #aiPage .sug-nav-btn {
   gap: 8px;
 }
 #knowledgePage .knowledge-card .tag.custom-kb-tag, .knowledge-card-top .tag.custom-kb-tag, .tag.custom-kb-tag {
-  background: rgba(16, 185, 129, 0.14) !important;
-  color: #047857 !important;
-  border-color: rgba(16, 185, 129, 0.28) !important;
-  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.24) !important;
-}
+  background: var(--pearl-tint-green-bg) !important; color: #047857 !important; border-color: transparent !important; box-shadow: var(--pearl-tint-green-shadow) !important; }
 html.dark #knowledgePage .knowledge-card .tag.custom-kb-tag, html.dark .knowledge-card-top .tag.custom-kb-tag, html.dark .tag.custom-kb-tag {
-  background: rgba(16, 185, 129, 0.22) !important;
-  color: #6ee7b7 !important;
-  border-color: rgba(110, 231, 183, 0.28) !important;
-}
+  background: var(--pearl-tint-green-bg) !important; color: #6ee7b7 !important; border-color: transparent !important; box-shadow: var(--pearl-tint-green-shadow) !important; }
 .outline.danger-soft { color: #e11d48 !important; }
 .np-custom-form {
   display: grid;

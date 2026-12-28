@@ -300,13 +300,54 @@ header.topbar,
 }
 .go,
 button.go {
-  /* 与主站主行动一致：冰蓝（pearl.css --pearl-primary-*） */
-  background: var(--pearl-primary-bg) !important;
-  box-shadow: var(--pearl-primary-shadow) !important;
+  /* 与主站主行动一致：蓝宝石（pearl gem-blue，与超级课表同配方） */
+  background: var(--pearl-gem-blue) !important;
+  box-shadow: var(--pearl-gem-blue-shadow) !important;
   color: #ffffff !important;
   border: 0 !important;
 }
 button.go:hover { filter: brightness(1.04); }
+
+/* ===== 彩色宝石统一（与超级课表同配方，token 来自 pearl.css 自动明暗适配） ===== */
+/* 看解析 / 收起解析 / 核对判定与理由：蓝宝石主行动 */
+.reveal-btn {
+  background: var(--pearl-gem-blue);
+  box-shadow: var(--pearl-gem-blue-shadow);
+  color: #ffffff;
+  border: 0;
+  font-weight: 700;
+}
+.reveal-btn:hover { filter: brightness(1.06); }
+/* 掌握：蓝宝石；标记已掌握后转绿宝石 */
+.tool-btn[onclick^="toggleDone"] {
+  background: var(--pearl-gem-blue);
+  box-shadow: var(--pearl-gem-blue-shadow);
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+.tool-btn[onclick^="toggleDone"]:hover { filter: brightness(1.06); }
+.tool-btn[onclick^="toggleDone"].active-ok {
+  background: var(--pearl-gem-green);
+  box-shadow: var(--pearl-gem-green-shadow);
+  color: #ffffff;
+}
+/* 主操作 / 危险操作胶囊：蓝宝石 / 红宝石 */
+.pill-btn.primary { background: var(--pearl-gem-blue); box-shadow: var(--pearl-gem-blue-shadow); color: #ffffff; }
+.pill-btn.danger { background: var(--pearl-gem-red); box-shadow: var(--pearl-gem-red-shadow); color: #ffffff; }
+/* 选项判定：绿/红 tint 宝石行 + 实心宝石徽章 */
+.opt.correct { background: var(--pearl-tint-green-bg); box-shadow: var(--pearl-tint-green-shadow); border-color: transparent; color: var(--ok); }
+.opt.wrong { background: var(--pearl-tint-red-bg); box-shadow: var(--pearl-tint-red-shadow); border-color: transparent; color: var(--err); }
+.opt.correct .opt-badge { background: var(--pearl-gem-green); box-shadow: var(--pearl-gem-green-shadow); border-color: transparent; color: #ffffff; }
+.opt.wrong .opt-badge { background: var(--pearl-gem-red); box-shadow: var(--pearl-gem-red-shadow); border-color: transparent; color: #ffffff; }
+/* 错因备注：琥珀宝石 */
+.wrong-note-quote { background: var(--pearl-tint-amber-bg); box-shadow: var(--pearl-tint-amber-shadow); border-left: 0; border-radius: 12px; padding: 8px 14px; color: var(--text-sec); }
+/* 标签胶囊：色彩宝石（Lv1 绿 / Lv2 蓝 / Lv3 琥珀 / 教师红 / 默认蓝） */
+.tag { background: var(--pearl-tint-blue-bg); box-shadow: var(--pearl-tint-blue-shadow); border-color: transparent; }
+.tag.tag-lv1 { background: var(--pearl-tint-green-bg); box-shadow: var(--pearl-tint-green-shadow); border-color: transparent; }
+.tag.tag-lv2 { background: var(--pearl-tint-blue-bg); box-shadow: var(--pearl-tint-blue-shadow); border-color: transparent; }
+.tag.tag-lv3 { background: var(--pearl-tint-amber-bg); box-shadow: var(--pearl-tint-amber-shadow); border-color: transparent; }
+.tag.tag-teacher { background: var(--pearl-tint-red-bg); box-shadow: var(--pearl-tint-red-shadow); border-color: transparent; }
 
 /* 排版面板等分段：轨道 L1；未接滑块的组选中项珍珠白上凸，
    已接滑块的组（lg-slide-host）选中面由唯一蓝色滑块绘制 */

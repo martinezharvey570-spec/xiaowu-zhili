@@ -221,13 +221,13 @@ html.dark .lg-slide-pill.is-nav-glass,
 .pill-btn:active:not(:disabled) { transform: scale3d(0.965, 0.965, 1); }
 .pill-btn.active,
 .pill-btn.primary {
-  background: var(--pearl-primary-bg);
-  box-shadow: var(--pearl-primary-shadow);
+  background: var(--pearl-gem-blue);
+  box-shadow: var(--pearl-gem-blue-shadow);
   color: #ffffff;
 }
 .pill-btn.danger {
-  background: var(--pearl-danger-bg);
-  box-shadow: var(--pearl-danger-shadow);
+  background: var(--pearl-gem-red);
+  box-shadow: var(--pearl-gem-red-shadow);
   color: #ffffff;
 }
 .pill-btn:disabled { opacity: 0.48; cursor: default; }
