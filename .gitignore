@@ -19,5 +19,6 @@ android/.gradle/
 android/build/
 android/app/build/
 
-# CI 打包时生成的 R2 压缩副本（由 workflow 现压现传，不入库）
+# CI 打包时生成的产物（现压现传，不入库）
 backend/knowledge/*.gz
+backend/knowledge/chunks.json

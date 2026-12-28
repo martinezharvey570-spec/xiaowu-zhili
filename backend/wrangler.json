@@ -2,6 +2,9 @@
   "name": "backend-code-for-the-schoold-aministration",
   "main": "workers.js",
   "compatibility_date": "2026-10-18",
+  "placement": {
+    "mode": "smart"
+  },
   "workers_dev": false,
   "keep_vars": true,
   "observability": {

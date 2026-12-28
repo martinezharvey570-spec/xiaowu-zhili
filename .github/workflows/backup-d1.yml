@@ -1,0 +1,41 @@
+name: Backup D1 to R2
+
+on:
+  schedule:
+    - cron: "17 18 * * 0"   # 每周日 18:17 UTC（北京时间周一 02:17）
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install -g wrangler@4
+
+      - name: Export D1 database
+        working-directory: backend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p ../backup
+          wrangler d1 export DB --remote --output ../backup/d1-backup.sql
+          ls -lh ../backup/
+
+      - name: Upload backup to R2 (private bucket)
+        working-directory: backend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          KEY="backups/d1-$(date -u +%Y%m%d).sql"
+          wrangler r2 object put "xiaowu-backups/$KEY" --file ../backup/d1-backup.sql --content-type "application/sql" --remote
+          echo "Backup uploaded: xiaowu-backups/$KEY"

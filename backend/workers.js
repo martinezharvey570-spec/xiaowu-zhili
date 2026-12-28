@@ -371,7 +371,14 @@ async function ensureSchema(env) {
         updated_at TEXT NOT NULL,
         created_at TEXT NOT NULL
       )`),
-            env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_custom_kb_updated ON custom_knowledge_docs(updated_at DESC)`)
+            env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_custom_kb_updated ON custom_knowledge_docs(updated_at DESC)`),
+            env.DB.prepare(`CREATE TABLE IF NOT EXISTS rate_limits (
+        bucket TEXT NOT NULL,
+        key TEXT NOT NULL,
+        count INTEGER NOT NULL,
+        reset_at INTEGER NOT NULL,
+        PRIMARY KEY (bucket, key)
+      )`)
         ]);
         schemaInitialized = true;
     } catch (error) {
@@ -604,46 +611,60 @@ function indexChunkPostings(hay, idx, postings) {
 }
 
 let _kbRawText = null;
+let _kbChunks = null;
 let _kbLoadError = null;
 let _kbPromise = null;
-async function loadKnowledgeTextFromR2(env) {
+// 冷启动优先读取 CI 预构建的分块 JSON（chunks.json.gz，跳过 28.5 万字符原文解析）；缺失时回退解析原文
+async function loadKnowledgeDataFromR2(env) {
     if (!env.KNOWLEDGE_R2) throw new Error("缺少 R2 绑定 KNOWLEDGE_R2");
-    // 优先读取 gzip 压缩对象（体积约为原文的 1/4），显著减少冷启动时的对象传输量
-    const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
-    if (gz) {
+    const gunzipText = async (obj) => {
         const ds = new DecompressionStream("gzip");
-        return await new Response(gz.body.pipeThrough(ds)).text();
+        return await new Response(obj.body.pipeThrough(ds)).text();
+    };
+    const cg = await env.KNOWLEDGE_R2.get("knowledge/chunks.json.gz");
+    if (cg) {
+        const arr = JSON.parse(await gunzipText(cg));
+        if (Array.isArray(arr) && arr.length) return { chunks: arr };
     }
-    // 兜底：未压缩原文对象
+    const cj = await env.KNOWLEDGE_R2.get("knowledge/chunks.json");
+    if (cj) {
+        const arr = JSON.parse(await cj.text());
+        if (Array.isArray(arr) && arr.length) return { chunks: arr };
+    }
+    const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
+    if (gz) return { text: await gunzipText(gz) };
     const raw = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
-    if (!raw) throw new Error("R2 中不存在 knowledge/base.txt(.gz)");
-    return await raw.text();
+    if (!raw) throw new Error("R2 中不存在 knowledge/chunks.json(.gz) 或 knowledge/base.txt(.gz)");
+    return { text: await raw.text() };
 }
 async function ensureKnowledgeBase(env) {
-    if (_kbRawText) return _kbRawText;
+    if (_kbChunks || _kbRawText) return _kbChunks || _kbRawText;
     // Single-flight：冷启动瞬间的并发请求共享同一次 R2 读取
     if (!_kbPromise) {
         _kbPromise = (async () => {
             try {
                 // 边缘缓存（5 分钟）：同机房的其它隔离实例直接复用，减少 R2 读取次数
                 const cache = (typeof caches !== "undefined" && caches && caches.default) ? caches.default : null;
-                const cacheKey = new Request("https://xiaowu-knowledge.internal/knowledge/base.txt");
-                let text = null;
+                const cacheKey = new Request("https://xiaowu-knowledge.internal/knowledge/data-v2");
+                let payloadText = null, kind = null;
                 if (cache) {
                     try {
                         const hit = await cache.match(cacheKey);
-                        if (hit) text = await hit.text();
+                        if (hit) { payloadText = await hit.text(); kind = hit.headers.get("X-Kb-Kind"); }
                     } catch (e) { /* 缓存不可用时忽略，直接读 R2 */ }
                 }
-                if (!text) {
-                    text = await loadKnowledgeTextFromR2(env);
+                if (!payloadText || (kind !== "chunks" && kind !== "text")) {
+                    const data = await loadKnowledgeDataFromR2(env);
+                    if (data.chunks) { payloadText = JSON.stringify(data.chunks); kind = "chunks"; }
+                    else { payloadText = data.text; kind = "text"; }
                     if (cache) {
                         try {
-                            await cache.put(cacheKey, new Response(text, { headers: { "Cache-Control": "max-age=300" } }));
+                            await cache.put(cacheKey, new Response(payloadText, { headers: { "Cache-Control": "max-age=300", "X-Kb-Kind": kind } }));
                         } catch (e) { /* 回填失败不影响本次加载 */ }
                     }
                 }
-                _kbRawText = text;
+                if (kind === "chunks") { _kbChunks = JSON.parse(payloadText); _kbRawText = null; }
+                else { _kbRawText = payloadText; _kbChunks = null; }
                 _kbLoadError = null;
             } catch (e) {
                 _kbLoadError = e.message || String(e);
@@ -652,12 +673,12 @@ async function ensureKnowledgeBase(env) {
         })();
     }
     await _kbPromise;
-    return _kbRawText;
+    return _kbChunks || _kbRawText;
 }
 function getKnowledgeEngine() {
     if (_kbEngine) return _kbEngine;
-    if (!_kbRawText) throw err("校规知识库尚未加载：R2 knowledge/base.txt 读取失败" + (_kbLoadError ? "：" + _kbLoadError : ""), 503);
-    const chunks = buildKnowledgeChunks(_kbRawText);
+    if (!_kbChunks && !_kbRawText) throw err("校规知识库尚未加载：R2 知识库读取失败" + (_kbLoadError ? "：" + _kbLoadError : ""), 503);
+    const chunks = _kbChunks || buildKnowledgeChunks(_kbRawText);
     const searchable = chunks.map((chunk, i) => ({
         idx: i,
         name: chunk.name,
@@ -2205,6 +2226,31 @@ function checkRateLimit(map, ip, maxCount, windowMs, errorMsg) {
         throw err(errorMsg, 429);
     }
     if (map.size > 5000) evictRateLimitMap(map, nowMs, 5000);
+}
+
+// 全局限流：D1 共享计数（跨隔离实例生效，免费版之前是每实例独立计数形同虚设）；D1 异常时自动回退内存限流
+async function checkRateLimitGlobal(env, bucket, memMap, key, maxCount, windowMs, errorMsg) {
+    const nowMs = Date.now();
+    try {
+        if (env && env.DB && typeof env.DB.prepare === "function") {
+            const row = await env.DB.prepare(
+                `INSERT INTO rate_limits(bucket, key, count, reset_at) VALUES(?, ?, 1, ?)
+                 ON CONFLICT(bucket, key) DO UPDATE SET
+                   count = CASE WHEN reset_at <= ? THEN 1 ELSE count + 1 END,
+                   reset_at = CASE WHEN reset_at <= ? THEN ? ELSE reset_at END
+                 RETURNING count`
+            ).bind(bucket, key, nowMs + windowMs, nowMs, nowMs, nowMs + windowMs).first();
+            if (row && Number(row.count) > maxCount) throw err(errorMsg, 429);
+            if (Math.random() < 0.03) {
+                try { await env.DB.prepare("DELETE FROM rate_limits WHERE reset_at < ?").bind(nowMs - 3600000).run(); } catch (e) {}
+            }
+            return;
+        }
+    } catch (e) {
+        if (e && e.status === 429) throw e;
+        // D1 异常：回退内存限流
+    }
+    checkRateLimit(memMap, key, maxCount, windowMs, errorMsg);
 }
 
 /* ---- AI 增强：缓存 / 追问 / 降级 ---- */
@@ -5435,7 +5481,7 @@ async function handleSyncRoutes(reqCtx) {
 async function handleAuthRoutes(reqCtx) {
     const { request, env, ctx, url, path, headers, clientIp, jwtSecret } = reqCtx;
             if (path === "/api/auth/register" && request.method === "POST") {
-                checkRateLimit(AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "注册尝试过于频繁，请稍后再试");
+                await checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "注册尝试过于频繁，请稍后再试");
                 const x = await body(request);
                 const username = String(x.username || "").trim();
 
@@ -5489,7 +5535,7 @@ async function handleAuthRoutes(reqCtx) {
             }
 
             if (path === "/api/auth/login" && request.method === "POST") {
-                checkRateLimit(AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const username = String(x.username || "").trim();
                 const u = await env.DB.prepare("SELECT * FROM users WHERE username=?")
@@ -6108,7 +6154,7 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
             if (path === "/api/analytics/draft-notice" && request.method === "POST") {
                 const u = await getUser(request, env);
                 needAdmin(u);
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const topic = String(x.topic || "校园事务办理提醒").trim().slice(0, 80);
                 const dept = String(x.dept || "教务处").trim().slice(0, 40);
@@ -6392,7 +6438,7 @@ async function handleScheduleRoutes(reqCtx) {
                     }
                 }
 
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 课表解析过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 课表解析过于频繁，请一分钟后再试");
                 const { apiKey, base } = getAiConfig(env);
                 if (!apiKey) throw err("AI 课表解析服务暂未启用，请稍后再试", 503);
 
@@ -6659,7 +6705,7 @@ async function handleScheduleRoutes(reqCtx) {
 
             if (path === "/api/schedule/refine" && request.method === "POST") {
                 await getUser(request, env);
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const currentCourses = sanitizeScheduleCourses(x.courses);
                 const instruction = String(x.instruction || "").trim().slice(0, 1500);
@@ -6770,7 +6816,7 @@ async function handleAiRoutes(reqCtx) {
     const { request, env, ctx, url, path, headers, clientIp, jwtSecret } = reqCtx;
             if (path === "/api/ai/parse-notice" && request.method === "POST") {
                 const noticeUser = await getUser(request, env);
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const rawText = String(x.text || "").trim().slice(0, 12000);
                 const nowBjParse = getBeijingNow().date;
@@ -6871,7 +6917,7 @@ async function handleAiRoutes(reqCtx) {
                 if (!question && !images.length) throw err("请输入问题或上传图片");
                 if (question.length > 45000) throw err("问题与附带文档总长度不能超过 45000 字");
 
-                checkRateLimit(RATE_LIMIT_MAP, clientIp, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, "提问太频繁了，请稍等一分钟再试");
+                await checkRateLimitGlobal(env, "ask", RATE_LIMIT_MAP, clientIp, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS, "提问太频繁了，请稍等一分钟再试");
 
                 const { apiKey, base } = getAiConfig(env);
                 const codexMode = ["fast", "deep", "agent"].includes(x.mode) ? x.mode : "auto";
@@ -8080,6 +8126,10 @@ AGENT_ACTIONS-->
                                     latencyMs,
                                     new Date().toISOString()
                                 ).run();
+            // 日志表保留最近约 3000 条，避免无限增长拖慢统计查询
+            if (Math.random() < 0.05) {
+                try { await env.DB.prepare("DELETE FROM ai_query_logs WHERE id < (SELECT COALESCE(MAX(id), 0) - 3000 FROM ai_query_logs)").run(); } catch (e) {}
+            }
                             }
                         } catch {}
 
@@ -8177,7 +8227,7 @@ AGENT_ACTIONS-->
 
             if (path === "/api/ai/compare-policies" && request.method === "POST") {
                 await getUser(request, env);
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const topic = String(x.topic || "").trim().slice(0, 120);
                 const items = Array.isArray(x.items) ? x.items.map(s => String(s || "").trim()).filter(Boolean).slice(0, 4) : [];
@@ -8255,7 +8305,7 @@ AGENT_ACTIONS-->
 
             if (path === "/api/ai/draft-document" && request.method === "POST") {
                 const draftUser = await getUser(request, env);
-                checkRateLimit(AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
+                await checkRateLimitGlobal(env, "ai_tool", AI_TOOL_LIMIT_MAP, clientIp, AI_TOOL_LIMIT_MAX, AI_TOOL_LIMIT_WINDOW_MS, "AI 工具调用过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const docType = String(x.doc_type || x.type || "缓考申请书").trim().slice(0, 40);
                 const reason = String(x.reason || "").trim().slice(0, 1200);
@@ -8345,7 +8395,7 @@ export default {
                 || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule")
                 || path.startsWith("/api/sync");
             if (!kbFastPath) await ensureKnowledgeBase(env);
-            if (path === "/api/health" && request.method === "GET") return await handleHealth(env, headers);
+            if (path === "/api/health" && request.method === "GET") return await withConditionalCache(request, await handleHealth(env, headers));
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
             const jwtSecret = secret(env, "JWT_SECRET", "");
             if (!jwtSecret) throw err("缺少 JWT_SECRET。请在 Cloudflare Worker 的 Variables and Secrets 中配置该密钥。", 500);
