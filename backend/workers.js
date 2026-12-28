@@ -5570,7 +5570,7 @@ async function readNotices(env, { category = "", q = "" } = {}) {
         bindings.push(category);
     }
     if (q) {
-        const likePat = `%${q.replace(/[\\%_]/g, "\\async function handleSyncRoutes(reqCtx) {")}%`;
+        const likePat = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
         whereClauses.push("(lower(n.title) LIKE ? ESCAPE '\\' OR lower(n.body) LIKE ? ESCAPE '\\' OR lower(n.category) LIKE ? ESCAPE '\\' OR lower(n.audience) LIKE ? ESCAPE '\\')");
         bindings.push(likePat, likePat, likePat, likePat);
     }
@@ -5617,6 +5617,39 @@ async function readSchedule(env, u) {
 
 async function handleSyncRoutes(reqCtx) {
     const { request, env, path, headers } = reqCtx;
+
+    if (path === "/api/sync/home" && request.method === "POST") {
+        /* T2c：首页摘要（后端先行，旧客户端继续用 /sync/boot）。
+           一次鉴权；stats 口径与旧接口一致：通知按最新 200 条截断、待办按同排序取前 500 条后分状态计数；
+           失败区块写入 partial，不伪装成空数据。 */
+        const u = await getUser(request, env);
+        const partial = [];
+        const [recentP, statsP, schedP] = await Promise.allSettled([
+            env.DB.prepare("SELECT n.*, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
+            (async () => {
+                const nRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first();
+                const tRows = await env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id).all();
+                let pending = 0, done = 0;
+                for (const row of (tRows.results || [])) {
+                    if (row.status === "pending") pending += Number(row.c) || 0;
+                    else if (row.status === "completed") done += Number(row.c) || 0;
+                }
+                return { notices: Number(nRow && nRow.c) || 0, tasks: pending + done, pendingTasks: pending, doneTasks: done };
+            })(),
+            readSchedule(env, u)
+        ]);
+        let recentNotices = [];
+        if (recentP.status === "fulfilled" && recentP.value && Array.isArray(recentP.value.results)) recentNotices = recentP.value.results;
+        else partial.push("recentNotices");
+        let stats = { notices: 0, tasks: 0, pendingTasks: 0, doneTasks: 0 };
+        if (statsP.status === "fulfilled") stats = statsP.value;
+        else partial.push("stats");
+        let schedule = null;
+        if (schedP.status === "fulfilled") schedule = schedP.value;
+        else partial.push("schedule");
+        return json({ me: publicUser(u), stats, recentNotices, schedule, partial }, 200, headers);
+    }
+
     if (path !== "/api/sync/boot" || request.method !== "POST") return null;
 
     /* T2b：一次完整身份校验（JWT + 账号存在 + 密码版本），同一请求内复用已校验用户；
@@ -8503,11 +8536,27 @@ export default {
             const url = new URL(request.url);
             let path = url.pathname.replace(/\/+$/, "") || "/";
             if (!path.startsWith("/api")) path = "/api" + path;
-            // 仅知识库/AI 相关路由在入口等待 R2 知识库就绪；登录、通知、待办、课表、聚合同步等高频路由不再被冷启动加载阻塞
-            const kbFastPath = path.startsWith("/api/auth") || path === "/api/me"
-                || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule")
-                || path.startsWith("/api/sync") || path.startsWith("/api/study");
-            if (!kbFastPath) await ensureKnowledgeBase(env);
+            /* T2a：轻量状态 —— 不初始化知识库、不依赖 D1，只返回前端确有用途的配置状态；
+               完整诊断仍走 /api/health（进入 AI 页或首屏后才会调用） */
+            if (path === "/api/status" && request.method === "GET") {
+                return json({
+                    ok: true,
+                    ai_configured: !!getAiConfig(env).apiKey,
+                    ai_name: "校务指南AI",
+                    database_configured: !!env.DB,
+                    jwt_configured: !!secret(env, "JWT_SECRET", ""),
+                    status_version: 1
+                }, 200, headers);
+            }
+            /* T2a：知识库按实际依赖加载 —— 只有需要检索/诊断的路由（健康检查、制度库、AI、统计洞察）才等待 R2 知识库就绪；
+               登录、通知、待办、课表、聚合同步、学习进度、用户管理等路由完全不受知识库冷加载与 R2 故障影响 */
+            const kbNeeded = path === "/api/health"
+                || path.startsWith("/api/knowledge")
+                || path.startsWith("/api/ai")
+                || path === "/api/analytics/insights"
+                || path === "/api/analytics/draft-notice"
+                || path === "/api/stats";
+            if (kbNeeded) await ensureKnowledgeBase(env);
             if (path === "/api/health" && request.method === "GET") return await withConditionalCache(request, await handleHealth(env, headers));
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
             const jwtSecret = secret(env, "JWT_SECRET", "");

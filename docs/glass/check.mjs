@@ -31,7 +31,7 @@ function audit(strict){
   const pages=ids(/<section\b(?=[^>]*class=["']page\b)[^>]*\bid=["']([^"']+)/g);
   const dialogs=ids(/<dialog\b[^>]*\bid=["']([^"']+)/g);
   requireThat(pages.length>=13&&dialogs.length>=13,'核对页面或原生弹窗缺失');
-  const assets=[...((sw.match(/const\s+ASSETS\s*=\s*\[([\s\S]*?)\]/)||[])[1]||'').matchAll(/["'](\/[^"']*)["']/g)].map(m=>m[1]);
+  const assets=[...sw.matchAll(/const\s+(?:CORE_|OPTIONAL_)?ASSETS\s*=\s*\[([\s\S]*?)\]/g)].flatMap(m=>[...m[1].matchAll(/["'](\/[^"']*)["']/g)].map(x=>x[1]));
   const refs=(s,base)=>[...s.matchAll(/<(?:link|script)\b[^>]*?\b(?:href|src)=["']([^"']+\.(?:css|m?js)(?:\?[^"']*)?)["']/gi)]
     .map(m=>new URL(m[1],'http://ui.local/'+base)).filter(u=>u.origin==='http://ui.local').map(u=>u.pathname+u.search);
   const entries=[refs(html,''),refs(sd,'studydesk/')];

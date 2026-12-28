@@ -20,6 +20,8 @@ const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs'
 function api(path,method,q,b,reply){
   if(path==='/auth/login' && method==='POST') return reply(200,{token:'ui-fixture-'+role});
   if(path==='/sync/boot')return reply(200,{me,notices,tasks,schedule});
+  if(path==='/sync/home')return reply(200,{me,stats:{notices:notices.length,tasks:tasks.length,pendingTasks:tasks.filter(t=>t.status==='pending').length,doneTasks:tasks.filter(t=>t.status==='completed').length},recentNotices:notices.slice(0,3),schedule,partial:[]});
+  if(path==='/status')return reply(200,{ok:true,ai_configured:false,ai_name:'校务指南AI',database_configured:true,jwt_configured:true,status_version:1});
   if(path==='/health')return reply(200,{ok:true,ai_configured:false,knowledge_files:docs.length,knowledge_chunks:docs.length});
   if(path==='/me'&&method==='GET')return reply(200,me);
   if(path==='/notices'&&method==='GET')return reply(200,notices);

@@ -50,6 +50,9 @@ let token = localStorage.getItem("xz_token") || "",
   current_doc_viewing = null,
   cur_page = "home";
 
+/* T1.5：隐藏页延迟渲染 —— enter/refresh 只绘当前页；数据变化时把未显示的页标脏，进入该页时再绘（数据层始终完整） */
+const __lazyDirty = { notices: true, tasks: true, homeStrip: true };
+
 let chat_restored = false;
 
 let knowledge_request_seq = 0;
@@ -969,10 +972,18 @@ function go(p) {
   document.querySelectorAll(".xz-select.open").forEach(s => s.classList.remove("open"));
   if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
   window.scrollTo(0, 0);
+  /* T1.5：进入页面时补绘隐藏期间标脏的内容 */
+  if (p === "notices" && __lazyDirty.notices) render_notices();
+  if (p === "tasks" && __lazyDirty.tasks) render_tasks();
+  if (p === "home" && __lazyDirty.homeStrip && typeof render_home_schedule_strip === "function") {
+    render_home_schedule_strip();
+    __lazyDirty.homeStrip = false;
+  }
   if (p === "ai") {
     ensure_katex();
     ensure_chat_restored();
     check_ai();
+    refresh_kb_health();
     setTimeout(() => {
       sync_hot_nav();
       sync_scroll_btn(false);
@@ -1084,6 +1095,7 @@ async function enter(isBoot = false) {
   }
   api_prefetch.clear();
   __checkAiAt = 0;
+  __checkKbAt = 0;
   try {
     // XW-Sync 并行聚合：一次往返拿回 me + notices + tasks + schedule（服务端 Promise.all 并行扇出）
     let boot = null;
@@ -1294,6 +1306,8 @@ function render_home() {
 }
 
 function render_notices() {
+  if (cur_page !== "notices") { __lazyDirty.notices = true; return; }
+  __lazyDirty.notices = false;
   let q = ($("search").value || "").toLowerCase(),
     cat = $("category").value;
   $("clearSearch")?.classList.toggle("hide", !q);
@@ -1468,6 +1482,8 @@ $("editTaskForm")?.addEventListener("submit", async event => {
 });
 
 function render_tasks() {
+  if (cur_page !== "tasks") { __lazyDirty.tasks = true; return; }
+  __lazyDirty.tasks = false;
   let f = $("taskFilter").value,
     q = ($("taskSearch")?.value || "").toLowerCase().trim(),
     list = tasks.filter(
@@ -2181,25 +2197,50 @@ document.querySelectorAll("#knowledgePills .pill-btn").forEach(btn => {
 /* ---- AI 问答 ---- */
 let __checkAiAt = 0;
 let __checkAiInflight = null;
+let __checkKbAt = 0;
+let __checkKbInflight = null;
+function apply_ai_status(d) {
+  const ok = !!(d && d.ai_configured);
+  const st = $("aiStatus");
+  if (!st) return;
+  st.textContent = ok ? "在线" : "未配置";
+  st.classList.toggle("ready", ok);
+}
 async function check_ai() {
-  /* T1：同会话共享进行中请求 + 45s 短缓存；失败不缓存（显示离线，稍后可重试） */
+  /* T2a/T1：AI 状态走轻量 /api/status（不初始化知识库、不依赖 D1）；
+     进行中请求共享 + 45s 短缓存，失败不缓存（显示离线，稍后可重试） */
   if (__checkAiAt && Date.now() - __checkAiAt < 45000) return;
   if (__checkAiInflight) return __checkAiInflight;
   __checkAiInflight = (async () => {
     try {
-      let d = await api("/health");
-      $("aiStatus").textContent = d.ai_configured ? "在线" : "未配置";
-      $("aiStatus").classList.toggle("ready", d.ai_configured);
-      apply_kb_count(d.knowledge_files, d.knowledge_chunks);
+      const d = await api("/status");
+      apply_ai_status(d);
       __checkAiAt = Date.now();
     } catch {
-      $("aiStatus").classList.remove("ready");
-      $("aiStatus").textContent = "离线";
+      const st = $("aiStatus");
+      if (st) { st.classList.remove("ready"); st.textContent = "离线"; }
     } finally {
       __checkAiInflight = null;
     }
   })();
   return __checkAiInflight;
+}
+async function refresh_kb_health() {
+  /* 知识库统计来自完整诊断 /health（会初始化知识库），只在进入 AI 页等需要展示时刷新；
+     60s 内不重复；失败静默保留占位，不影响页面 */
+  if (__checkKbAt && Date.now() - __checkKbAt < 60000) return;
+  if (__checkKbInflight) return __checkKbInflight;
+  __checkKbInflight = (async () => {
+    try {
+      const d = await api("/health");
+      if (d && typeof d.ai_configured === "boolean") apply_ai_status(d);
+      apply_kb_count(d.knowledge_files, d.knowledge_chunks);
+      __checkKbAt = Date.now();
+    } catch {} finally {
+      __checkKbInflight = null;
+    }
+  })();
+  return __checkKbInflight;
 }
 function schedule_check_ai() {
   /* AI 状态与首屏分离：首屏可操作后再探测 */
@@ -6103,10 +6144,18 @@ function render_timetable_cards(container, tagEl, now) {
 
 function render_schedule_all() {
   const now = new Date();
-  render_home_schedule_strip();
+  /* T1.5：首页只生成摘要条；课表页才渲染桌面/移动视图；管理视图仅在可见时重建 */
+  if (cur_page === "home") {
+    render_home_schedule_strip();
+    __lazyDirty.homeStrip = false;
+  } else {
+    __lazyDirty.homeStrip = true;
+  }
+  if (cur_page !== "schedule") return;
   render_schedule_desktop(now);
   render_schedule_mobile(now);
-  render_schedule_manage();
+  const manageVisible = !$("schedDeskViewManage")?.classList.contains("hide") || !$("schedMobViewManage")?.classList.contains("hide");
+  if (manageVisible) render_schedule_manage();
 }
 
 function open_schedule_course_dlg(idx, prefill) {
@@ -6227,6 +6276,7 @@ function switch_desk_sched_tab(t) {
   $("schedOpenSettings")?.classList.toggle("is-active", t === "manage");
   $("schedDeskWeekStrip")?.classList.toggle("hide", t === "manage");
   $("schedDeskDateStrip")?.classList.toggle("hide", t === "manage");
+  if (t === "manage") render_schedule_manage();
 }
 
 function switch_mob_sched_tab(t) {
@@ -6238,7 +6288,7 @@ function switch_mob_sched_tab(t) {
   $("schedMobViewManage")?.classList.toggle("hide", t !== "manage");
   $("schedMobSettings")?.classList.toggle("is-ai", t === "manage");
   document.querySelector(".sched-m-sticky")?.classList.toggle("is-manage-mode", t === "manage");
-  if (t === "manage") window.scrollTo({ top: 0, behavior: "smooth" });
+  if (t === "manage") { render_schedule_manage(); window.scrollTo({ top: 0, behavior: "smooth" }); }
 }
 
 function bind_schedule_events() {
