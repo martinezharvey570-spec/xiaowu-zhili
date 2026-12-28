@@ -16201,120 +16201,170 @@ dialog .dialoghead > button:last-child:hover,
 }
 
 /* =========================================================
-   学业自习室 · 原生外壳（嵌入 StudyDesk）
-   与站内其他页面一致：pagehead + Pearl L2 卡片 + 原生工具条
-   iframe 内部已去框（隐藏其自带侧栏/顶栏），仅承载内容区
+   学业自习室 · 原生外壳
+   与站内其他页面完全一致：pagehead + 吸顶 L3 工具条 + 内容直接落画布
+   - 无外层卡片壳（避免「玻璃套玻璃」）
+   - iframe 高度由内容决定（整页随内容增长，只有一条宿主滚动条）
+   - 工具条复用宿主 .toolbar / .search-box / .cat-pills / .pill-btn 体系
    ========================================================= */
 #studyPage { min-height: 0; }
-#studyPage .pagehead { margin-bottom: 16px; }
+#studyPage .pagehead { margin-bottom: 14px; }
 #studyPage .pagehead .muted { line-height: 1.65; }
 #studyPage .pagehead .notice-actions { gap: 8px; }
 #studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
-.study-shell {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 480px;
-  border-radius: var(--radius-lg);
-  background: var(--pearl-l2-bg);
-  box-shadow: var(--pearl-l2-shadow);
-  overflow: hidden;
-  isolation: isolate;
-}
-.study-toolbar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-  background: var(--header-bg);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
-  backdrop-filter: blur(14px) saturate(160%);
-  flex-shrink: 0;
-}
-.study-toolbar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
-.study-toolbar-main { flex-wrap: nowrap; }
-.study-subject {
-  flex: 0 0 auto;
-  height: 36px;
-  max-width: 150px;
-  padding: 0 30px 0 14px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill, 999px);
-  background-color: var(--card);
-  box-shadow: var(--shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.05));
-}
-.study-views {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px;
-}
-.study-views::-webkit-scrollbar { display: none; }
-.study-views .pill-btn { min-height: 32px; padding: 5px 14px; flex: 0 0 auto; }
-.study-views .pill-btn.hide { display: none; }
-.study-search { position: relative; flex: 0 1 240px; min-width: 130px; display: flex; align-items: center; }
-.study-search input {
-  width: 100%;
-  height: 36px;
-  padding: 0 34px 0 14px;
-  font-size: 13px;
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill, 999px);
-  background: var(--card);
-  box-shadow: var(--shadow-xs, 0 1px 2px rgba(16, 24, 40, 0.05));
-  -webkit-appearance: none;
-  appearance: none;
-}
-.study-search input::-webkit-search-cancel-button { display: none; }
-.study-search .clear-btn { right: 6px; }
-.study-toolbar-sub { gap: 10px; flex-wrap: wrap; }
-.study-toolbar-sub.hide { display: none; }
-.study-seg { display: flex; align-items: center; gap: 4px; }
-.study-seg.hide { display: none; }
-.study-seg .pill-btn { min-height: 30px; padding: 4px 11px; font-size: 12px; }
-.study-toolbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: auto; }
-.study-toolbar-actions .outline {
-  min-height: 30px;
-  padding: 4px 11px;
-  font-size: 12px;
-  display: inline-flex;
-  align-items: center;
-}
-.study-toolbar-actions .outline.hide { display: none; }
 
+/* ---------- 吸顶工具条：Pearl L3 ---------- */
+.study-bar {
+  position: sticky;
+  top: 66px;
+  z-index: 19;
+  margin: 0 -4px 14px;
+  padding: 10px 4px 10px;
+  border-radius: var(--r-card);
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(185%);
+}
+.study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
+.study-bar .cat-pills { margin-bottom: 0; }
+.study-bar .search-box { flex: 1 1 auto; min-width: 0; }
+.study-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.study-sub.hide { display: none; }
+.study-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.study-actions .outline.hide { display: none; }
+.study-more { position: relative; margin-left: auto; }
+.study-more.hide { display: none; }
+
+/* ---------- 控件外观：全部复用主站已有的类 ----------
+   视图页签 = .cat-pills（与通知公告 / 制度库同一套）+ 滑动胶囊
+   模式切换 = .ai-seg（与校务指南 AI 的模式切换同一套）+ 滑动胶囊
+   更多浮层 = .doc-m-pop / .doc-m-pop-item（与制度库 Aa 浮层同一套）
+   阅读字号 = .doc-font-group / .doc-m-font-seg 的「三段拼接」结构，
+             不套滑动胶囊 —— 主站这条规则没有 #docDialog 作用域，会全局命中，
+             再叠一层胶囊就会上下都是胶囊、接缝处突出。 */
+.study-sub .ai-seg.hide { display: none; }
+
+/* 桌面端字号组：普通拼接（L1 凹槽 + 竖线分隔 + 选中蓝底），不做胶囊 */
+#studyPage .doc-font-group > .lg-slide-pill { display: none !important; }
+#studyPage .doc-font-group {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  border: 0 !important;
+  background: var(--pearl-l1-bg) !important;
+  box-shadow: var(--pearl-l1-shadow) !important;
+  overflow: hidden;
+  cursor: default;
+  touch-action: manipulation;
+}
+#studyPage .doc-font-group button {
+  height: 34px;
+  min-height: 34px;
+  min-width: 38px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#studyPage .doc-font-group button + button { border-left: 1px solid var(--line) !important; }
+#studyPage .doc-font-group button:hover { background: var(--surface) !important; color: var(--ink); }
+#studyPage .doc-font-group button.active {
+  background: var(--blue-light) !important;
+  box-shadow: none !important;
+  color: var(--blue) !important;
+}
+
+/* 手机端字号组：同样是普通拼接 */
+#studyPage .doc-m-font-seg > .lg-slide-pill { display: none !important; }
+#studyPage .doc-m-font-seg {
+  padding: 0 !important;
+  gap: 0 !important;
+  border-radius: 8px !important;
+  border: 0 !important;
+  background: var(--pearl-l1-bg) !important;
+  box-shadow: var(--pearl-l1-shadow) !important;
+  overflow: hidden;
+  cursor: default;
+  touch-action: manipulation;
+}
+#studyPage .doc-m-font-seg button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#studyPage .doc-m-font-seg button + button { border-left: 1px solid var(--line) !important; }
+#studyPage .doc-m-font-seg button.active {
+  background: var(--blue-light) !important;
+  box-shadow: none !important;
+  color: var(--blue) !important;
+}
+
+#studyPage .study-more-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: none;
+  width: 210px;
+}
+#studyPage .study-more-pop.open { display: grid; }
+#studyPage .study-more-pop .doc-m-pop-item.hide { display: none; }
+#studyPage .study-more-pop .doc-m-pop-item {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+}
+#studyPage .study-more-pop .doc-m-pop-item:hover { background: var(--surface); color: var(--blue); }
+
+/* ---------- 同步状态 pill ---------- */
 .study-sync-pill {
   font-size: 12px;
   font-weight: 600;
   padding: 5px 11px;
-  border-radius: var(--r-pill, 999px);
-  background: var(--card);
-  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
   color: var(--ink-secondary);
   white-space: nowrap;
+  align-self: center;
 }
-.study-sync-pill[data-state="synced"] { color: var(--status-ok); background: var(--status-ok-bg); border-color: transparent; }
-.study-sync-pill[data-state="syncing"] { color: var(--blue); background: var(--blue-light); border-color: var(--blue-border); }
+.study-sync-pill[data-state="synced"] { color: var(--status-ok); }
+.study-sync-pill[data-state="syncing"] { color: var(--blue); }
 .study-sync-pill[data-state="offline"],
-.study-sync-pill[data-state="local-only"] { color: var(--status-warn); background: var(--status-warn-bg); border-color: transparent; }
-.study-sync-pill[data-state="too-large"] { color: var(--status-danger); background: var(--status-danger-bg); border-color: transparent; }
+.study-sync-pill[data-state="local-only"] { color: var(--status-warn); }
+.study-sync-pill[data-state="too-large"] { color: var(--status-danger); }
 
-.study-frame-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
+/* ---------- 内容舞台：无卡片壳，iframe 直接落画布 ---------- */
+.study-stage { position: relative; min-height: 320px; }
 #studyFrame {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: 0;
   display: block;
+  width: 100%;
+  height: 480px;
+  border: 0;
   background: transparent;
   opacity: 0;
   transition: opacity 0.22s var(--lg-spring);
@@ -16327,9 +16377,9 @@ dialog .dialoghead > button:last-child:hover,
   align-items: center;
   justify-content: center;
   gap: 10px;
+  min-height: 320px;
   font-size: 13px;
   color: var(--subtle);
-  background: transparent;
   z-index: 1;
   transition: opacity 0.2s ease;
 }
@@ -16344,37 +16394,47 @@ dialog .dialoghead > button:last-child:hover,
 }
 @keyframes studySpin { to { transform: rotate(360deg); } }
 
-/* 全屏：占满整个视口 */
-.study-shell.is-fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 9990;
-  min-height: 0;
-  border-radius: 0;
-  background: var(--bg);
-}
-.study-shell.is-fullscreen .study-toolbar { background: var(--card); }
+/* 浮层打开时锁住宿主滚动（iframe 临时切到视口高度模式） */
+html.study-lock,
+html.study-lock body { overflow: hidden !important; }
+
+/* ---------- 全屏：占满整个视口 ---------- */
+#studyPage.is-fullscreen { position: fixed; inset: 0; z-index: 9990; overflow-y: auto; background: var(--bg); padding: 16px 24px 24px; }
+#studyPage.is-fullscreen .study-bar { top: 0; }
 
 @media (max-width: 1000px) {
-  #studyPage .pagehead { margin-bottom: 12px; }
-  .study-toolbar { padding: 8px 10px; gap: 6px; }
-  .study-subject { max-width: 118px; height: 34px; padding: 0 26px 0 11px; font-size: 12.5px; }
-  .study-search { flex: 1 1 100%; order: 3; max-width: none; }
-  .study-toolbar-main { flex-wrap: wrap; }
-  .study-views { flex: 1 1 0%; }
-  .study-shell { min-height: 420px; }
+  .study-bar { top: 56px; margin: 0 -2px 12px; padding: 8px 2px; }
+  .study-bar .toolbar { margin-bottom: 8px; }
+  .study-sub { margin-top: 8px; padding-top: 8px; }
 }
-@media (max-width: 600px) {
-  .wrap:has(#studyPage:not(.hide)) { padding: 10px 10px 12px; }
-  #studyPage .pagehead { gap: 8px; }
+@media (max-width: 760px) {
+  .wrap:has(#studyPage:not(.hide)) { padding: 10px 10px calc(96px + env(safe-area-inset-bottom, 0px)); }
+  #studyPage .pagehead { margin-bottom: 10px; gap: 8px; }
   #studyPage .pagehead .muted { display: none; }
-  #studyPage .pagehead .notice-actions { width: 100%; flex-wrap: nowrap; gap: 6px; }
-  #studyPage .pagehead .notice-actions .outline { flex: 1 1 0%; justify-content: center; padding: 4px 6px; font-size: 11.5px; }
-  #studyPage .pagehead .notice-actions .outline span { display: none; }
-  .study-views .pill-btn { padding: 5px 11px; }
-  .study-toolbar-actions { margin-left: 0; width: 100%; }
-  .study-toolbar-actions .outline { flex: 1 1 0%; justify-content: center; }
-  .study-shell { border-radius: 16px; }
+  #studyPage .pagehead .notice-actions { width: 100%; gap: 8px; align-items: center; }
+  #studyPage .pagehead .outline {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: var(--r-circle);
+    justify-content: center;
+  }
+  #studyPage .pagehead .outline span { display: none; }
+  #studyPage .pagehead .outline .ico { width: 17px; height: 17px; margin: 0; }
+  .study-sync-pill { flex: 1 1 auto; min-width: 0; text-align: center; }
+  .study-bar { top: 56px; border-radius: 18px; }
+  .study-bar .toolbar { flex-wrap: wrap; }
+  .study-bar .toolbar select { flex: 0 0 auto; max-width: 132px; }
+  .study-bar .search-box { flex: 1 1 100%; order: 2; }
+  .study-bar .cat-pills { gap: 6px; }
+  .study-actions { display: none; }
+  #studyPage .study-font { display: none !important; }
+  .study-more { margin-left: auto; }
+  .study-more .outline { width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: var(--r-circle); justify-content: center; }
+  .study-more .outline .ico { width: 17px; height: 17px; margin: 0; }
+  #studyPage.is-fullscreen { padding: 10px 10px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .study-spinner { animation: none; }

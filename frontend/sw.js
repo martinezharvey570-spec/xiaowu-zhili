@@ -1,15 +1,15 @@
-const CACHE_NAME = "xiaowu-zhili-v1180";
+const CACHE_NAME = "xiaowu-zhili-v1187";
 const ASSETS = [
   "/",
   "/index.html",
-  "/style.css?v=1.177",
-  "/app.js?v=1.179",
+  "/style.css?v=1.183",
+  "/app.js?v=1.185",
   "/config.js?v=1.104",
   "/android-bridge.js?v=1.175",
   "/manifest.json",
   "/icon-192.png",
   "/icon-512.png",
-  // 自学讲义外壳（体积小，随主站预缓存）；题库 data/subjects.js 约 6.7MB 不预缓存，首次进入按需下载后自动进缓存
+  // 学业自习室外壳（体积小，随主站预缓存）；题库 data/subjects.js 约 6.7MB 不预缓存，首次进入按需下载后自动进缓存
   "/studydesk/index.html",
   "/studydesk/sd-core.css",
   "/studydesk/sd-theme-bridge.css",

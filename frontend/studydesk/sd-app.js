@@ -2780,7 +2780,7 @@ function buildAppearBody() {
   const normDen = normalizeDensity(state.density);
   const canGlobal = state.view !== 'overview';
   document.getElementById('appearBody').innerHTML = `
-    <div class="pref-row">
+    <div class="pref-row pref-theme">
       <span class="pref-lbl">主题</span>
       <div class="seg">
         <button class="${state.theme==='paper'?'active':''}" onclick="setPref('theme','paper')">浅灰</button>
@@ -2788,7 +2788,7 @@ function buildAppearBody() {
         <button class="${state.theme==='dark'?'active':''}" onclick="setPref('theme','dark')">深色</button>
       </div>
     </div>
-    <div class="pref-row">
+    <div class="pref-row pref-size">
       <span class="pref-lbl">字号</span>
       <div class="seg">
         <button class="${state.size==='sm'?'active':''}" onclick="setPref('size','sm')">小</button>
@@ -2839,7 +2839,7 @@ function buildAppearBody() {
       </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:6px;border-top:1px solid var(--border);">
-      <button class="pill-btn ${state.globalMode ? 'active' : ''}" ${canGlobal ? '' : 'disabled title="进入知识库或练习后可用"'} style="justify-content:center;height:34px;font-size:12.5px;" onclick="closeAppearPopover();toggleGlobalMode()">${state.globalMode ? '退出全屏' : '沉浸全屏'}</button>
+      <button class="pill-btn pref-global ${state.globalMode ? 'active' : ''}" ${canGlobal ? '' : 'disabled title="进入知识库或练习后可用"'} style="justify-content:center;height:34px;font-size:12.5px;" onclick="closeAppearPopover();toggleGlobalMode()">${state.globalMode ? '退出全屏' : '沉浸全屏'}</button>
       <button class="pill-btn primary" style="justify-content:center;height:34px;font-size:12.5px;" onclick="closeAppearPopover();openExportModal()">导出试卷</button>
     </div>
   `;

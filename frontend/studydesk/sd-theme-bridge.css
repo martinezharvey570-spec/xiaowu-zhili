@@ -1,8 +1,18 @@
 /* sd-theme-bridge.css
- * 把 StudyDesk 的变量体系对齐到「校务智理」Pearl 液态玻璃视觉语言。
- * 原则：不改 sd-core.css 一行；本文件在它之后加载，用同等特异性覆盖变量，
- * 再对少数关键容器做「玻璃化」补丁，使两侧观感一致。
- * 色值来源：宿主 frontend/style.css 的 :root 与 html.dark。
+ * 把 StudyDesk 的变量体系整体对齐到「校务智理」Pearl 液态玻璃四级光学体系。
+ * 原则：不改 sd-core.css 一行；本文件在它之后加载，覆盖变量 + 对容器做「玻璃化」补丁。
+ * 色值来源：宿主 frontend/style.css 的 :root 与 html.dark（逐值抄录，不自创）。
+ *
+ * 层级映射（宿主 L0–L4 → 自习室元素）：
+ *   L0 画布  --pearl-canvas        → iframe 透明，内容直接落在宿主画布
+ *   L1 凹陷  --pearl-l1-*          → 搜索框 / 代码块 / segmented 轨道 / 进度槽 / 草稿输入
+ *   L2 内容  --pearl-l2-*          → 题卡 / 讲义节 / 章节卡 / 统计卡 / 整卷纸张 / 结算卡
+ *   L3 浮起  --pearl-l3-*          → 工具条（吸顶）/ pill 按钮 / 选项 / focus dock / 标签
+ *   L4 浮层  --pearl-l4-*          → 答题卡 / 筛选 / 结算 / Aa / 备份导出 / 菜单 / Toast
+ *
+ * 注意：sd-core.css 尾部（约 1122 行起）还有第二套设计系统，用 !important 强制
+ * 8px 圆角 / 无阴影 / 另一套配色。本文件末尾的「强制对齐」段专门用 !important 覆盖它，
+ * 否则宿主 token 会被它整体吃掉。
  */
 
 /* ---------- 浅色：宿主 :root ---------- */
@@ -11,7 +21,7 @@
 [data-theme="sepia"] {
   color-scheme: light;
 
-  /* 主色：StudyDesk #1a73e8 → 宿主 --blue #155eef */
+  /* 主色：宿主 --blue */
   --accent: #155eef;
   --accent-soft: #eff4ff;
   --accent-border: #c2d6ff;
@@ -28,7 +38,7 @@
   --text-sec: #344054;
   --muted: #667085;
 
-  /* 描边：向 Pearl 外边框靠拢 */
+  /* 描边：宿主 Pearl 外边框 */
   --border: rgba(15, 23, 42, 0.07);
   --border-strong: rgba(15, 23, 42, 0.14);
 
@@ -54,7 +64,7 @@
   --shadow-card: 0 2px 10px -2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.03);
   --shadow-float: 0 24px 52px -12px rgba(16, 24, 40, 0.14);
 
-  /* 代码块与行内代码：跟随宿主中性板 */
+  /* 代码块与行内代码 */
   --code-bg: #0f172a;
   --code-head-bg: #0b1220;
   --code-fg: #e6edf5;
@@ -70,14 +80,30 @@
   /* 动效曲线与宿主 --lg-spring 对齐 */
   --ease: cubic-bezier(0.32, 0.72, 0.3, 1);
 
-  /* Pearl 玻璃四层（本文件下方补丁用） */
+  /* Pearl L1 凹陷（宿主 --pearl-l1-*） */
+  --xz-pearl-l1-bg: linear-gradient(180deg, rgba(132, 140, 152, 0.22) 0%, rgba(178, 185, 196, 0.25) 48%, rgba(218, 223, 231, 0.34) 100%);
+  --xz-pearl-l1-shadow: inset 0 3px 7px rgba(15, 23, 42, 0.13), inset 0 1px 2px rgba(15, 23, 42, 0.095), inset 0 -1.5px 0 rgba(255, 255, 255, 0.98), 0 0 0 1px rgba(15, 23, 42, 0.075), 0 1.5px 0 rgba(255, 255, 255, 0.96);
+  --xz-pearl-l1-focus-bg: linear-gradient(180deg, rgba(236, 240, 246, 0.72) 0%, rgba(255, 255, 255, 0.92) 100%);
+  --xz-pearl-l1-focus-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.085), inset 0 -1px 0 rgba(255, 255, 255, 1), 0 0 0 2px rgba(37, 99, 235, 0.26), 0 4px 14px -4px rgba(15, 23, 42, 0.06);
+
+  /* Pearl L2 内容（宿主 --pearl-l2-*） */
   --xz-pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.62) 30%, rgba(255, 255, 255, 0.84) 54%, rgba(255, 255, 255, 0.60) 78%, rgba(255, 255, 255, 0.78) 100%);
   --xz-pearl-l2-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset -1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -1px 0 rgba(15, 23, 42, 0.045), 0 0 0 1px rgba(255, 255, 255, 0.86), 0 0 0 1.5px rgba(15, 23, 42, 0.058), 0 4px 12px -2px rgba(15, 23, 42, 0.042), 0 14px 32px -10px rgba(15, 23, 42, 0.082);
+  --xz-pearl-l2-shadow-hover: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.98), inset -1px 0 0 rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(15, 23, 42, 0.065), 0 0 0 1px rgba(255, 255, 255, 0.94), 0 0 0 1.5px rgba(15, 23, 42, 0.088), 0 8px 20px -4px rgba(15, 23, 42, 0.068), 0 18px 38px -12px rgba(15, 23, 42, 0.11);
+  --xz-pearl-l2-inner-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(244, 247, 251, 0.48) 100%);
+  --xz-pearl-l2-inner-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(15, 23, 42, 0.055), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
+
+  /* Pearl L3 浮起（宿主 --pearl-l3-*） */
   --xz-pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.74) 40%, rgba(255, 255, 255, 0.90) 72%, rgba(248, 250, 253, 0.80) 100%);
   --xz-pearl-l3-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1.5px 2px rgba(15, 23, 42, 0.055), 0 0 0 1px rgba(255, 255, 255, 0.90), 0 0 0 1.5px rgba(15, 23, 42, 0.068), 0 3px 7px rgba(15, 23, 42, 0.045), 0 8px 18px -6px rgba(15, 23, 42, 0.09);
+  --xz-pearl-l3-shadow-hover: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 1), inset 0 -1.5px 2px rgba(15, 23, 42, 0.072), 0 0 0 1px rgba(255, 255, 255, 0.98), 0 0 0 1.5px rgba(15, 23, 42, 0.11), 0 5px 12px rgba(15, 23, 42, 0.065), 0 12px 24px -7px rgba(15, 23, 42, 0.12);
+
+  /* Pearl L4 浮层（宿主 --pearl-l4-*） */
   --xz-pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.74) 38%, rgba(255, 255, 255, 0.88) 70%, rgba(250, 252, 255, 0.80) 100%);
   --xz-pearl-l4-shadow: inset 0 2px 1px rgba(255, 255, 255, 1), inset 1.5px 0 1px rgba(255, 255, 255, 0.94), inset 0 -1.5px 2px rgba(15, 23, 42, 0.05), 0 0 0 1.5px rgba(255, 255, 255, 0.90), 0 0 0 2px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.08), 0 28px 60px -12px rgba(15, 23, 42, 0.18);
+
   --xz-glass-blur: 20px;
+  --xz-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
 }
 
 /* ---------- 深色：宿主 html.dark ---------- */
@@ -126,13 +152,26 @@
   --scroll-thumb: rgba(255, 255, 255, 0.16);
   --scroll-thumb-hover: rgba(255, 255, 255, 0.28);
 
+  --xz-pearl-l1-bg: linear-gradient(180deg, rgba(2, 4, 8, 0.92) 0%, rgba(7, 10, 16, 0.84) 100%);
+  --xz-pearl-l1-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.72), inset 0 1px 2px rgba(0, 0, 0, 0.54), inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --xz-pearl-l1-focus-bg: linear-gradient(180deg, rgba(6, 9, 15, 0.94) 0%, rgba(14, 18, 28, 0.88) 100%);
+  --xz-pearl-l1-focus-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.56), inset 0 -1px 0 rgba(255, 255, 255, 0.10), 0 0 0 2px rgba(96, 165, 250, 0.42), 0 6px 18px -4px rgba(0, 0, 0, 0.46);
+
   --xz-pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 36%, rgba(255, 255, 255, 0.032) 64%, rgba(255, 255, 255, 0.008) 100%), linear-gradient(166deg, rgba(16, 21, 32, 0.84) 0%, rgba(9, 13, 21, 0.78) 100%);
   --xz-pearl-l2-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 36px -10px rgba(0, 0, 0, 0.78);
+  --xz-pearl-l2-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 rgba(255, 255, 255, 0.10), inset -1px 0 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.16), 0 16px 38px -10px rgba(0, 0, 0, 0.82);
+  --xz-pearl-l2-inner-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.015) 100%);
+  --xz-pearl-l2-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.06);
+
   --xz-pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.018) 50%, rgba(255, 255, 255, 0.045) 100%), linear-gradient(180deg, rgba(22, 28, 40, 0.90) 0%, rgba(13, 17, 25, 0.86) 100%);
   --xz-pearl-l3-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1.5px 2px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 22px -6px rgba(0, 0, 0, 0.68);
+  --xz-pearl-l3-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1.5px 2px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 24px -6px rgba(0, 0, 0, 0.72);
+
   --xz-pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 54%, rgba(255, 255, 255, 0.04) 100%), linear-gradient(166deg, rgba(13, 17, 26, 0.94) 0%, rgba(7, 10, 16, 0.90) 100%);
   --xz-pearl-l4-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 26px 60px -12px rgba(0, 0, 0, 0.84);
+
   --xz-glass-blur: 20px;
+  --xz-focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.36);
 }
 
 /* ---------- 字体：与宿主完全一致的字体栈 ---------- */
@@ -141,88 +180,214 @@ body {
 }
 
 /* =========================================================
- * 玻璃化补丁：让 StudyDesk 的关键容器使用宿主 Pearl 规格
- * 仅覆盖背景/阴影/模糊，不动布局、尺寸、交互
+ * 强制对齐：覆盖 sd-core.css 尾部的第二套设计系统（!important）
  * ========================================================= */
 
-/* 顶栏 → 宿主 header 毛玻璃（选择器特异性需高于 sd-core 的 header.topbar） */
-html body header.topbar {
-  background: var(--header-bg);
-  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
-  border-bottom: 1px solid var(--border);
+/* L1 凹陷：输入 / 代码 / 轨道 / 进度槽 */
+input[type="search"],
+.exam-draft-input,
+.reason-input,
+.wrong-meta-note,
+.mynotes textarea,
+.code-box,
+.mode-switch,
+.seg,
+.subj-bar,
+.kb-mini-seg,
+.prog-track,
+.meter,
+.fraction {
+  background: var(--xz-pearl-l1-bg) !important;
+  box-shadow: var(--xz-pearl-l1-shadow) !important;
+  border-color: transparent !important;
+}
+input[type="search"]:focus,
+.exam-draft-input:focus,
+.reason-input:focus,
+.wrong-meta-note:focus,
+.mynotes textarea:focus {
+  background: var(--xz-pearl-l1-focus-bg) !important;
+  box-shadow: var(--xz-pearl-l1-focus-shadow) !important;
+  border-color: transparent !important;
 }
 
-/* 侧边导航 → Pearl L3 卡片玻璃（高于 sd-core 的 aside.app-rail） */
-html body aside.app-rail {
-  background: var(--xz-pearl-l3-bg);
-  box-shadow: var(--xz-pearl-l3-shadow);
-  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
-  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
-}
-
-/* 导航项激活态 → 宿主 .nav.active 观感 */
-html body .rail-nav .rail-link.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent-border);
-}
-
-/* 主内容卡片类容器 → Pearl L2 */
-.kb-card,
+/* L2 内容：所有承载内容的卡片（页面级） */
+.ov-hero,
+.ov-stat-card,
+.ov-chap-card,
 .q-card,
+.split-pane,
+.exam-paper-sheet,
+.kb-sec-card,
+.rows,
+.reading,
 .bookHero,
+.statBox,
 .overview-card,
-.miniQ,
-.stat-card {
-  background: var(--xz-pearl-l2-bg);
-  box-shadow: var(--xz-pearl-l2-shadow);
-  border-radius: var(--r-lg);
+.kb-card {
+  background: var(--xz-pearl-l2-bg) !important;
+  box-shadow: var(--xz-pearl-l2-shadow) !important;
+  border: 0 !important;
+  border-radius: var(--r-lg) !important;
 }
 
-/* 浮层（抽屉 / 弹窗 / 气泡）→ Pearl L4 */
+/* 卡片内的次级容器：L2 inner（更轻，不与外层争层级，避免玻璃套玻璃） */
+.opt,
+.exam-sec-box,
+.kb-sec-pill,
+.sheet-cell,
+.fchip-opt,
+.reason-box-wrap,
+.subq-ans-panel,
+.miniChoices button,
+.trackLink,
+.pRow,
+.cRow,
+.sHit,
+.result-wrong-item,
+.ov-feature-card,
+.ov-blueprint,
+.context-bar,
+.result-card,
+.subj-card,
+.export-card,
+.sec-block,
+.subq-card,
+.reading-side-card,
+.miniQ,
+.primer,
+.worked,
+.lab,
+.walk,
+.feedback,
+.result-wrong-list,
+.kb-header-card,
+.kb-kit-panel,
+.wrong-meta-q {
+  background: var(--xz-pearl-l2-inner-bg) !important;
+  box-shadow: var(--xz-pearl-l2-inner-shadow) !important;
+  border-color: transparent !important;
+  border-radius: var(--r-md) !important;
+}
+
+/* L3 浮起：吸顶条与控件 */
+header.topbar,
+.focus-dock,
+.self-grade-bar,
+.exam-mode-bar {
+  background: var(--xz-pearl-l3-bg) !important;
+  box-shadow: var(--xz-pearl-l3-shadow) !important;
+  border-color: transparent !important;
+  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+}
+.pill-btn,
+.mode-btn,
+.subj-seg,
+.icon-btn,
+.tool-btn,
+.reveal-btn,
+.redo-btn,
+.scope-pill,
+.tag,
+.go {
+  border-radius: var(--r-pill) !important;
+  border-color: transparent !important;
+}
+.pill-btn:not(.primary):not(.danger):not(.active),
+.mode-btn.active,
+.subj-seg.active {
+  background: var(--xz-pearl-l3-bg) !important;
+  box-shadow: var(--xz-pearl-l3-shadow) !important;
+}
+.go,
+button.go {
+  background: var(--accent) !important;
+  color: #ffffff !important;
+}
+[data-theme="dark"] .go,
+[data-theme="dark"] button.go {
+  background: var(--accent) !important;
+  color: #0b1220 !important;
+}
+
+/* L4 浮层：抽屉 / 弹窗 / 气泡 / 菜单 */
 .modal-sheet,
 .side-drawer,
 .appear-pop,
+.menu-pop,
 .sheet {
-  background: var(--xz-pearl-l4-bg);
-  box-shadow: var(--xz-pearl-l4-shadow);
+  background: var(--xz-pearl-l4-bg) !important;
+  box-shadow: var(--xz-pearl-l4-shadow) !important;
+  border-color: transparent !important;
   -webkit-backdrop-filter: blur(26px) saturate(170%);
   backdrop-filter: blur(26px) saturate(170%);
 }
 
-/* 控件圆角统一 */
-.pill-btn,
-.icon-btn,
-.mode-btn,
-.search-pill-wrap {
-  border-radius: var(--r-ctrl, 12px);
+/* 焦点环与宿主一致 */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: none !important;
+  box-shadow: var(--xz-focus-ring) !important;
 }
 
-/* 焦点环与宿主一致 */
-.pill-btn:focus-visible,
-.icon-btn:focus-visible,
-.mode-btn:focus-visible,
-input:focus-visible,
-textarea:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+/* 顶栏 / 侧边导航（独立打开时用；嵌入态被去框化隐藏） */
+html body header.topbar {
+  background: var(--header-bg) !important;
+  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  border-bottom: 1px solid var(--border) !important;
+}
+html body aside.app-rail {
+  background: var(--xz-pearl-l3-bg) !important;
+  box-shadow: var(--xz-pearl-l3-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+}
+html body .rail-nav .rail-link.active {
+  background: var(--accent-soft) !important;
+  color: var(--accent) !important;
+  box-shadow: inset 0 0 0 1px var(--accent-border) !important;
 }
 
 /* =========================================================
- * 嵌入宿主（学业自习室）· 去框化
- * 宿主页面已提供原生页头、学科切换、视图页签、搜索与模式按钮；
- * iframe 内只保留内容区（.main-stage），隐藏自带的侧栏 / 顶栏 / 移动底栏。
+ * 嵌入宿主（学业自习室）· 去框化 + 整页随内容增长
+ * 宿主已提供原生页头、学科切换、视图页签、搜索与模式按钮；
+ * iframe 内只保留内容区，隐藏自带侧栏 / 顶栏 / 移动底栏 / 沉浸 HUD / 回到顶部。
  * 独立打开 studydesk/index.html 时不受影响。
  * ========================================================= */
-html.sd-embedded { background: transparent; }
-html.sd-embedded body { background: transparent; }
+
+/* L0 画布：iframe 自身不铺底色，由宿主画布接管；
+   高度由宿主按内容设置，iframe 内不出现第二条滚动条 */
+html.sd-embedded,
+html.sd-embedded body { background: transparent !important; overflow: hidden !important; }
+
+/* 字阶对齐宿主（宿主 body 14px）；仅收敛默认档，保留用户在小/大/超大档的选择 */
+html.sd-embedded[data-size="md"] {
+  --fs-body: 14px; --fs-stem: 15px; --fs-opt: 14px;
+  --fs-h2: 19px; --fs-h3: 16px; --fs-tbl: 13px; --fs-kit: 13.5px; --lh: 1.6;
+}
+
 html.sd-embedded .app-frame { display: block; min-height: 0; }
 html.sd-embedded aside.app-rail,
 html.sd-embedded header.topbar,
 html.sd-embedded .top-progress,
 html.sd-embedded .mob-search-strip,
-html.sd-embedded .mobile-dock {
+html.sd-embedded .mobile-dock,
+html.sd-embedded .global-hud,
+html.sd-embedded .back-top {
+  display: none !important;
+}
+/* 嵌入态的主题切换 / 字号排版按钮一律由宿主原生控件提供，iframe 内不重复出现
+   （.appear-pop 本身保留：密度 / 版式 / 每页题量仍由宿主「排版与密度」入口唤起）
+   面板内与宿主重复的项（主题、字号、沉浸全屏）一并隐藏，避免两套控制互相打架 */
+html.sd-embedded #themeToggleBtn,
+html.sd-embedded #appearBtn,
+html.sd-embedded #appearBody .pref-theme,
+html.sd-embedded #appearBody .pref-size,
+html.sd-embedded #appearBody .pref-global {
   display: none !important;
 }
 html.sd-embedded .workspace { min-height: 0; display: block; }
@@ -230,18 +395,31 @@ html.sd-embedded main.main-stage {
   width: 100%;
   max-width: var(--doc-max);
   margin: 0 auto;
-  padding: 18px 22px 40px;
+  padding: 4px 2px 24px !important;
 }
 html.sd-embedded body.focus-narrow main.main-stage { max-width: 920px; }
 html.sd-embedded[data-kbwidth="wide"] main.main-stage { max-width: 1320px; }
 html.sd-embedded[data-kbwidth="full"] main.main-stage { max-width: 100%; }
+html.sd-embedded .home { max-width: none; }
+
+/* 中和视口依赖：iframe 高度由内容决定，100dvh 会算错 */
+html.sd-embedded .focus-stage.is-split-viewport { height: auto; min-height: 0; }
+html.sd-embedded .focus-stage.is-split-viewport .split-pane { height: auto; max-height: none; overflow: visible; }
+html.sd-embedded [data-kblayout="dual"] .reading-side {
+  position: static !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding-right: 0 !important;
+}
+html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); padding: 4px 2px 24px !important; }
+
+/* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 html.sd-embedded .toast { top: 14px; }
-html.sd-embedded .back-top { bottom: 18px; right: 18px; }
 
 @media (max-width: 900px) {
-  html.sd-embedded main.main-stage { padding: 14px 12px 28px; }
+  html.sd-embedded main.main-stage { padding: 4px 0 20px !important; }
   html.sd-embedded .toast { top: 10px; }
 }
 @media (max-width: 600px) {
-  html.sd-embedded main.main-stage { padding: 12px 10px 24px; }
+  html.sd-embedded main.main-stage { padding: 2px 0 16px !important; }
 }

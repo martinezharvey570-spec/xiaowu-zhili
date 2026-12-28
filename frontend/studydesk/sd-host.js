@@ -223,6 +223,7 @@
     var wrapped = function () {
       var r = orig.apply(this, arguments);
       scheduleState();
+      scheduleHeight();
       return r;
     };
     wrapped.__sdWrapped = true;
@@ -232,6 +233,95 @@
   function hookApp() {
     ["applyPrefs", "setView", "switchSubject", "renderOverview", "renderKB", "renderBank",
      "onUnifiedSearch", "clearUnifiedSearch", "setStudyMode", "setKbExpandMode", "updateWrongBadge"].forEach(wrapFn);
+  }
+
+  /* ---------- 高度上报：宿主整页随内容增长 ---------- */
+  var heightRO = null, heightTimer = null, lastH = 0;
+  var EMBEDDED = false;
+  try { EMBEDDED = window.parent !== window; } catch (e) {}
+
+  function contentHeight() {
+    // 只量内容舞台：iframe 被撑高后 documentElement/body 的高度恒等于 iframe 高度，
+    // 用它们会导致「内容变短但高度收不回来」的反馈陷阱。
+    var stage = document.getElementById("mainStage");
+    if (stage) {
+      var stageTop = stage.getBoundingClientRect().top;
+      var padBottom = parseFloat(window.getComputedStyle(stage).paddingBottom) || 0;
+      var h = 0;
+      for (var i = 0; i < stage.children.length; i++) {
+        var c = stage.children[i];
+        if (!c.getBoundingClientRect) continue;
+        var cs = window.getComputedStyle(c);
+        if (cs.display === "none" || cs.position === "fixed") continue;
+        var b = c.getBoundingClientRect();
+        h = Math.max(h, b.bottom - stageTop);
+      }
+      return Math.ceil(h + padBottom);
+    }
+    return Math.ceil(document.body ? document.body.scrollHeight : 0);
+  }
+
+  function postHeight() {
+    if (!EMBEDDED) return;
+    var h = contentHeight();
+    if (h === lastH) return;
+    lastH = h;
+    post({ type: "sd-height", h: h });
+  }
+
+  function scheduleHeight() {
+    if (!EMBEDDED) return;
+    clearTimeout(heightTimer);
+    heightTimer = setTimeout(postHeight, 60);
+  }
+
+  function initHeight() {
+    if (!EMBEDDED) return;
+    scheduleHeight();
+    try {
+      heightRO = new ResizeObserver(scheduleHeight);
+      heightRO.observe(document.documentElement);
+      var stage = document.getElementById("mainStage");
+      if (stage) heightRO.observe(stage);
+    } catch (e) {}
+    window.addEventListener("load", scheduleHeight);
+    window.addEventListener("resize", scheduleHeight);
+    // 图片 / 字体 / 折叠面板展开都会改高度，统一兜底
+    document.addEventListener("toggle", scheduleHeight, true);
+    document.addEventListener("transitionend", scheduleHeight, true);
+    setTimeout(postHeight, 400);
+    setTimeout(postHeight, 1500);
+  }
+
+  /* ---------- 浮层开关上报：宿主切到视口高度模式并锁滚动 ---------- */
+  var OVERLAY_IDS = ["prefsModal", "answerSheet", "kbQuickDrawer", "appearPop"];
+  var overlayOpen = false;
+
+  function anyOverlayOpen() {
+    for (var i = 0; i < OVERLAY_IDS.length; i++) {
+      var el = document.getElementById(OVERLAY_IDS[i]);
+      if (el && el.classList.contains("open")) return true;
+    }
+    return false;
+  }
+
+  function syncOverlay() {
+    if (!EMBEDDED) return;
+    var open = anyOverlayOpen();
+    if (open === overlayOpen) return;
+    overlayOpen = open;
+    post({ type: "sd-overlay", open: open });
+  }
+
+  function initOverlayWatch() {
+    if (!EMBEDDED) return;
+    try {
+      var mo = new MutationObserver(syncOverlay);
+      OVERLAY_IDS.forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) mo.observe(el, { attributes: true, attributeFilter: ["class"] });
+      });
+    } catch (e) {}
   }
 
   /* ---------- 宿主原生工具条：指令 ---------- */
@@ -245,6 +335,7 @@
         case "clearSearch": if (typeof window.clearUnifiedSearch === "function") window.clearUnifiedSearch(); break;
         case "mode": if (val && typeof window.setStudyMode === "function") window.setStudyMode(val); break;
         case "kbMode": if (val && typeof window.setKbExpandMode === "function") window.setKbExpandMode(val); break;
+        case "size": if (val && typeof window.setPref === "function") window.setPref("size", val); break;
         case "filter": if (typeof window.openFilterModal === "function") window.openFilterModal(); break;
         case "sheet": if (typeof window.openAnswerSheet === "function") window.openAnswerSheet(); break;
         case "result": if (typeof window.openPracticeResult === "function") window.openPracticeResult(); break;
@@ -257,6 +348,67 @@
       }
     } catch (e) { log("cmd failed", cmd, e); }
     scheduleState();
+    scheduleHeight();
+  }
+
+  /* ---------- 宿主滚动位置跟踪（iframe 内不滚动，需记住宿主滚到哪） ---------- */
+  window.__sdScrollY = 0;
+  try {
+    Object.defineProperty(window, "scrollY", {
+      configurable: true,
+      get: function () { return window.__sdScrollY || 0; }
+    });
+    Object.defineProperty(window, "pageYOffset", {
+      configurable: true,
+      get: function () { return window.__sdScrollY || 0; }
+    });
+  } catch (e) {}
+
+  /* ---------- 嵌入态滚动代理：iframe 内不滚动，改由宿主滚动到对应位置 ----------
+   * 上报的 y 一律是「iframe 文档坐标」，宿主再加上 iframe 自身在文档中的偏移。
+   * 宿主的吸顶工具条避让也由宿主统一处理，这里不做二次修正。 */
+  function hostScrollTo(y) {
+    if (!EMBEDDED) return false;
+    post({ type: "sd-scroll-to", y: Math.max(0, Math.round(y || 0)), instant: true });
+    return true;
+  }
+
+  function initScrollProxy() {
+    if (!EMBEDDED) return;
+    // window.scrollTo / scrollBy：iframe 自身不可滚动，转发给宿主
+    try {
+      var origTo = window.scrollTo.bind(window);
+      window.scrollTo = function (a, b) {
+        var y = typeof a === "object" && a ? a.top : b;
+        if (hostScrollTo(y)) return;
+        origTo.apply(null, arguments);
+      };
+      var origBy = window.scrollBy.bind(window);
+      window.scrollBy = function (a, b) {
+        var dy = typeof a === "object" && a ? a.top : b;
+        if (hostScrollTo(window.scrollY + (dy || 0))) return;
+        origBy.apply(null, arguments);
+      };
+    } catch (e) {}
+
+    // scrollIntoView：iframe 内 overflow:hidden，需换算成 iframe 文档坐标后交宿主
+    try {
+      var proto = Element.prototype;
+      var origSIV = proto.scrollIntoView;
+      proto.scrollIntoView = function (arg) {
+        if (!this || !this.getBoundingClientRect) return origSIV.call(this, arg);
+        var block = (arg && typeof arg === "object" && arg.block) || "start";
+        // nearest 只做最小位移，iframe 内无滚动条时直接放行
+        if (block === "nearest") return origSIV.call(this, arg);
+        var r = this.getBoundingClientRect();
+        var base = document.documentElement.getBoundingClientRect().top;
+        var y = r.top - base;
+        if (block === "center") y -= (window.innerHeight - r.height) / 2;
+        else if (block === "end") y -= window.innerHeight - r.height;
+        if (hostScrollTo(y)) return;
+        return origSIV.call(this, arg);
+      };
+    } catch (e) {}
   }
 
   /* ---------- 消息协议 ---------- */
@@ -287,6 +439,11 @@
       push();
     } else if (d.type === "xz-cmd") {
       handleCmd(d);
+    } else if (d.type === "xz-scroll") {
+      window.__sdScrollY = Math.max(0, Number(d.y) || 0);
+    } else if (d.type === "xz-measure") {
+      lastH = 0;
+      postHeight();
     }
   });
 
@@ -314,5 +471,8 @@
   // 就绪上报：脚本位于 body 末尾，此时 sd-app.js 已完成首次渲染
   // （嵌入与独立打开都上报；独立打开时仅本地模式）
   if (window.parent === window) hookSaveRecords();
+  initScrollProxy();
+  initHeight();
+  initOverlayWatch();
   post({ type: "sd-ready", cloud: false });
 })();
