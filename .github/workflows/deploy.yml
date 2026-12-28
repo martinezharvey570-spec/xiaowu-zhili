@@ -24,7 +24,11 @@ jobs:
         run: npm install -g wrangler@4
 
       - name: Sync knowledge base to R2
-        run: wrangler r2 object put xiaowu-knowledge/knowledge/base.txt --file knowledge/base.txt --content-type "text/plain; charset=utf-8"
+        run: |
+          gzip -kf knowledge/base.txt
+          ls -l knowledge/
+          wrangler r2 object put xiaowu-knowledge/knowledge/base.txt.gz --file knowledge/base.txt.gz --content-type "application/gzip"
+          wrangler r2 object put xiaowu-knowledge/knowledge/base.txt --file knowledge/base.txt --content-type "text/plain; charset=utf-8"
         working-directory: backend
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

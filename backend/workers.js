@@ -573,17 +573,53 @@ function indexChunkPostings(hay, idx, postings) {
 
 let _kbRawText = null;
 let _kbLoadError = null;
+let _kbPromise = null;
+async function loadKnowledgeTextFromR2(env) {
+    if (!env.KNOWLEDGE_R2) throw new Error("缺少 R2 绑定 KNOWLEDGE_R2");
+    // 优先读取 gzip 压缩对象（体积约为原文的 1/4），显著减少冷启动时的对象传输量
+    const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
+    if (gz) {
+        const ds = new DecompressionStream("gzip");
+        return await new Response(gz.body.pipeThrough(ds)).text();
+    }
+    // 兜底：未压缩原文对象
+    const raw = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
+    if (!raw) throw new Error("R2 中不存在 knowledge/base.txt(.gz)");
+    return await raw.text();
+}
 async function ensureKnowledgeBase(env) {
     if (_kbRawText) return _kbRawText;
-    try {
-        if (!env.KNOWLEDGE_R2) throw new Error("缺少 R2 绑定 KNOWLEDGE_R2");
-        const obj = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
-        if (!obj) throw new Error("R2 中不存在 knowledge/base.txt");
-        _kbRawText = await obj.text();
-        _kbLoadError = null;
-    } catch (e) {
-        _kbLoadError = e.message || String(e);
+    // Single-flight：冷启动瞬间的并发请求共享同一次 R2 读取
+    if (!_kbPromise) {
+        _kbPromise = (async () => {
+            try {
+                // 边缘缓存（5 分钟）：同机房的其它隔离实例直接复用，减少 R2 读取次数
+                const cache = (typeof caches !== "undefined" && caches && caches.default) ? caches.default : null;
+                const cacheKey = new Request("https://xiaowu-knowledge.internal/knowledge/base.txt");
+                let text = null;
+                if (cache) {
+                    try {
+                        const hit = await cache.match(cacheKey);
+                        if (hit) text = await hit.text();
+                    } catch (e) { /* 缓存不可用时忽略，直接读 R2 */ }
+                }
+                if (!text) {
+                    text = await loadKnowledgeTextFromR2(env);
+                    if (cache) {
+                        try {
+                            await cache.put(cacheKey, new Response(text, { headers: { "Cache-Control": "max-age=300" } }));
+                        } catch (e) { /* 回填失败不影响本次加载 */ }
+                    }
+                }
+                _kbRawText = text;
+                _kbLoadError = null;
+            } catch (e) {
+                _kbLoadError = e.message || String(e);
+                _kbPromise = null; // 允许后续请求重试
+            }
+        })();
     }
+    await _kbPromise;
     return _kbRawText;
 }
 function getKnowledgeEngine() {
@@ -5312,6 +5348,7 @@ async function handleHealth(env, headers) {
                 return json({
                     ok: true,
                     knowledge_configured: !!base,
+                    knowledge_storage: "r2",
                     ...(kbError ? { knowledge_error: kbError } : {}),
                     database_configured: !!env.DB,
                     jwt_configured: !!secret(env, "JWT_SECRET", ""),

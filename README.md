@@ -146,7 +146,7 @@ Worker 运行变量说明：
 | 变量名 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `DB` | D1 绑定 | 是 | 主数据库绑定，名称固定为 `DB` |
-| `KNOWLEDGE_R2` | R2 绑定 | 是 | 校规知识库存储桶 `xiaowu-knowledge`；CI 自动同步 `backend/knowledge/base.txt` 到 R2 对象 `knowledge/base.txt`，Worker 在请求入口加载并按隔离实例缓存 |
+| `KNOWLEDGE_R2` | R2 绑定 | 是 | 校规知识库存储桶 `xiaowu-knowledge`；CI 自动将 `backend/knowledge/base.txt` 同步为 R2 对象 `knowledge/base.txt`（原文兜底）与 `knowledge/base.txt.gz`（gzip 压缩，主读取对象）。Worker 在请求入口加载：Single-flight 去重 + 隔离实例内存缓存 + 边缘 Cache API 5 分钟缓存 |
 | `JWT_SECRET` | Secret | 是 | 登录态 JWT 签名密钥（建议 32 位以上随机串） |
 | `DEEPSEEK_API_KEY` | Secret | 是 | DeepSeek AI 对话、多模态与联网搜索密钥 |
 | `ALLOWED_ORIGINS` | 变量 | 否 | 允许跨域的前端域名列表，逗号分隔 |
