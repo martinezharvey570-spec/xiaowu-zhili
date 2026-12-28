@@ -4,7 +4,22 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "preview_urls": false,
-  "d1_databases": [{ "binding": "DB" }],
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "xiaowu-staging",
+      "database_id": "ca1ad97f-2dcb-4049-bb84-987c1048cd61"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "KNOWLEDGE_R2",
+      "bucket_name": "xiaowu-knowledge"
+    }
+  ],
   "vars": {
     "AI_BASE_URL": "https://api.deepseek.com",
     "DEMO_SEED": "0"
