@@ -3037,7 +3037,8 @@ function openModalBox(title, bodyHtml, wide) {
   modal.classList.toggle('is-wide', !!wide);
   document.getElementById('modalBody').innerHTML = bodyHtml;
   modal.classList.add('open');
-  document.getElementById('backdrop').classList.add('open');
+  // 提问/导出等工具型弹层不灰化全屏（透明点击层仍可点外部关闭）
+  document.getElementById('backdrop').classList.add('no-dim', 'open');
 }
 
 function openFilterModal() {
