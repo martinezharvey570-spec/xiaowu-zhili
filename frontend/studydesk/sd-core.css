@@ -1120,10 +1120,8 @@
 
 
 [data-theme=paper]{--bg:#f6f8fc;--surface-tonal:#f0f3f9;--surface-sub:#f8faff;--surface-hover:#edf3ff;--text:#162642;--text-sec:#35465f;--muted:#62728b;--border:#dfe5ef;--border-strong:#ccd5e4;--accent:#2455c3;--accent-soft:#e9f0ff;--accent-border:#c7d8fa;--shadow-card:none;--ok:#16725d;--err:#ad4236}
-:root{--r-lg:14px;--r-md:10px;--r-sm:7px}
 [data-size=md]{--fs-body:16px;--lh:1.84}
 button:disabled{opacity:.48;cursor:default}
-.pill-btn,.mode-switch,.mode-btn,.reveal-btn,.redo-btn,.tool-btn,.search-pill-wrap,.scope-pill,.q-num-badge,.icon-btn,.rail-link,.chap-btn,.subj-bar,.subj-seg,.rail-badge,.tag,.opt{border-radius:8px!important;box-shadow:none!important}
 .brand-mark{font-size:19px;letter-spacing:-.6px;gap:10px}
 .rail-link,.chap-btn{padding:10px 13px;font-size:14px}
 .rail-head{border:none;padding-top:6px}
@@ -1146,9 +1144,6 @@ button:disabled{opacity:.48;cursor:default}
 [data-kbwidth="wide"] main.main-stage{max-width:1320px}
 [data-kbwidth="full"] main.main-stage{max-width:100%}
 .kb-layout-ctrls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
-.kb-mini-seg{display:inline-flex;background:var(--surface-tonal);border-radius:8px;padding:2px;gap:2px}
-.kb-mini-seg button{border:none;background:transparent;color:var(--text-sec);padding:4px 9px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
-.kb-mini-seg button.active{background:var(--surface);color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,0.06)}
 .reading-grid{display:block}
 .reading-main,.reading-side{min-width:0}
 .reading-side-card{background:var(--surface-sub);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px}
@@ -1169,8 +1164,7 @@ button:disabled{opacity:.48;cursor:default}
 .scope-pill{font-weight:500;background:transparent;border-color:transparent}
 .scope-pill.active,.scope-pill.is-teacher.active,.scope-pill.is-extra.active{color:var(--accent);background:var(--accent-soft);border-color:transparent}
 .q-num-badge,.tag-muted,.tag-score,.paper-q-num{background:none!important;color:var(--muted)!important;border:0!important;padding:0!important}
-.q-meta{gap:13px}.q-stem{font-weight:500}.ans-banner,.sec-block,.exam-head,.q-card,.kb-sec-card{box-shadow:none!important;border-radius:12px}
-.home{max-width:1070px;margin:auto}.bookHero,.rows,.reading{border:1px solid var(--border);border-radius:15px;overflow:hidden;background:var(--surface)}
+.q-meta{gap:13px}.q-stem{font-weight:500}.ans-banner,.sec-block,.exam-head{box-shadow:none!important;border-radius:12px}
 .bookHero{display:flex;position:relative;align-items:center;background:linear-gradient(115deg,var(--surface) 30%,var(--accent-soft));padding:clamp(24px,3vw,42px);isolation:isolate}
 .pageArt{width:43%;position:absolute;right:0;top:50%;transform:translateY(-50%);z-index:-1;mask-image:linear-gradient(90deg,transparent,black 18%)}
 .bookText{width:60%}.bookHero h1{font-size:clamp(29px,3vw,40px);letter-spacing:-.03em;line-height:1.3;margin:8px 0}
@@ -1255,7 +1249,8 @@ button.go:hover{background:#183f98}.softLink:hover,.goPractice:hover{text-decora
 .reading .code-box pre{white-space:pre;overflow:auto}
 .reading .math-block{overflow-x:auto}.reading .kb-body{max-width:100%}
 @media(max-width:640px){.bookNav .softLink:last-child{display:none}.reading{font-size:16px}.route{gap:4px 15px}.reading h2{font-size:23px}.cRow small{white-space:nowrap}.bookNav{gap:5px}}
-.primer{border-block:1px solid var(--border);padding:26px 0;margin:28px 0}.reading .primer h2{font-size:1.65em}
+/* B01：primer 是语义分节，不画第二层框 —— 留白+字重表达层次 */
+.primer{margin:24px 0}.reading .primer h2{font-size:1.65em}
 /* 平板宽度（768–1023px）：顶栏模式切换被收起时，在搜索条位置恢复显示列表/精读/单题切换 */
 @media (min-width:768px) and (max-width:1023px){
   .mob-search-strip.show:not(.modes-only){display:none}

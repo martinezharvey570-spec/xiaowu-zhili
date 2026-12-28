@@ -43,37 +43,6 @@
   --r-ctrl: 12px;
   --ink: #0b1220;
   --muted: #475569;
-  --pearl-canvas: radial-gradient(92% 52% at 50% -12%, rgba(255, 255, 255, 0.92) 0%, transparent 66%), linear-gradient(168deg, #eff2f6 0%, #f4f6fa 48%, #ebeef4 100%);
-  --pearl-l1-bg: linear-gradient(180deg, rgba(132, 140, 152, 0.22) 0%, rgba(178, 185, 196, 0.25) 48%, rgba(218, 223, 231, 0.34) 100%);
-  --pearl-l1-shadow: inset 0 3px 7px rgba(15, 23, 42, 0.13), inset 0 1px 2px rgba(15, 23, 42, 0.095), inset 0 -1.5px 0 rgba(255, 255, 255, 0.98), 0 0 0 1px rgba(15, 23, 42, 0.075), 0 1.5px 0 rgba(255, 255, 255, 0.96);
-  --pearl-l1-focus-bg: linear-gradient(180deg, rgba(236, 240, 246, 0.72) 0%, rgba(255, 255, 255, 0.92) 100%);
-  --pearl-l1-focus-shadow: inset 0 2px 5px rgba(15, 23, 42, 0.085), inset 0 -1px 0 rgba(255, 255, 255, 1), 0 0 0 2px rgba(37, 99, 235, 0.26), 0 4px 14px -4px rgba(15, 23, 42, 0.06);
-  --pearl-l1-disabled-bg: linear-gradient(180deg, rgba(145, 152, 163, 0.15) 0%, rgba(208, 213, 221, 0.25) 100%);
-  --pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.62) 30%, rgba(255, 255, 255, 0.84) 54%, rgba(255, 255, 255, 0.60) 78%, rgba(255, 255, 255, 0.78) 100%);
-  --pearl-l2-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset -1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -1px 0 rgba(15, 23, 42, 0.045), 0 0 0 1px rgba(255, 255, 255, 0.86), 0 0 0 1.5px rgba(15, 23, 42, 0.058), 0 4px 12px -2px rgba(15, 23, 42, 0.042), 0 14px 32px -10px rgba(15, 23, 42, 0.082);
-  --pearl-l2-shadow-hover: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.98), inset -1px 0 0 rgba(255, 255, 255, 0.82), inset 0 -1px 0 rgba(15, 23, 42, 0.065), 0 0 0 1px rgba(255, 255, 255, 0.94), 0 0 0 1.5px rgba(15, 23, 42, 0.088), 0 8px 20px -4px rgba(15, 23, 42, 0.068), 0 18px 38px -12px rgba(15, 23, 42, 0.11);
-  --pearl-l2-inner-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(244, 247, 251, 0.48) 100%);
-  --pearl-l2-inner-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(15, 23, 42, 0.055), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
-  --pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.74) 40%, rgba(255, 255, 255, 0.90) 72%, rgba(248, 250, 253, 0.80) 100%);
-  --pearl-l3-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1.5px 2px rgba(15, 23, 42, 0.055), 0 0 0 1px rgba(255, 255, 255, 0.90), 0 0 0 1.5px rgba(15, 23, 42, 0.068), 0 3px 7px rgba(15, 23, 42, 0.045), 0 8px 18px -6px rgba(15, 23, 42, 0.09);
-  --pearl-l3-shadow-hover: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 1), inset 0 -1.5px 2px rgba(15, 23, 42, 0.072), 0 0 0 1px rgba(255, 255, 255, 0.98), 0 0 0 1.5px rgba(15, 23, 42, 0.11), 0 5px 12px rgba(15, 23, 42, 0.065), 0 12px 24px -7px rgba(15, 23, 42, 0.12);
-  --pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.74) 38%, rgba(255, 255, 255, 0.88) 70%, rgba(250, 252, 255, 0.80) 100%);
-  --pearl-l4-shadow: inset 0 2px 1px rgba(255, 255, 255, 1), inset 1.5px 0 1px rgba(255, 255, 255, 0.94), inset 0 -1.5px 2px rgba(15, 23, 42, 0.05), 0 0 0 1.5px rgba(255, 255, 255, 0.90), 0 0 0 2px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.08), 0 28px 60px -12px rgba(15, 23, 42, 0.18);
-  --r-circle: 50%;
-  --r-pill: 999px;
-  --r-textarea: 18px;
-  --r-card: 22px;
-  --r-modal: 26px;
-  --status-ok: #059669;
-  --status-ok-bg: rgba(5, 150, 105, 0.10);
-  --status-warn: #d97706;
-  --status-warn-bg: rgba(217, 119, 6, 0.11);
-  --status-danger: #dc2626;
-  --status-danger-bg: rgba(220, 38, 38, 0.09);
-  --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
-  --glass-blur-sm: 14px;
-  --glass-blur-md: 20px;
-  --glass-blur-lg: 26px;
   --btn-h-sm: 32px;
   --btn-h-md: 38px;
   --btn-h-lg: 42px;
@@ -125,29 +94,6 @@ body.dark {
   --lg-border-inner: inset 0 1px 0 rgba(255, 255, 255, 0.09);
   --lg-shadow-card: 0 10px 30px -6px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.22);
   --lg-shadow-float: 0 24px 54px -8px rgba(0, 0, 0, 0.58), 0 6px 18px rgba(0, 0, 0, 0.32);
-  --pearl-canvas: radial-gradient(85% 48% at 18% -6%, rgba(37, 99, 235, 0.11) 0%, transparent 58%), radial-gradient(70% 44% at 88% 102%, rgba(56, 189, 248, 0.06) 0%, transparent 60%), linear-gradient(180deg, #060911 0%, #04060c 52%, #020408 100%);
-  --pearl-l1-bg: linear-gradient(180deg, rgba(2, 4, 8, 0.92) 0%, rgba(7, 10, 16, 0.84) 100%);
-  --pearl-l1-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.72), inset 0 1px 2px rgba(0, 0, 0, 0.54), inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 1px 0 rgba(255, 255, 255, 0.05);
-  --pearl-l1-focus-bg: linear-gradient(180deg, rgba(6, 9, 15, 0.94) 0%, rgba(14, 18, 28, 0.88) 100%);
-  --pearl-l1-focus-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.56), inset 0 -1px 0 rgba(255, 255, 255, 0.16), 0 0 0 2px rgba(96, 165, 250, 0.42), 0 6px 18px -4px rgba(0, 0, 0, 0.46);
-  --pearl-l1-disabled-bg: linear-gradient(180deg, rgba(4, 6, 10, 0.65) 0%, rgba(10, 13, 20, 0.52) 100%);
-  --pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 36%, rgba(255, 255, 255, 0.032) 64%, rgba(255, 255, 255, 0.008) 100%), linear-gradient(166deg, rgba(16, 21, 32, 0.84) 0%, rgba(9, 13, 21, 0.78) 100%);
-  --pearl-l2-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 36px -10px rgba(0, 0, 0, 0.78);
-  --pearl-l2-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 1px 0 0 rgba(255, 255, 255, 0.10), inset -1px 0 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(255, 255, 255, 0.16), 0 16px 38px -10px rgba(0, 0, 0, 0.82);
-  --pearl-l2-inner-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0.015) 100%);
-  --pearl-l2-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.018) 50%, rgba(255, 255, 255, 0.045) 100%), linear-gradient(180deg, rgba(22, 28, 40, 0.90) 0%, rgba(13, 17, 25, 0.86) 100%);
-  --pearl-l3-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1.5px 2px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 22px -6px rgba(0, 0, 0, 0.68);
-  --pearl-l3-shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 2px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.18), 0 10px 24px -6px rgba(0, 0, 0, 0.72);
-  --pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 54%, rgba(255, 255, 255, 0.04) 100%), linear-gradient(166deg, rgba(13, 17, 26, 0.94) 0%, rgba(7, 10, 16, 0.90) 100%);
-  --pearl-l4-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 26px 60px -12px rgba(0, 0, 0, 0.84);
-  --status-ok: #34d399;
-  --status-ok-bg: rgba(52, 211, 153, 0.14);
-  --status-warn: #fbbf24;
-  --status-warn-bg: rgba(251, 191, 36, 0.14);
-  --status-danger: #f87171;
-  --status-danger-bg: rgba(248, 113, 113, 0.14);
-  --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.36);
   color: var(--ink);
   background-color: #04060b;
 }
@@ -6990,13 +6936,7 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-radi
 .search, .toolbar input[type="search"], .toolbar input[type="text"], .ai-seg-btn, .config-toggle-btn, .chat-topbar .icon-btn, .chat-topbar button {
   border-radius: 999px !important;
 }
-.toolbar input[type="search"], .toolbar input[type="text"] {
-  background: var(--lg-surface-2) !important;
-  backdrop-filter: blur(18px) saturate(180%);
-  -webkit-backdrop-filter: blur(18px) saturate(180%);
-  border: 1px solid var(--lg-border-outer) !important;
-  box-shadow: var(--lg-border-inner), 0 2px 8px rgba(15, 23, 42, 0.03);
-}
+/* 工具栏搜索输入的材质已由共享 controls.css 统一接管（L1 槽 + 内部透明），旧白底整块删除 */
 .ai-seg-btn.active { border-radius: 999px !important; }
 .xz-select-dropdown {
   background: var(--lg-pop-bg) !important;
@@ -7688,14 +7628,8 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   width: 100% !important;
   padding: 2px 16px !important;
 }
-html.dark #schoolDialog .school-search-wrap, html.dark .school-search-wrap, html.dark .search-box {
-  background: linear-gradient(180deg, rgba(9, 14, 26, 0.62) 0%, rgba(15, 23, 42, 0.48) 100%) !important;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.48), inset 0 -1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1px rgba(255, 255, 255, 0.10) !important;
-}
-html.dark #schoolDialog .school-search-wrap:focus-within, html.dark .school-search-wrap:focus-within, html.dark .search-box:focus-within {
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(30, 41, 59, 0.68) 100%) !important;
-  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.36), 0 0 0 2.5px rgba(59, 130, 246, 0.34) !important;
-}
+/* 暗色搜索槽材质由共享 pearl.css（html.dark 变量组）统一提供 */
+/* 暗色搜索槽材质由共享 pearl.css（html.dark 变量组）统一提供 */
 body::before {
   position: fixed;
   inset: 0;
@@ -16208,6 +16142,10 @@ dialog .dialoghead > button:last-child:hover,
    - 工具条复用宿主 .toolbar / .search-box / .cat-pills / .pill-btn 体系
    ========================================================= */
 #studyPage { min-height: 0; }
+
+/* B05：仅在讲义视图放开宿主 .wrap 的 1240px 上限，宽度由讲义容器统一管理
+   （标准 860/1080 · 加宽 1180/1320 · 铺满占满可用空间）。退出讲义自动恢复。 */
+.wrap:has(#studyPage:not(.hide)) { max-width: none; }
 #studyPage .pagehead { margin-bottom: 14px; }
 #studyPage .pagehead .muted { line-height: 1.65; }
 #studyPage .pagehead .notice-actions { gap: 8px; }
@@ -16219,11 +16157,12 @@ dialog .dialoghead > button:last-child:hover,
 .study-bar {
   margin: 0 -4px 14px;
   padding: 10px 4px 10px;
-  border-radius: var(--r-card);
-  background: var(--pearl-l3-bg);
-  box-shadow: var(--pearl-l3-shadow);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  backdrop-filter: blur(20px) saturate(185%);
+  /* B10：工具条不再整块铺大白 L3 外壳 —— 透明排版，控件各自带材质 */
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
 .study-bar .cat-pills { margin-bottom: 0; }
@@ -16298,52 +16237,7 @@ dialog .dialoghead > button:last-child:hover,
 }
 #studyPage .study-more-pop .doc-m-pop-item:hover { background: var(--surface); color: var(--blue); }
 
-/* ---------- 顶部凹陷灰玻璃：未聚焦时保持平整 ----------
-   主站 .search-box / .ai-seg 默认就是 L1 灰色凹陷渐变，
-   在自习室工具条里紧挨着 L3 工具条会显得像脏了一块。
-   这里改为：平时平整（透明底 + 细描边），聚焦/选中时才出现凹陷玻璃。
-   注意：主站 .toolbar input[type=search] 用 !important 给 input 本身上了
-   rgba(255,255,255,0.84) 白底 + 描边，只改外层 wrap 不够，必须一并覆盖 input。 */
-#studyPage .search-box,
-#studyPage .ai-seg {
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 1px solid var(--line) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-#studyPage .search-box input,
-#studyPage .search-box input:focus,
-#studyPage .search-box input:focus-visible {
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  outline: none !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-#studyPage .search-box:focus-within {
-  background: var(--pearl-l1-focus-bg) !important;
-  box-shadow: var(--pearl-l1-focus-shadow) !important;
-  border-color: transparent !important;
-}
-#studyPage .ai-seg:has(.ai-seg-btn.active) {
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  border-color: transparent !important;
-}
-#studyPage .xz-select-trigger {
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 1px solid var(--line) !important;
-}
-#studyPage .xz-select.open .xz-select-trigger {
-  background: var(--pearl-l1-focus-bg) !important;
-  box-shadow: var(--pearl-l1-focus-shadow) !important;
-  border-color: transparent !important;
-}
+/* 自习室搜索/分段/下拉已回归共享 controls.css（L1 槽 + L3 筛选），本地覆盖整组删除 */
 
 /* ---------- 同步状态 pill ---------- */
 .study-sync-pill {

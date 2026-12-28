@@ -1,0 +1,96 @@
+{
+  "css": {
+    "studydesk/sd-core.css": {
+      "bytes": 92580,
+      "lines": 1354,
+      "important": 41,
+      "shadows": 35,
+      "blurRules": 2,
+      "legacyGlass": 0,
+      "legacySegments": 3
+    },
+    "studydesk/sd-theme-bridge.css": {
+      "bytes": 22831,
+      "lines": 517,
+      "important": 84,
+      "shadows": 13,
+      "blurRules": 4,
+      "legacyGlass": 48,
+      "legacySegments": 1
+    },
+    "style.css": {
+      "bytes": 590526,
+      "lines": 16454,
+      "important": 4846,
+      "shadows": 528,
+      "blurRules": 133,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    }
+  },
+  "important": 4971,
+  "pages": [
+    "homePage",
+    "noticesPage",
+    "tasksPage",
+    "aiPage",
+    "knowledgePage",
+    "usersPage",
+    "analyticsPage",
+    "schedulePage",
+    "parserPage",
+    "academicPage",
+    "guidePage",
+    "schedtoolsPage",
+    "studyPage"
+  ],
+  "dialogs": [
+    "aiTodoDialog",
+    "editTaskDialog",
+    "dialog",
+    "docDialog",
+    "schoolDialog",
+    "uiConfirmDialog",
+    "uiPromptDialog",
+    "profileDialog",
+    "scheduleCourseDialog",
+    "scheduleTimetableDialog",
+    "scheduleAiImportDialog",
+    "globalSearchDialog",
+    "customDocDialog"
+  ],
+  "cache": "xiaowu-zhili-v1194",
+  "entries": [
+    [
+      "/style.css?v=1.189",
+      "/android-bridge.js?v=1.175",
+      "/config.js?v=1.104",
+      "/app.js?v=1.189"
+    ],
+    [
+      "/studydesk/sd-core.css",
+      "/studydesk/sd-theme-bridge.css",
+      "/studydesk/data/subjects.js",
+      "/studydesk/sd-app.js",
+      "/studydesk/sd-host.js"
+    ]
+  ],
+  "markers": 0,
+  "errors": [
+    "studydesk/sd-core.css 仍有旧版自习室玻璃变量或专用分段",
+    "studydesk/sd-theme-bridge.css 仍有旧版自习室玻璃变量或专用分段",
+    "style.css 仍有自习室专属控件覆盖，检查并迁走",
+    "pearl.css 两个入口须各引用一次且版本一致",
+    "controls.css 两个入口须各引用一次且版本一致",
+    "slider.js 两个入口须各引用一次且版本一致",
+    "缺少版本号 /studydesk/sd-core.css",
+    "缺少版本号 /studydesk/sd-theme-bridge.css",
+    "缺少版本号 /studydesk/sd-app.js",
+    "缺少版本号 /studydesk/sd-host.js",
+    "更新并核对缓存名",
+    "动态模板仍在生成旧版分段",
+    "未发现玻璃级别声明",
+    "!important 总数未下降"
+  ],
+  "scope": "Static hints only. Review computed styles and run cases."
+}

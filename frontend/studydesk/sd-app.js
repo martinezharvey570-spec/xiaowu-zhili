@@ -1189,10 +1189,10 @@ function renderQuizOverview(s,r){
 <div class="flexa"><button class="go" onclick="setView('bank')">开始刷题 <span>→</span></button>${last?`<button class="softLink" onclick="resumeLastStudy()">继续上次练习</button>`:''}</div></div>${pageArt(s.id)}</section>
 <div class="homeGrid"><div>
 <h2>章节目录<small>${s.chapters.length} 章 · 共 ${total} 题</small></h2>
-<div class="rows">${chRows}</div></div>
+<div class="rows" data-glass="2">${chRows}</div></div>
 <div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
 <p>客观题正确率 <b>${chosen.length?Math.round(ok/chosen.length*100)+'%':'暂无记录'}</b></p><p>错题 <b>${wrongCnt}</b> 题 · 收藏 <b>${favCnt}</b> 题</p><button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
-<h2>按题型练习<small>${Object.keys(typeStats).length} 种题型</small></h2><div class="rows">${typeRows}</div>
+<h2>按题型练习<small>${Object.keys(typeStats).length} 种题型</small></h2><div class="rows" data-glass="2">${typeRows}</div>
 </div></div></div>`;
  renderRailTree();updateTopCrumb();updateWrongBadge();renderGlobalHud();renderMobileDock();
 }
@@ -1215,10 +1215,10 @@ function renderOverview(){
  <div class="homeGrid"><div>
  ${tracks.length?`<h2>${phy?'高频核心专题':'按题型练习'}<small>${phy?'电磁学与光学量子并重':'按知识点回看'}</small></h2><div class="rows tracks">${tracks.map(([type,desc,keys],i)=>`<details><summary><b>${type}</b><span>${desc}</span><span class="plus"></span></summary>${keys.map(k=>topic(k)?`<button class="trackLink" onclick="goLesson('${k}')"><span>${esc(topic(k).name)}</span><small>${topic(k).pageRef||k}  ›</small></button>`:'').join('')}</details>`).join('')}</div>`:''}
  <h2>章节目录<small>${K.length} 章 · ${all.length} 小节</small></h2>
- <div class="rows">${K.map((c,i)=>`<div class="cRow"><button onclick="openChapter('${c.id}')"><small>${esc(c.num)}</small><strong>${esc(c.title)}</strong>${s.id==="db"?"":`<small style="margin-left:auto">${c.sections.filter(z=>allDone()[z.k]).length}/${c.sections.length}</small>`}</button><button class="goPractice" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">练习 <span>›</span></button></div>`).join('')}</div></div>
+ <div class="rows" data-glass="2">${K.map((c,i)=>`<div class="cRow"><button onclick="openChapter('${c.id}')"><small>${esc(c.num)}</small><strong>${esc(c.title)}</strong>${s.id==="db"?"":`<small style="margin-left:auto">${c.sections.filter(z=>allDone()[z.k]).length}/${c.sections.length}</small>`}</button><button class="goPractice" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">练习 <span>›</span></button></div>`).join('')}</div></div>
  <div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
  ${s.id!=='db'?`<p>已学小节 <b>${read} / ${all.length}</b></p>`:''}<p>客观题正确率 <b>${chosen.length?Math.round(ok/chosen.length*100)+'%':'暂无记录'}</b></p><button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
- ${papers.length?`<h2>整卷练习<small>每卷 100 分</small></h2><div class="rows">${papers.map(ch=>`<button class="pRow" onclick="setView('papers',{chapter:'${jsAttr(ch)}'})"><span>${paperName(ch)}</span><small>${r.paperStates[ch]?.submitted?'已交卷':s.questions.filter(q=>q.chapter===ch).length+' 题'}　›</small></button>`).join('')}</div>
+ ${papers.length?`<h2>整卷练习<small>每卷 100 分</small></h2><div class="rows" data-glass="2">${papers.map(ch=>`<button class="pRow" onclick="setView('papers',{chapter:'${jsAttr(ch)}'})"><span>${paperName(ch)}</span><small>${r.paperStates[ch]?.submitted?'已交卷':s.questions.filter(q=>q.chapter===ch).length+' 题'}　›</small></button>`).join('')}</div>
  <p class="note">${phy?'按整卷结构分配练习分值：判断 20 分，简答 30 分，实验 10 分，计算 40 分。':(s.examBlueprint||[]).map(b=>b.name+' '+b.desc).join('　')}</p>`:''}
  </div></div></div>`;
  renderRailTree();updateTopCrumb();updateWrongBadge();renderGlobalHud();renderMobileDock();
@@ -1305,9 +1305,13 @@ function topicCard(c,z,i){
  if(isDual){
    const mainCol=front(z)+originalMainOnly(z)+expHtml+wbOut+endRow+refs;
    const sideCol=originalSideKit(z)+labOut+workedOut+walkOut+exOut+`<div class="miniQ">${readerQuiz(z)}</div>`+mynotes(z);
-   return `<article class="reading" id="kbsec-${i}">${headHtml}<div class="reading-grid"><div class="reading-main">${mainCol}</div><aside class="reading-side">${sideCol}</aside></div></article>`;
+   return `<article class="reading" data-glass="2" id="kbsec-${i}">${headHtml}<div class="reading-grid"><div class="reading-main">${mainCol}</div><aside class="reading-side">${sideCol}</aside></div></article>`;
  }
- return `<article class="reading" id="kbsec-${i}">${headHtml}${concise?"":front(z)+originalText(z)}${expHtml}${labOut}${workedOut}${walkOut}${wbOut}${exOut}<div class="miniQ">${readerQuiz(z)}</div>${mynotes(z)}${endRow}${pitOut}${refs}</article>`
+ return `<article class="reading" data-glass="2" id="kbsec-${i}">${headHtml}${concise?"":front(z)+originalText(z)}${expHtml}${labOut}${workedOut}${walkOut}${wbOut}${exOut}<div class="miniQ">${readerQuiz(z)}</div>${mynotes(z)}${endRow}${pitOut}${refs}</article>`
+}
+function bind_kb_seg_sliders(root){
+  if (!window.XZSlider) return;
+  root.querySelectorAll('.kb-seg').forEach(seg => window.XZSlider.bind(seg, '.ai-seg-btn', '.ai-seg-btn.active', 'is-blue'));
 }
 function reader(){
  afterNavigation();
@@ -1315,17 +1319,18 @@ function reader(){
  document.querySelectorAll('#kbExpandSwitch .mode-btn').forEach(b=>b.classList.toggle('active',b.dataset.kbm===state.kbExpandMode));
  if(kw){
  const results=lessons().filter(z=>[z.title,z.content,z.summary,z.example,z.pageRef,z.ask,JSON.stringify([z.ref,z.primer,z.guide,z.textbook,z.activity,z.cases])].join(' ').toLowerCase().includes(kw));
- box.innerHTML=`<div class="home"><h2>找到 ${results.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2><div class="rows">${results.map(z=>`<button class="sHit" onclick="goLesson('${z.k}')"><b>${esc(z.title)}</b><p>${esc(z.summary)}</p></button>`).join('')||'<p class="note">试试搜索更短的词，或输入小节编号。</p>'}</div></div>`;renderRailTree();updateTopCrumb(results.length);return}
+ box.innerHTML=`<div class="home"><h2>找到 ${results.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2><div class="rows" data-glass="2">${results.map(z=>`<button class="sHit" onclick="goLesson('${z.k}')"><b>${esc(z.title)}</b><p>${esc(z.summary)}</p></button>`).join('')||'<p class="note">试试搜索更短的词，或输入小节编号。</p>'}</div></div>`;renderRailTree();updateTopCrumb(results.length);return}
  const filt=z=>state.kbScopeFilter==='all'||z.scope===state.kbScopeFilter;
  let list=c.sections.filter(filt),now=list.find(z=>z.k===state.lesson)||list[0],all=lessons().filter(filt),index=all.indexOf(now);
- const kbLayoutBar=`<div class="kb-layout-ctrls"><div class="kb-mini-seg" title="调节知识库阅读宽度"><button class="${state.kbWidth==='normal'?'active':''}" onclick="setPref('kbWidth','normal')">标准</button><button class="${state.kbWidth==='wide'?'active':''}" onclick="setPref('kbWidth','wide')">加宽</button><button class="${state.kbWidth==='full'?'active':''}" onclick="setPref('kbWidth','full')">铺满</button></div><div class="kb-mini-seg kb-dual-only" title="切换单栏或双栏对照排版"><button class="${state.kbLayout==='single'?'active':''}" onclick="setPref('kbLayout','single')">单栏</button><button class="${state.kbLayout==='dual'?'active':''}" onclick="setPref('kbLayout','dual')">双栏</button></div></div>`;
+ const kbLayoutBar=`<div class="kb-layout-ctrls"><div class="ai-seg kb-seg" data-glass="1" title="调节知识库阅读宽度"><button class="ai-seg-btn ${state.kbWidth==='normal'?'active':''}" onclick="setPref('kbWidth','normal')">标准</button><button class="ai-seg-btn ${state.kbWidth==='wide'?'active':''}" onclick="setPref('kbWidth','wide')">加宽</button><button class="ai-seg-btn ${state.kbWidth==='full'?'active':''}" onclick="setPref('kbWidth','full')">铺满</button></div><div class="ai-seg kb-seg kb-dual-only" data-glass="1" title="切换单栏或双栏对照排版"><button class="ai-seg-btn ${state.kbLayout==='single'?'active':''}" onclick="setPref('kbLayout','single')">单栏</button><button class="ai-seg-btn ${state.kbLayout==='dual'?'active':''}" onclick="setPref('kbLayout','dual')">双栏</button></div></div>`;
  const nav=`<div class="bookNav"><button onclick="shortRead()" class="pill-btn">${concise?"展开精讲":"切换速记"}</button><button class="softLink" onclick="openKbOutlineSheet()">☰　${esc(c.title)}</button>${kbLayoutBar}<select aria-label="小节范围" onchange="setKbScopeFilter(this.value)">${[['all','全部小节'],['teacher','核心重点'],['extra','其他小节']].map(([v,l])=>`<option value="${v}" ${v===state.kbScopeFilter?'selected':''}>${l}</option>`).join('')}</select><button class="softLink" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">本章练习 →</button></div>`;
  if(!now){box.innerHTML=nav+`<div class="reading">本章没有符合条件的小节。<button class="softLink" onclick="setKbScopeFilter('all')">显示全章</button> ${all.length?`<button class="softLink" onclick="moveLesson('${all[0].k}')">前往符合条件的章节</button>`:''}</div>`;renderRailTree();updateTopCrumb();return}
  state.lesson=now.k;r.lastLesson=now.k;saveRecords();
  const many=state.kbExpandMode==='all',first=many?all.indexOf(list[0]):index,last=many?all.indexOf(list.at(-1)):index;
  box.innerHTML=nav+(c.sections[0]===now||many?`<p class="intro">${esc(c.intro)}</p>`:'')+(many?list:[now]).map(z=>topicCard(c,z,c.sections.indexOf(z))).join('')+((now===c.sections.at(-1)||many)&&c.finish?`<p class="intro">${esc(c.finish)}</p>`:'')+
  `<div class="endrow nextrow"><button class="pill-btn" onclick="moveLesson('${all[first-1]?.k}')" ${first===0?'disabled':''}>← 上一${many?'章':'节'}</button><button class="pill-btn primary" onclick="${all[last+1]?`moveLesson('${all[last+1].k}')`:`setView('overview')`}">${all[last+1]?'下一'+(many?'章':'节'):'回到主页'} →</button></div>`;
- box.querySelectorAll('.lab').forEach(updateLab);
+ bind_kb_seg_sliders(box);
+  box.querySelectorAll('.lab').forEach(updateLab);
  el('topProgFill').style.width=((c.sections.indexOf(now)+1)/c.sections.length*100)+'%';
  renderRailTree();updateTopCrumb();renderMobileDock();renderGlobalHud();
  const links=el('railTree').querySelectorAll('.kb-side-sec-btn');links.forEach((b,i)=>{b.classList.toggle('readingNow',c.sections[i]===now);b.hidden=!filt(c.sections[i])});

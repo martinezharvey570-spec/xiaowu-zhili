@@ -688,7 +688,9 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="style.css?v=1.189" fetchpriority="high">
+  <link rel="stylesheet" href="pearl.css?v=1.190" fetchpriority="high">
+<link rel="stylesheet" href="controls.css?v=1.190">
+<link rel="stylesheet" href="style.css?v=1.190" fetchpriority="high">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" media="print" onload="this.media='all'">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 </head>
@@ -1812,7 +1814,7 @@
   </nav>
 </div>
 
-<dialog id="aiTodoDialog" class="task-dialog">
+<dialog id="aiTodoDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2>把 AI 建议整理成待办</h2><small>先审核再保存；截止日期不会凭空猜测，可按实际要求补充。</small></div>
     <button type="button" id="closeAiTodoDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -1825,7 +1827,7 @@
   </div>
 </dialog>
 
-<dialog id="editTaskDialog" class="task-dialog">
+<dialog id="editTaskDialog" data-glass="4" class="task-dialog">
   <form id="editTaskForm" class="task-edit-form">
     <input type="hidden" id="editTaskId">
     <div class="dialoghead"><div><h2>编辑待办</h2><small>修改后会同步更新你的个人待办清单。</small></div><button type="button" id="closeEditTaskDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button></div>
@@ -1835,7 +1837,7 @@
   </form>
 </dialog>
 
-<dialog id="dialog">
+<dialog id="dialog" data-glass="4">
   <form id="noticeForm">
     <input type="hidden" id="nEditId" value="">
     <div class="dialoghead">
@@ -1864,7 +1866,7 @@
   </form>
 </dialog>
 
-<dialog id="docDialog" class="wide-dialog doc-dialog">
+<dialog id="docDialog" data-glass="4" class="wide-dialog doc-dialog">
   <div class="doc-reader">
     <header class="doc-reader-bar">
       <div class="doc-reader-id">
@@ -1939,7 +1941,7 @@
 </dialog>
 
 
-<dialog id="schoolDialog" class="school-dialog">
+<dialog id="schoolDialog" data-glass="4" class="school-dialog">
   <div class="school-dialog-box">
     <div class="dialoghead">
       <div><h2>选择目标高校</h2><small>切换后将默认联网检索该校官网正式文件</small></div>
@@ -1955,7 +1957,7 @@
 </dialog>
 
 
-<dialog id="uiConfirmDialog" class="ui-modal-dialog">
+<dialog id="uiConfirmDialog" data-glass="4" class="ui-modal-dialog">
   <div class="ui-modal-box">
     <div class="dialoghead">
       <div><h2 id="uiConfirmTitle">确认操作</h2><small id="uiConfirmSub">请确认是否继续</small></div>
@@ -1969,7 +1971,7 @@
   </div>
 </dialog>
 
-<dialog id="uiPromptDialog" class="ui-modal-dialog">
+<dialog id="uiPromptDialog" data-glass="4" class="ui-modal-dialog">
   <form id="uiPromptForm" class="ui-modal-box">
     <div class="dialoghead">
       <div><h2 id="uiPromptTitle">输入信息</h2><small id="uiPromptSub">填写后点击确定保存</small></div>
@@ -1984,7 +1986,7 @@
   </form>
 </dialog>
 
-<dialog id="profileDialog">
+<dialog id="profileDialog" data-glass="4">
   <form id="profileForm" class="profile-form-grid">
     <div class="dialoghead">
       <div><h2>账号与密码设置</h2><small>修改显示姓名或更新登录密码</small></div>
@@ -2001,7 +2003,7 @@
   </form>
 </dialog>
 
-<dialog id="scheduleCourseDialog" class="task-dialog">
+<dialog id="scheduleCourseDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2 id="schedCourseDlgTitle">添加课程</h2><small>保存后将自动同步至你的账号云端</small></div>
     <button type="button" id="closeSchedCourseDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2079,7 +2081,7 @@
 
 <input type="file" id="schedImportFile" accept=".json,application/json" style="display:none">
 
-<dialog id="scheduleTimetableDialog" class="task-dialog wide-dialog">
+<dialog id="scheduleTimetableDialog" data-glass="4" class="task-dialog wide-dialog">
   <div class="dialoghead">
     <div><h2>春夏季 / 秋冬季作息对照</h2><small id="schedDlgSeasonTag">按日期自动切换作息时间</small></div>
     <button type="button" id="closeSchedTimetableDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2088,7 +2090,7 @@
 </dialog>
 
 
-<dialog id="scheduleAiImportDialog" class="task-dialog">
+<dialog id="scheduleAiImportDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2>AI 智能导课表</h2><small>支持多张截图、PDF、表格、Word 或粘贴文字；识别后可逐条或让 AI 修改</small></div>
     <button type="button" id="closeSchedAiImportDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2126,7 +2128,7 @@
   </div>
 </dialog>
 
-<dialog id="globalSearchDialog" class="task-dialog spotlight-dialog" aria-label="全局聚合搜索">
+<dialog id="globalSearchDialog" data-glass="4" class="task-dialog spotlight-dialog" aria-label="全局聚合搜索">
   <div class="spotlight-head">
     <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
     <input type="search" id="globalSearchInput" autocomplete="off" placeholder="搜索校规制度、通知公告、个人课表、待办，或直接问 AI…">
@@ -2140,7 +2142,7 @@
   </div>
 </dialog>
 
-<dialog id="customDocDialog" class="task-dialog campus-tool-dialog" tabindex="-1" aria-label="新增校规与补充通知">
+<dialog id="customDocDialog" data-glass="4" class="task-dialog campus-tool-dialog" tabindex="-1" aria-label="新增校规与补充通知">
   <div class="dialoghead">
     <div><h2 id="customDocDlgTitle">新增校规与补充通知</h2><small>保存后立即加入校规制度库，方便师生查阅与 AI 问答参考</small></div>
     <button type="button" id="closeCustomDocDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2180,9 +2182,10 @@
   <img id="imgLightboxImg" src="" alt="放大预览图片">
 </div>
 
+<script src="slider.js?v=1.190"></script>
 <script src="android-bridge.js?v=1.175"></script>
 <script src="config.js?v=1.104"></script>
-<script src="app.js?v=1.189"></script>
+<script src="app.js?v=1.190"></script>
 
 
 </body>

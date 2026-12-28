@@ -8132,200 +8132,30 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
 })();
 
 
-// ==================== v1.083 全站 GPU 液态玻璃胶囊滑动+按压一体联动引擎（零误弹、高帧率） ====================
+// ==================== v1.083 全站 GPU 液态玻璃胶囊滑动引擎 · 实现移交共享 slider.js ====================
 (function init_sliding_glass_pills() {
-  const sliderSyncers = [];
-  window.sync_nav_sliders = () => {
-    sliderSyncers.forEach(fn => { try { fn(); } catch {} });
-  };
-  function bindSlider(container, itemSel, activeSel, pillVariant) {
-    if (!container || container.dataset.lgSlideBound) return;
-    container.dataset.lgSlideBound = "1";
-    container.classList.add("lg-slide-host");
-
-    const ensurePill = () => {
-      let pill = container.querySelector(":scope > .lg-slide-pill");
-      if (!pill) {
-        pill = document.createElement("span");
-        pill.className = "lg-slide-pill " + pillVariant;
-        pill.setAttribute("aria-hidden", "true");
-        container.insertBefore(pill, container.firstChild);
-      }
-      return pill;
-    };
-
-    let rafId = 0;
-    let isInternal = false;
-    let pressingActive = false;
-    let lastClickAt = 0;
-    let wasHidden = container.offsetWidth === 0 || container.offsetHeight === 0;
-
-    const applyTransform = (pill, x, y, press) => {
-      pill.style.transform = press
-        ? `translate3d(${x}px, ${y}px, 0) scale3d(0.965, 0.965, 1)`
-        : `translate3d(${x}px, ${y}px, 0)`;
-    };
-
-    const snapPill = (pill, x, y, w, h) => {
-      pill.style.transition = "none";
-      pill.style.width = w + "px";
-      pill.style.height = h + "px";
-      applyTransform(pill, x, y, false);
-      pill.classList.add("is-ready");
-      void pill.offsetWidth;
-      pill.style.transition = "";
-    };
-
-    const syncNow = (instant) => {
-      isInternal = true;
-      try {
-        const pill = ensurePill();
-        const items = container.querySelectorAll(itemSel);
-        items.forEach(el => {
-          el.classList.add("lg-slide-item");
-          el.classList.remove("lg-slide-active-clean");
-        });
-        const active = container.querySelector(activeSel);
-        if (!active || active.offsetWidth === 0 || active.offsetHeight === 0) {
-          wasHidden = true;
-          pill.classList.remove("is-ready", "is-pressing");
-          return;
-        }
-        active.classList.add("lg-slide-active-clean");
-        const x = active.offsetLeft;
-        const y = active.offsetTop;
-        const w = active.offsetWidth;
-        const h = active.offsetHeight;
-
-        const isBrandNewPill = !pill.classList.contains("is-ready") || pill.style.width === "";
-        const justClicked = (Date.now() - lastClickAt) < 600;
-        const hasPrev = container.dataset.lgPrevW !== undefined;
-        const prevX = Number(container.dataset.lgPrevX || x);
-        const prevY = Number(container.dataset.lgPrevY || y);
-        const prevW = Number(container.dataset.lgPrevW || w);
-        const prevH = Number(container.dataset.lgPrevH || h);
-        const moved = hasPrev && (prevX !== x || prevY !== y || prevW !== w || prevH !== h);
-
-        // 1. 容器刚从隐藏切为显示、或未曾发生点击而重绘时：必须瞬时落位，绝不能从第1周(0,0)往右弹飞！
-        if (instant || wasHidden || (isBrandNewPill && (!justClicked || !hasPrev))) {
-          wasHidden = false;
-          snapPill(pill, x, y, w, h);
-        } else if (isBrandNewPill && justClicked && moved) {
-          // 2. 仅当用户刚刚点击并触发了 innerHTML 重绘时，先瞬移到旧坐标再下一帧丝滑滑向新坐标
-          wasHidden = false;
-          snapPill(pill, prevX, prevY, prevW, prevH);
-          requestAnimationFrame(() => {
-            pill.style.width = w + "px";
-            pill.style.height = h + "px";
-            applyTransform(pill, x, y, false);
-          });
-        } else {
-          // 3. 常规点击切换：直接同帧纯 GPU translate3d 滑动
-          wasHidden = false;
-          if (pill.style.width !== w + "px") pill.style.width = w + "px";
-          if (pill.style.height !== h + "px") pill.style.height = h + "px";
-          applyTransform(pill, x, y, pressingActive && active.classList.contains("is-pressing"));
-          pill.classList.add("is-ready");
-        }
-
-        container.dataset.lgPrevX = String(x);
-        container.dataset.lgPrevY = String(y);
-        container.dataset.lgPrevW = String(w);
-        container.dataset.lgPrevH = String(h);
-      } finally {
-        queueMicrotask(() => { isInternal = false; });
-      }
-    };
-
-    const sync = (instant, immediate) => {
-      cancelAnimationFrame(rafId);
-      if (immediate) {
-        syncNow(instant);
-      } else {
-        rafId = requestAnimationFrame(() => syncNow(instant));
-      }
-    };
-
-    const clearPress = () => {
-      if (!pressingActive) return;
-      pressingActive = false;
-      container.querySelectorAll(".lg-slide-item.is-pressing").forEach(el => el.classList.remove("is-pressing"));
-      const pill = container.querySelector(":scope > .lg-slide-pill");
-      if (pill) {
-        pill.classList.remove("is-pressing");
-        const x = Number(container.dataset.lgPrevX || 0);
-        const y = Number(container.dataset.lgPrevY || 0);
-        if (container.dataset.lgPrevW !== undefined) applyTransform(pill, x, y, false);
-      }
-    };
-
-    container.addEventListener("pointerdown", (e) => {
-      const item = e.target && e.target.closest ? e.target.closest(itemSel) : null;
-      if (!item || !container.contains(item)) return;
-      lastClickAt = Date.now();
-      pressingActive = true;
-      item.classList.add("is-pressing");
-      const active = container.querySelector(activeSel);
-      const pill = container.querySelector(":scope > .lg-slide-pill");
-      if (pill && active === item && container.dataset.lgPrevW !== undefined) {
-        pill.classList.add("is-pressing");
-        applyTransform(pill, Number(container.dataset.lgPrevX || 0), Number(container.dataset.lgPrevY || 0), true);
-      }
-    }, { passive: true });
-
-    container.addEventListener("pointerup", clearPress, { passive: true });
-    container.addEventListener("pointercancel", clearPress, { passive: true });
-    container.addEventListener("pointerleave", clearPress, { passive: true });
-
-    container.addEventListener("click", () => {
-      lastClickAt = Date.now();
-      clearPress();
-      queueMicrotask(() => sync(false, true));
-    }, { passive: true });
-
-    const mo = new MutationObserver(() => {
-      if (!isInternal) sync(false, false);
-    });
-    mo.observe(container, { attributes: true, childList: true, subtree: true, attributeFilter: ["class"] });
-    window.addEventListener("resize", () => sync(true, false), { passive: true });
-    if (window.ResizeObserver) {
-      let lastCW = container.clientWidth, lastCH = container.clientHeight;
-      new ResizeObserver(() => {
-        const cw = container.clientWidth, ch = container.clientHeight;
-        if (cw !== lastCW || ch !== lastCH) {
-          lastCW = cw;
-          lastCH = ch;
-          sync(true, false);
-        }
-      }).observe(container);
-    }
-    sync(true, true);
-    sliderSyncers.push(() => sync(false, false));
-  }
-  // 暴露给后加载的模块（如学业自习室）复用同一套滑动玻璃胶囊引擎
-  window.bind_nav_slider = bindSlider;
-
   const setupAll = () => {
-    bindSlider(document.querySelector(".mobile-tabbar"), ".tab-item", ".tab-item.active", "is-nav-glass");
-    bindSlider(document.getElementById("sidebar"), ".nav", ".nav.active", "is-nav-glass");
-    bindSlider(document.getElementById("toolboxTabs"), ".tb-tab", ".tb-tab.active", "is-blue");
+    const B = window.XZSlider.bind;
+    B(document.querySelector(".mobile-tabbar"), ".tab-item", ".tab-item.active", "is-nav-glass");
+    B(document.getElementById("sidebar"), ".nav", ".nav.active", "is-nav-glass");
+    B(document.getElementById("toolboxTabs"), ".tb-tab", ".tb-tab.active", "is-blue");
     document.getElementById("toolboxTabs")?.addEventListener("click", e => {
       const btn = e.target.closest(".tb-tab[data-tb]");
       if (btn) go(btn.dataset.tb);
     });
-    document.querySelectorAll(".ai-seg").forEach(el => bindSlider(el, ".ai-seg-btn", ".ai-seg-btn.active", "is-blue"));
-    bindSlider(document.querySelector(".sched-m-seg"), ".sched-seg-btn", ".sched-seg-btn.on", "is-blue");
-    document.querySelectorAll(".sched-d-seg").forEach(el => bindSlider(el, ".sched-dseg-btn", ".sched-dseg-btn.on", "is-blue"));
-    bindSlider(document.querySelector(".authbox .tabs"), "button", "button.selected", "is-blue");
+    document.querySelectorAll(".ai-seg").forEach(el => B(el, ".ai-seg-btn", ".ai-seg-btn.active", "is-blue"));
+    B(document.querySelector(".sched-m-seg"), ".sched-seg-btn", ".sched-seg-btn.on", "is-blue");
+    document.querySelectorAll(".sched-d-seg").forEach(el => B(el, ".sched-dseg-btn", ".sched-dseg-btn.on", "is-blue"));
+    B(document.querySelector(".authbox .tabs"), "button", "button.selected", "is-blue");
     document.querySelectorAll("#docDialog .doc-font-group, .doc-m-font-seg").forEach(el =>
-      bindSlider(el, "button", "button.active", "is-blue")
+      B(el, "button", "button.active", "is-blue")
     );
-    bindSlider(document.querySelector(".cat-pills"), ".pill-btn", ".pill-btn.active", "is-blue");
-    bindSlider(document.getElementById("knowledgePills"), ".pill", ".pill.active", "is-blue");
-    bindSlider(document.getElementById("schedDeskDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
-    bindSlider(document.getElementById("schedDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
-    bindSlider(document.getElementById("schedDeskWeekStrip"), ".sched-week-chip", ".sched-week-chip.on", "is-blue");
-    bindSlider(document.getElementById("schedWeekStrip"), ".sched-week-chip", ".sched-week-chip.on", "is-blue");
+    B(document.querySelector(".cat-pills"), ".pill-btn", ".pill-btn.active", "is-blue");
+    B(document.getElementById("knowledgePills"), ".pill", ".pill.active", "is-blue");
+    B(document.getElementById("schedDeskDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
+    B(document.getElementById("schedDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
+    B(document.getElementById("schedDeskWeekStrip"), ".sched-week-chip", ".sched-week-chip.on", "is-blue");
+    B(document.getElementById("schedWeekStrip"), ".sched-week-chip", ".sched-week-chip.on", "is-blue");
   };
 
   if (document.readyState === "loading") {
