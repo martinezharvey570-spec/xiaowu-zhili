@@ -240,10 +240,6 @@ input[type="search"]:focus,
 .reason-box-wrap,
 .subq-ans-panel,
 .miniChoices button,
-.trackLink,
-.pRow,
-.cRow,
-.sHit,
 .result-wrong-item,
 .ov-feature-card,
 .ov-blueprint,
@@ -268,6 +264,39 @@ input[type="search"]:focus,
   box-shadow: var(--xz-pearl-l2-inner-shadow) !important;
   border-color: transparent !important;
   border-radius: var(--r-md) !important;
+}
+
+/* 行式列表（章节选择 / 整卷练习 / 进度条目）：
+   取消「每个条目一个胶囊」的效果 —— 条目必须是平的，只用一条横线分隔；
+   底板不设阴影，避免右侧阴影被圆角底板硬切。 */
+.rows {
+  background: var(--xz-pearl-l2-bg) !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: var(--r-lg) !important;
+  overflow: hidden;
+}
+.rows > .pRow,
+.rows > .cRow,
+.rows > .trackLink,
+.rows > .sHit,
+.rows > details,
+.rows > summary {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+.rows > * + * {
+  border-top: 1px solid var(--border) !important;
+}
+.rows > .pRow:hover,
+.rows > .cRow:hover,
+.rows > .trackLink:hover,
+.rows > .sHit:hover,
+.rows > summary:hover {
+  background: var(--surface-sub) !important;
+  color: var(--accent) !important;
 }
 
 /* L3 浮起：吸顶条与控件 */
@@ -302,13 +331,18 @@ header.topbar,
 }
 .go,
 button.go {
-  background: var(--accent) !important;
+  /* 与主站深蓝按钮完全一致的色号与渐变（style.css .primary） */
+  background: radial-gradient(125% 95% at 24% 0%, rgba(191, 219, 254, 0.28) 0%, rgba(191, 219, 254, 0.04) 54%, transparent 72%), linear-gradient(150deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
   color: #ffffff !important;
+  border: 0 !important;
+}
+button.go:hover {
+  filter: brightness(1.04);
 }
 [data-theme="dark"] .go,
 [data-theme="dark"] button.go {
-  background: var(--accent) !important;
-  color: #0b1220 !important;
+  background: radial-gradient(125% 95% at 24% 0%, rgba(191, 219, 254, 0.28) 0%, rgba(191, 219, 254, 0.04) 54%, transparent 72%), linear-gradient(150deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
+  color: #ffffff !important;
 }
 
 /* L4 浮层：抽屉 / 弹窗 / 气泡 / 菜单 */
