@@ -145,15 +145,12 @@ textarea.xz-field:focus-visible {
 .doc-font-group > button:hover,
 .doc-m-font-seg > button:hover,
 .kb-seg > button:hover { color: var(--ink, #0b1220); }
-/* 选中项只画文字色，选中底由滑块负责 —— 每组只画一个选中表面 */
+/* 选中项：文字直接白色（滑块底从出生即就位，无蓝→白过渡闪烁） */
 .ai-seg > .ai-seg-btn.active,
-.seg > button.active,
-.doc-font-group > button.active,
-.doc-m-font-seg > button.active,
 .kb-seg > button.active {
   background: transparent;
   box-shadow: none;
-  color: var(--blue, #2563eb);
+  color: #ffffff;
 }
 
 /* ---- 滑块（slider.js 生成）：唯一可见选中表面 ---- */

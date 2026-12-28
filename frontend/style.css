@@ -679,7 +679,7 @@ html.dark .stats article span.green { background: rgba(16, 185, 129, 0.16); colo
 }
 .notice-row h4 {
   margin: 0 0 5px;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -1442,7 +1442,7 @@ html.dark .pill.ready {
   border-bottom: 1px solid var(--line);
 }
 .md-h3 {
-  font-size: 14.5px;
+  font-size: 14px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -5746,7 +5746,7 @@ dialog:not(#docDialog) .actions button.danger {
   font-variant-numeric: tabular-nums;
 }
 .sched-lesson-time .t {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--ink);
   letter-spacing: .01em;
@@ -5771,7 +5771,7 @@ dialog:not(#docDialog) .actions button.danger {
 }
 .sched-lesson-body { flex: 1; min-width: 0; }
 .sched-lesson-name {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
   line-height: 1.38;
@@ -6802,7 +6802,7 @@ html.dark .sched-ai-status.is-err {
   gap: 8px;
   margin-bottom: 10px;
 }
-.sched-manage-card-head b { font-size: 14.5px; color: var(--ink); }
+.sched-manage-card-head b { font-size: 14px; color: var(--ink); }
 .sched-manage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
@@ -14073,7 +14073,7 @@ html.dark .ai-studio-head { border-bottom-color: rgba(255, 255, 255, 0.09); }
 }
 .ai-studio-title b {
   display: block;
-  font-size: 14.5px;
+  font-size: 14px;
   color: var(--ink);
   line-height: 1.25;
 }
@@ -16201,7 +16201,7 @@ dialog .dialoghead > button:last-child:hover,
   background: var(--pearl-l3-bg) !important;
   box-shadow: var(--pearl-l3-shadow) !important;
   color: var(--ink) !important;
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
@@ -16210,11 +16210,7 @@ dialog .dialoghead > button:last-child:hover,
   gap: 2px;
   line-height: 1;
 }
-#studyPage .study-aa-btn small {
-  font-size: 12px;
-  font-weight: 700;
-  margin-left: 0;
-}
+#studyPage .study-aa-btn small { font-size: inherit; font-weight: inherit; margin-left: 0; }
 #studyPage .study-aa-btn:hover {
   box-shadow: var(--pearl-l3-shadow-hover) !important;
   color: var(--blue) !important;
