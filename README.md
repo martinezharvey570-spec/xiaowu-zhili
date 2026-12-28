@@ -17,6 +17,7 @@
 | **我的待办** | 个人待办快速录入与日期选择、AI 对话/群通知一键批量导入、状态筛选、全部完成与已完成清理 |
 | **校务指南 AI** | 流式输出、内置制度库优先检索 + DeepSeek 官方联网溯源（`site:xawl.edu.cn`）、多模态图片/附件理解、模型（Flash / Pro）与思考深度切换、来源引用折叠抽屉、写操作确认卡片与追问建议 |
 | **校规制度库** | 收录 **127 份** 西安文理学院官方规章制度（涵盖教务处、学生工作部、考试缓补考、成绩与学分绩点换算、毕业论文、奖助资助、宿舍公寓等），支持部门与主题双筛选、公文式阅读器（章节目录、字号调节、阅读进度、复制全文、官网原文直达、AI 解读）及管理员自定义补充校规 |
+| **学业自习室** | 站内原生入口（Pearl L2 卡片 + 原生工具条，非整页嵌套）：**15 门学科 / 3,599 题 / 280 节讲义**，按学科提供知识点讲义、分章练习、综合练习卷、错题本与答题卡；支持按账号把做题进度云同步到 `/api/study/sync`（无登录时自动本地模式）。内容已完成脱敏与文风统一（无校名 / 真卷字样，保留教材版本信息），源数据由 `tools/split-studydesk.mjs` + `tools/normalize-study-data.mjs` 生成 |
 | **超级课表** | 桌面端 18 周完整课程矩阵 + 移动端按日/按周流畅切换、AI 文本/截图智能导入与交互核对、手动增删改课、JSON 备份与 `.ics` 日历导出 |
 | **智慧工具箱（4 大独立页）** | ① **群通知拆解**：粘贴辅导员/教务群消息或上传截图，一键拆解时间/地点/材料并批量转待办；<br>② **学业与奖助**：官方标准 GPA 绩点计算 + 奖助评优与学位红线自检体检仪；<br>③ **校园办事向导**：高频事务分步核对清单与申请文书一键生成；<br>④ **超级课表助手**：考试倒计时、空闲时间段分析与 `.ics` 导出 |
 | **全局聚合搜索** | 顶栏搜索栏（桌面端 `Ctrl + K` / 移动端放大镜圆钮），毫秒级跨模块检索校规制度、通知公告、个人课表、待办，并支持一键直达 AI 提问 |
@@ -95,7 +96,9 @@ xiaowu-zhili/
 │   ├── version.json      # Android 客户端在线检查更新清单
 │   ├── icon-192.png      # PWA / 桌面图标（192×192）
 │   ├── icon-512.png      # PWA / 桌面图标（512×512）
+│   ├── studydesk/        # 学业自习室（同源 iframe 应用：外壳 + 核心样式 + 业务 JS + 脱敏题库 data/subjects.js；sd-host.js 负责主题 / 云同步 / 原生工具条桥接）
 │   └── xiaowu-zhili.apk  # Android 伴侣应用安装包（托管于站点根目录，供 App 在线更新与官网下载）
+├── tools/                # 维护脚本：split-studydesk.mjs（单文件拆分）、normalize-study-data.mjs（题库脱敏 / 合并 / 统一命名）
 ├── backend/
 │   ├── workers.js        # Cloudflare Worker 后端（含 127 份内置校规库、AI 代理与 D1 接口）
 │   ├── wrangler.json     # 生产环境 Worker 配置（D1 绑定与运行变量）
@@ -177,6 +180,7 @@ Worker 运行变量说明：
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/tasks`（含 `/batch`、`/complete-all`、`/completed`） | 登录 | 个人待办增删改、批量导入与状态清理 |
 | `GET` / `POST` / `DELETE` | `/api/knowledge` | 登录 / 管理员 | 校规制度库检索与自定义补充制度管理 |
 | `GET` / `PUT` | `/api/schedule` | 登录 | 个人超级课表同步读写 |
+| `GET` / `PUT` | `/api/study/sync` | 登录 | 学业自习室做题进度整包同步（`rev` 单调递增；`base_rev` 落后返回 `{conflict:true, rev, records}`；上限 480KB） |
 | `POST` | `/api/ai/ask` | 登录 | AI 校务指南 SSE 流式问答（支持图片/联网/续写） |
 | `GET` / `PATCH` | `/api/users` | 管理员 | 用户列表与角色权限管理 |
 | `GET` | `/api/stats` | 管理员 | 平台运行概览与校务治理统计洞察 |
@@ -187,6 +191,7 @@ Worker 运行变量说明：
 - `notices`：`id`、`title`、`category`、`audience`、`body`、`deadline`、`publisher_id`、`created_at`
 - `tasks`：`id`、`user_id`、`notice_id`、`title`、`due_date`、`status`、`created_at`
 - `schedules` / `custom_docs`：个人课表云端持久化与管理员自定义补充校规存储
+- `study_sync`：`user_id`、`records`（脱敏后的做题进度 JSON）、`rev`、`bytes`、`updated_at`（学业自习室按账号同步）
 
 ---
 
