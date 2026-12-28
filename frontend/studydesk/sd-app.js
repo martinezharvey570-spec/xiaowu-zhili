@@ -8,7 +8,8 @@ function warnStorage(){
 }
 const deskStorage={
  getItem(k){try{return localStorage.getItem(k)}catch(e){warnStorage();return null}},
- setItem(k,v){try{localStorage.setItem(k,v);return true}catch(e){warnStorage();return false}}
+ setItem(k,v){try{localStorage.setItem(k,v);return true}catch(e){warnStorage();return false}},
+ removeItem(k){try{localStorage.removeItem(k);return true}catch(e){warnStorage();return false}}
 };
 const STORAGE_KEY = 'studydesk_records_v1';
 function normalizePageSize(v) { return ['all', '20', '50', '100'].includes(String(v)) ? String(v) : 'all'; }
@@ -396,6 +397,7 @@ function setStudyMode(mode) {
 }
 
 function setView(view, opts) {
+ if (!window.__sdShellReady && __bootError) return; // 启动失败页期间禁止切入未就绪的视图
  afterNavigation();
   clearTimeout(searchDebounceTimer);
   opts = opts || {};
@@ -450,21 +452,37 @@ function setView(view, opts) {
 }
 
 async function switchSubject(sid, opts) {
-  const __target = SUBJECTS.find(s => s.id === sid);
-  if (!__target) return;
-  if (__target.__stub) {
-    __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
-    const __seq = __subjSwitchSeq;
-    showToast('正在加载「' + (__target.name || sid) + '」…');
-    try {
-      await loadSubjectScript(sid);
-    } catch (e) {
-      if (__seq === __subjSwitchSeq) showToast('该学科暂不可用（离线未缓存），已保留当前学科');
-      return;
-    }
-    if (__seq !== __subjSwitchSeq) return; // 被更晚的切换抢占
-    if (state.subjectId === sid) { /* 已在当前科 */ }
+  if (!sid) return;
+  if (!window.__sdShellReady) {
+    /* 启动尚未完成（首屏加载中或加载失败页）：走启动加载路径，确认目标学科数据就绪后才恢复/进入界面 */
+    return __bootSwitchSubject(sid, opts || {});
   }
+  const meta = (__subjectManifest && __subjectManifest.subjects.find(m => m.id === sid)) || null;
+  const known = SUBJECTS.find(s => s.id === sid) || meta;
+  if (!known) { showToast('未找到该学科'); return; }
+  /* 每次切换都递增请求代次（包括切回已缓存学科）：旧请求迟到只能填缓存，不得改变当前画面 */
+  const seq = __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
+  const target = SUBJECTS.find(s => s.id === sid);
+  if (target && !target.__stub && Array.isArray(target.questions)) {
+    __applySubjectSwitch(sid, opts);
+    return;
+  }
+  clearTimeout(searchDebounceTimer);
+  showToast('正在加载「' + (known.name || sid) + '」…');
+  try {
+    await loadSubjectScript(sid);
+  } catch (e) {
+    if (seq !== __subjSwitchSeq) return; // 被更晚的切换抢占：静默放弃
+    /* 失败：保留当前学科、当前画面与全部进度，不改写成别的学科 */
+    showToast('「' + (known.name || sid) + '」暂不可用（' + ((e && e.message) || '加载失败') + '），已保留当前学科');
+    return;
+  }
+  if (seq !== __subjSwitchSeq) return; // 迟到响应：数据已缓存，但不得改变当前画面
+  __applySubjectSwitch(sid, opts);
+}
+function __applySubjectSwitch(sid, opts) {
+  const target = SUBJECTS.find(s => s.id === sid);
+  if (!target || target.__stub || !Array.isArray(target.questions)) return;
   clearTimeout(searchDebounceTimer);state.onlyTopic='';state.activeSubMap={};state.kbTabMap={};state.subjectId = sid; state.lesson='';state.openMap={};state.subOpenMap={};
   deskStorage.setItem('sd_subject', sid);
   state.chapter = 'all';
@@ -3807,7 +3825,9 @@ function resumeScreen(data=JSON.parse(deskStorage.getItem(screenKey)||'null')){
  const u=data?.ui;
  if(!u||!['overview','kb','bank','papers','wrong'].includes(u.view))return false;
  const s=SUBJECTS.find(x=>x.id===u.subjectId);
- if(!s||!['study','focus','quiz'].includes(u.studyMode))return false;
+ /* 恢复前确认目标学科数据已加载完整：占位学科不得进入恢复流程 */
+ if(!s||s.__stub||!Array.isArray(s.questions)||!Array.isArray(s.chapters)||!Array.isArray(s.knowledgeBase))return false;
+ if(!['study','focus','quiz'].includes(u.studyMode))return false;
  if(u.chapter!=='all'&&!s.chapters.includes(u.chapter))return false;
  if(u.view==='papers'&&!isPaperChapter(u.chapter))return false;
  if(![u.page,u.focusIdx].every(n=>Number.isInteger(n)&&n>=0))return false;
@@ -3849,108 +3869,426 @@ function afterNavigation(){
  queueMicrotask(()=>{routePending=false;if(screenReady&&routeKey()!==lastRoute)rememberScreen()});
 }
 history.scrollRestoration='manual';
-/* ===== T3：按学科加载 —— 清单 + 单科内容脚本；启动只取当前科，其余学科零请求 ===== */
+/* ===== T3：按学科加载 —— 内联启动清单 + 单科内容脚本；启动只取当前科，其余学科零请求 =====
+   失败路径约定：
+   - 正常路径读取 index.html 内联 <script id="sd-boot-manifest" type="application/json">，不等待 fetch('data/subjects/index.json')；
+     没有内联块时回退网络读取 index.json（旧入口），所有请求带超时 / HTTP / JSON 校验。
+   - 清单不可用时只尝试一次旧 data/subjects.js 全科兼容包；数据校验后原位填充同一个 SUBJECTS 并重指 window.SD_SUBJECTS。
+   - 当前科加载失败不再顺序尝试其他学科：保留原进度与恢复指针，显示错误/选择页（重试当前科 / 切换学科 / 手动下载兼容包），
+     并通知宿主 sd-fatal；此时不发 sd-ready。用户重试或切换成功后才进入 ready。
+   - 就绪后切换学科失败保留当前科，仅 toast 提示，不重新发 sd-fatal。 */
 let __subjectManifest = null;
 const __subjectLoads = new Map();
 let __subjSwitchSeq = 0;
-function pickBootSubjectId() {
+let __bootBusy = false;
+let __bootPhase = 'idle';
+let __bootTargetId = '';
+let __bootError = null; // { message, subjectId, kind: 'manifest' | 'legacy' | 'subject' }
+const __MANIFEST_TIMEOUT_MS = 8000;
+const __SUBJECT_TIMEOUT_MS = 15000;
+const __LEGACY_TIMEOUT_MS = 40000;
+
+function __errMsg(e) { return (e && e.message) || String(e || '未知错误'); }
+function __postHost(msg) {
   try {
-    const raw = deskStorage.getItem('studydesk_screen_v2');
+    if (window.parent && window.parent !== window) window.parent.postMessage(Object.assign({ source: 'studydesk' }, msg), '*');
+  } catch (e) {}
+}
+function __sdProgress(phase, label) { __postHost({ type: 'sd-progress', phase: phase, label: label }); }
+function __sdFatal(message) { __postHost({ type: 'sd-fatal', message: String(message || '加载失败') }); }
+function __hasLoadedSubject(id) {
+  const s = SUBJECTS.find(x => x.id === id);
+  return !!(s && !s.__stub && Array.isArray(s.questions) && Array.isArray(s.chapters) && Array.isArray(s.knowledgeBase));
+}
+function __fetchWithTimeout(url, opts, ms) {
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const o = Object.assign({}, opts || {});
+  if (ctrl) o.signal = ctrl.signal;
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (e) {} reject(new Error('请求超时')); }, ms);
+  });
+  let req;
+  try { req = Promise.resolve(fetch(url, o)); } catch (e) { req = Promise.reject(e); }
+  return Promise.race([req, timeout]).finally(() => { clearTimeout(timer); });
+}
+async function __readJsonResponse(resp, label) {
+  if (!resp || !resp.ok) throw new Error(label + ' HTTP ' + ((resp && resp.status) || 'ERR'));
+  let ct = '';
+  try { ct = (resp.headers && typeof resp.headers.get === 'function' && resp.headers.get('content-type')) || ''; } catch (e) {}
+  if (/text\/html|application\/xhtml/i.test(ct)) throw new Error(label + ' 返回了 HTML 页面而非 JSON');
+  if (typeof resp.text === 'function') {
+    const text = await resp.text();
+    if (/^\s*</.test(text)) throw new Error(label + ' 返回了 HTML 页面而非 JSON');
+    try { return JSON.parse(text); } catch (e) { throw new Error(label + ' 不是有效的 JSON'); }
+  }
+  try { return await resp.json(); } catch (e) { throw new Error(label + ' 不是有效的 JSON'); }
+}
+function __validateSubjectManifest(m) {
+  if (!m || typeof m !== 'object' || !Array.isArray(m.subjects) || !m.subjects.length) return null;
+  if (typeof m.version !== 'string' || !m.version) return null;
+  if (m.schema !== undefined && m.schema !== 2) return null;
+  const out = [];
+  const seen = new Set();
+  for (const raw of m.subjects) {
+    if (!raw || typeof raw.id !== 'string' || !raw.id || seen.has(raw.id)) return null;
+    if (typeof raw.path !== 'string' || !/^data\/subjects\/[A-Za-z0-9_.-]+\.js$/.test(raw.path)) return null;
+    seen.add(raw.id);
+    out.push(raw);
+  }
+  return { schema: 2, version: m.version, count: out.length, subjects: out };
+}
+function __readInlineManifest() {
+  try {
+    if (window.__SD_BOOT_MANIFEST__) {
+      const m0 = __validateSubjectManifest(window.__SD_BOOT_MANIFEST__);
+      if (m0) return m0;
+    }
+    const node = document.getElementById('sd-boot-manifest');
+    if (!node) return null;
+    const text = node.textContent || '';
+    if (!text.trim()) return null;
+    const m = __validateSubjectManifest(JSON.parse(text));
+    if (!m) return null;
+    try { window.__SD_BOOT_MANIFEST__ = m; } catch (e) {}
+    return m;
+  } catch (e) { return null; }
+}
+async function __fetchManifestFromNetwork() {
+  __sdProgress('manifest', '正在加载学科目录…');
+  const resp = await __fetchWithTimeout('data/subjects/index.json', { cache: 'no-cache' }, __MANIFEST_TIMEOUT_MS);
+  const data = await __readJsonResponse(resp, '学科清单');
+  const m = __validateSubjectManifest(data);
+  if (!m) throw new Error('学科清单格式无效');
+  return m;
+}
+function __fillSubjectStubs(manifest) {
+  /* 保留已完整加载的学科数据；占位学科与顺序按最新清单重建，并确保 window.SD_SUBJECTS 与局部 SUBJECTS 是同一数组 */
+  const loadedById = new Map(SUBJECTS.filter(s => s && !s.__stub && Array.isArray(s.questions)).map(s => [s.id, s]));
+  SUBJECTS.length = 0;
+  manifest.subjects.forEach(meta => {
+    const done = loadedById.get(meta.id);
+    if (done) { SUBJECTS.push(done); return; }
+    SUBJECTS.push({
+      id: meta.id, name: meta.name, shortName: meta.shortName || meta.name,
+      edition: meta.edition || '', subtitle: meta.subtitle || '',
+      chapters: [], questions: [], knowledgeBase: [],
+      __stub: true, __meta: meta
+    });
+  });
+  try { window.SD_SUBJECTS = SUBJECTS; } catch (e) {}
+}
+/* 旧 data/subjects.js 会整份重新赋值 window.SD_SUBJECTS：校验后原位填充同一个局部数组，禁止出现“全局 15 科、局部 0 科” */
+function __adoptLegacySubjects(list) {
+  if (!Array.isArray(list) || !list.length) throw new Error('兼容全科包未提供学科数据');
+  const out = [];
+  const seen = new Set();
+  for (const s of list) {
+    if (!s || typeof s.id !== 'string' || !s.id || seen.has(s.id)) continue;
+    if (!Array.isArray(s.questions)) continue;
+    seen.add(s.id);
+    if (!Array.isArray(s.chapters)) s.chapters = [];
+    if (!Array.isArray(s.knowledgeBase)) s.knowledgeBase = [];
+    out.push(s);
+  }
+  if (!out.length) throw new Error('兼容全科包数据校验失败');
+  SUBJECTS.length = 0;
+  out.forEach(s => SUBJECTS.push(s));
+  try { window.SD_SUBJECTS = SUBJECTS; } catch (e) {}
+  __subjectLoads.clear();
+  return SUBJECTS;
+}
+function __loadScriptWithTimeout(src, opts) {
+  const ms = (opts && opts.timeout) || __SUBJECT_TIMEOUT_MS;
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    let done = false;
+    let timer = null;
+    const finish = (err) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { sc.onload = null; sc.onerror = null; } catch (e) {}
+      if (err) {
+        try { if (sc.parentNode) sc.parentNode.removeChild(sc); else if (sc.remove) sc.remove(); } catch (e) {}
+        reject(err);
+      } else resolve();
+    };
+    sc.src = src;
+    sc.async = true;
+    if (opts && opts.dataset) { try { for (const k in opts.dataset) sc.dataset[k] = opts.dataset[k]; } catch (e) {} }
+    sc.onload = () => finish();
+    sc.onerror = () => finish(new Error('脚本加载失败: ' + src));
+    timer = setTimeout(() => finish(new Error('脚本加载超时: ' + src)), ms);
+    try { document.head.appendChild(sc); } catch (e) { finish(new Error('脚本无法插入: ' + src)); }
+  });
+}
+async function __loadLegacyFullPack() {
+  await __loadScriptWithTimeout('data/subjects.js', { timeout: __LEGACY_TIMEOUT_MS, dataset: { sdLegacy: '1' } });
+  return __adoptLegacySubjects(window.SD_SUBJECTS);
+}
+function pickBootSubjectId() {
+  const list = (__subjectManifest && __subjectManifest.subjects) || SUBJECTS;
+  const has = id => !!id && list.some(m => m.id === id);
+  try {
+    const raw = deskStorage.getItem(screenKey);
     const saved = raw ? JSON.parse(raw) : null;
     const savedId = saved && saved.ui && saved.ui.subjectId;
-    if (savedId && __subjectManifest.subjects.some(m => m.id === savedId)) return savedId;
+    if (has(savedId)) return savedId;
   } catch (e) {}
   const last = deskStorage.getItem('sd_subject');
-  if (last && __subjectManifest.subjects.some(m => m.id === last)) return last;
-  if (__subjectManifest.subjects.some(m => m.id === 'phys_c2')) return 'phys_c2';
-  return __subjectManifest.subjects[0].id;
+  if (has(last)) return last;
+  if (has('phys_c2')) return 'phys_c2';
+  return list[0] ? list[0].id : '';
 }
 function loadSubjectScript(id) {
   const meta = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
-  if (!meta) return Promise.reject(new Error('unknown subject ' + id));
+  if (!meta) return Promise.reject(new Error('未知学科 ' + id));
   const cur = SUBJECTS.find(s => s.id === id);
-  if (cur && !cur.__stub) return Promise.resolve(cur);
+  if (cur && !cur.__stub && Array.isArray(cur.questions)) return Promise.resolve(cur);
   if (__subjectLoads.has(id)) return __subjectLoads.get(id);
-  const pr = new Promise((resolve, reject) => {
-    const sc = document.createElement('script');
-    sc.src = meta.path;
-    sc.async = true;
-    sc.dataset.sdSubject = id;
-    sc.onload = () => {
-      const s = SUBJECTS.find(x => x.id === id);
-      if (s && !s.__stub && Array.isArray(s.questions)) resolve(s);
-      else reject(new Error('bad subject payload ' + id));
-    };
-    sc.onerror = () => reject(new Error('subject load failed ' + id));
-    document.head.appendChild(sc);
+  const pr = __loadScriptWithTimeout(meta.path, { timeout: __SUBJECT_TIMEOUT_MS, dataset: { sdSubject: id } }).then(() => {
+    const s = SUBJECTS.find(x => x.id === id);
+    if (s && !s.__stub && Array.isArray(s.questions) && Array.isArray(s.chapters)) {
+      if (!Array.isArray(s.knowledgeBase)) s.knowledgeBase = [];
+      return s;
+    }
+    throw new Error('学科数据校验失败 ' + id);
   }).finally(() => { __subjectLoads.delete(id); });
   __subjectLoads.set(id, pr);
   return pr;
 }
-async function loadSubjectManifestAndBoot() {
-  window.__sdShellReady = false;
-  try {
-    const resp = await fetch('data/subjects/index.json', { cache: 'no-cache' });
-    if (!resp.ok) throw new Error('manifest HTTP ' + resp.status);
-    __subjectManifest = await resp.json();
-    if (!__subjectManifest || !Array.isArray(__subjectManifest.subjects) || !__subjectManifest.subjects.length) throw new Error('empty manifest');
-    SUBJECTS.length = 0;
-    __subjectManifest.subjects.forEach(meta => {
-      SUBJECTS.push({
-        id: meta.id, name: meta.name, shortName: meta.shortName || meta.name,
-        edition: meta.edition || '', subtitle: meta.subtitle || '',
-        chapters: [], questions: [], knowledgeBase: [],
-        __stub: true, __meta: meta
-      });
-    });
-    const bootId = pickBootSubjectId();
-    state.subjectId = bootId;
-    try {
-      await loadSubjectScript(bootId);
-    } catch (e) {
-      /* 当前科加载失败（离线未缓存）：尝试清单中其他学科；清掉旧恢复记录避免错科恢复 */
-      let ok = false;
-      for (const meta of __subjectManifest.subjects) {
-        if (meta.id === bootId) continue;
-        try { await loadSubjectScript(meta.id); state.subjectId = meta.id; ok = true; break; } catch (e2) {}
-      }
-      if (ok) { try { deskStorage.removeItem('studydesk_screen_v2'); } catch (e3) {} }
-      else __subjectBootError = (e && e.message) || 'subject load failed';
-    }
-  } catch (e) {
-    __subjectManifest = null;
-    __subjectBootError = (e && e.message) || 'manifest load failed';
-    /* 清单不可用：兜底回退旧的全科文件（保留回退路径） */
-    if (!SUBJECTS.length) {
-      try {
-        await new Promise((res, rej) => {
-          const sc = document.createElement('script');
-          sc.src = 'data/subjects.js'; sc.async = true;
-          sc.onload = res; sc.onerror = rej;
-          document.head.appendChild(sc);
-        });
-      } catch (e2) {}
-    }
-  }
+function __defaultBootScreen() {
+  const keepId = __hasLoadedSubject(__bootTargetId) ? __bootTargetId : (__hasLoadedSubject(state.subjectId) ? state.subjectId : ((SUBJECTS.find(s => !s.__stub) || {}).id || ''));
+  Object.assign(state, initialDeskState);
+  state.subjectId = keepId;
+  state.lesson = ''; state.onlyTopic = ''; concise = false;
+  state.kbChapterId = ''; state.view = 'overview';
+  initSubjectDefaults();
+  setView('overview');
 }
-let __subjectBootError = '';
-function finishBootDesk() {
-  if (__subjectBootError && !SUBJECTS.length) {
-    const box = document.getElementById('kbContainer');
-    if (box) box.innerHTML = '<div class="home"><h2>题库加载失败</h2><p class="note">请检查网络后重试：<button class="pill-btn primary" onclick="location.reload()">重新加载</button></p></div>';
-  }
-  let resumed=false;
-  try{resumed=resumeScreen()}catch(err){console.warn('上次界面无法恢复，已返回首页',err)}
-  if(!resumed){
-   Object.assign(state,initialDeskState);state.lesson='';state.onlyTopic='';concise=false;
-   initSubjectDefaults();setView('overview')
-  }
-  screenReady=true;
-  rememberScreen();
+function finishReadyBoot() {
+  __bootError = null;
+  __bootPhase = 'restore';
+  __sdProgress('restore', '正在恢复上次学习位置…');
+  let resumed = false;
+  try { resumed = resumeScreen(); } catch (err) { console.warn('上次界面无法恢复，已返回首页', err); resumed = false; }
+  if (!resumed) __defaultBootScreen();
+  screenReady = true;
+  try { rememberScreen(); } catch (e) {}
+  __bootPhase = 'ready';
   window.__sdShellReady = true;
   try { window.dispatchEvent(new Event('sd-shell-ready')); } catch (e) {}
 }
-loadSubjectManifestAndBoot().then(finishBootDesk, () => { finishBootDesk(); });
+function __finishLegacyBoot() {
+  __subjectManifest = null;
+  __bootTargetId = pickBootSubjectId();
+  if (!__hasLoadedSubject(__bootTargetId)) {
+    const first = SUBJECTS.find(s => !s.__stub && Array.isArray(s.questions));
+    __bootTargetId = first ? first.id : '';
+  }
+  state.subjectId = __bootTargetId;
+  if (!__hasLoadedSubject(__bootTargetId)) {
+    __bootError = { message: '兼容全科包未提供可用学科', subjectId: '', kind: 'legacy' };
+    __enterBootErrorView();
+    return;
+  }
+  finishReadyBoot();
+}
+function __enterBootErrorView() {
+  __bootPhase = 'error';
+  window.__sdShellReady = false;
+  screenReady = false;
+  const err = __bootError || { message: '加载失败', subjectId: '', kind: 'subject' };
+  const failedId = err.subjectId || '';
+  const overview = document.getElementById('overviewView');
+  ['overviewView', 'kbView', 'bankView'].forEach(id => {
+    const node = document.getElementById(id);
+    if (node) node.classList.toggle('show', id === 'overviewView');
+  });
+  const crumb = document.getElementById('topCrumb');
+  if (crumb) crumb.textContent = '学业自习室 · 加载失败';
+  const prog = document.getElementById('topProgFill');
+  if (prog) prog.style.width = '0%';
+  if (overview) {
+    const list = (__subjectManifest && __subjectManifest.subjects) || SUBJECTS.filter(s => s && s.id);
+    const failedMeta = list.find(m => m.id === failedId) || null;
+    const others = list.filter(m => m.id !== failedId);
+    const rows = others.map(m => `<div class="cRow"><button onclick="switchSubject('${jsAttr(m.id)}')"><strong>${esc(m.name || m.id)}</strong><small style="margin-left:auto">${esc(m.edition || (m.hasKb ? '含讲义' : ''))}</small></button><button class="goPractice" onclick="switchSubject('${jsAttr(m.id)}')">切换 <span>›</span></button></div>`).join('');
+    const canLegacy = err.kind !== 'legacy';
+    overview.innerHTML = `<div class="home" id="sdBootError">
+<section class="bookHero"><div class="bookText"><div class="fine">加载未完成 · 学习进度已保留</div><h1>${failedMeta ? '「' + esc(failedMeta.name) + '」暂时无法加载' : '学科内容暂时无法加载'}</h1><p>${esc(err.message || '请检查网络后重试')}</p>
+<div class="flexa"><button class="go" onclick="retryBootDesk()">重试加载 <span>→</span></button>${others.length ? '<button class="softLink" onclick="document.getElementById(\'sdBootOtherList\')?.scrollIntoView({block:\'start\'})">选择其他学科</button>' : ''}</div></div>${pageArt(failedId || 'phys_c2')}</section>
+<div class="homeGrid"><div>
+<h2>${failedMeta ? '重试当前学科或切换' : '选择可用学科'}<small>答题记录、笔记与上次位置都未被改动</small></h2>
+<div class="rows statBox">
+<p>加载失败不会改动已保存的进度，也不会把当前学科替换成别的学科。请先重试；仍然失败时再选择下面列出的其他学科。</p>
+${failedMeta ? `<p>未能加载：<b>${esc(failedMeta.name)}</b><br><small>${esc(err.message || '')}</small></p>` : ''}
+${canLegacy ? `<p class="note">弱网或分科文件缺失时，可下载兼容全科包（约 1.8 MiB gzip）作为兜底；每次只尝试一次，成功后全部学科立即可用。</p><button class="pill-btn primary" onclick="downloadLegacyPack()">下载兼容全科包并重试</button>` : '<p class="note">兼容全科包也未能加载，请检查网络后重试。</p>'}
+</div>
+${others.length ? `<h2>切换到其他学科<small>${others.length} 个可选</small></h2><div class="rows" data-glass="2" id="sdBootOtherList">${rows}</div>` : ''}
+</div><div>
+<h2>接下来可以做什么</h2>
+<div class="rows statBox">
+<p><b>1.</b> 点击「重试加载」再次获取${failedMeta ? '「' + esc(failedMeta.name) + '」' : '学科清单'}。</p>
+<p><b>2.</b> 弱网环境可等待网络恢复，或下载兼容全科包。</p>
+<p><b>3.</b> 已缓存过的学科可直接从列表切换；切换成功后才会进入总览并恢复上次位置。</p>
+</div></div></div></div>`;
+  }
+  __sdFatal(err.message || '加载失败');
+}
+async function attemptBoot(opts) {
+  opts = opts || {};
+  if (__bootBusy) return;
+  __bootBusy = true;
+  __bootError = null;
+  window.__sdShellReady = false;
+  try {
+    if (!opts.legacy && !__subjectManifest) __sdProgress('manifest', '正在读取学科目录…');
+    /* 0) 用户明确要求下载兼容全科包（仅一次，失败提示重试） */
+    if (opts.legacy) {
+      __sdProgress('manifest', '正在下载兼容全科包…');
+      try { await __loadLegacyFullPack(); }
+      catch (e) {
+        __bootError = { message: '兼容全科包加载失败：' + __errMsg(e), subjectId: '', kind: 'legacy' };
+        __enterBootErrorView();
+        return;
+      }
+      __finishLegacyBoot();
+      return;
+    }
+    /* 1) 清单：优先内联数据块；没有时回退网络 index.json（旧入口） */
+    let manifest = (__subjectManifest && Array.isArray(__subjectManifest.subjects) && __subjectManifest.subjects.length) ? __subjectManifest : null;
+    if (!manifest) {
+      manifest = __readInlineManifest();
+      if (!manifest) {
+        try { manifest = await __fetchManifestFromNetwork(); }
+        catch (eManifest) {
+          /* 清单不可用：自动兜底旧全科兼容包，每次启动/重试只尝试一次，不循环拉取 */
+          __sdProgress('manifest', '正在加载兼容全科包…');
+          try { await __loadLegacyFullPack(); }
+          catch (eLegacy) {
+            __bootError = { message: '学科清单加载失败（' + __errMsg(eManifest) + '），兼容全科包也不可用（' + __errMsg(eLegacy) + '）', subjectId: '', kind: 'manifest' };
+            __enterBootErrorView();
+            return;
+          }
+          __finishLegacyBoot();
+          return;
+        }
+      }
+      __subjectManifest = manifest;
+    }
+    __fillSubjectStubs(manifest);
+    /* 2) 目标学科：重试/切换指定优先；否则按恢复记录 → 上次学科 → 物理 → 首科 */
+    let target = '';
+    if (opts.subjectId && manifest.subjects.some(m => m.id === opts.subjectId)) target = opts.subjectId;
+    if (!target) target = pickBootSubjectId();
+    const meta = manifest.subjects.find(m => m.id === target) || manifest.subjects[0];
+    target = meta.id;
+    state.subjectId = target;
+    __bootTargetId = target;
+    /* 3) 只加载当前目标学科：失败不尝试其他学科，不改写恢复指针与进度 */
+    if (!__hasLoadedSubject(target)) {
+      __sdProgress('subject', '正在加载「' + (meta.name || target) + '」…');
+      try { await loadSubjectScript(target); }
+      catch (e) {
+        if (!__hasLoadedSubject(target)) {
+          __bootError = { message: '「' + (meta.name || target) + '」暂时无法加载：' + __errMsg(e), subjectId: target, kind: 'subject' };
+          __enterBootErrorView();
+          return;
+        }
+      }
+    }
+    __bootError = null;
+    finishReadyBoot();
+  } catch (e) {
+    __bootError = { message: '启动失败：' + __errMsg(e), subjectId: (__subjectManifest ? state.subjectId : ''), kind: __subjectManifest ? 'subject' : 'manifest' };
+    __enterBootErrorView();
+  } finally {
+    __bootBusy = false;
+  }
+}
+async function __bootSwitchSubject(sid, opts) {
+  if (__bootBusy) return;
+  if (!sid) return;
+  const known = (__subjectManifest && __subjectManifest.subjects.some(m => m.id === sid)) || SUBJECTS.some(s => s.id === sid);
+  if (!known) { showToast('未找到该学科'); return; }
+  __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
+  await attemptBoot({ subjectId: sid });
+  if (window.__sdShellReady && __hasLoadedSubject(sid)) {
+    try { deskStorage.setItem('sd_subject', sid); } catch (e) {}
+  }
+}
+function retryBootDesk() {
+  if (__bootBusy) return;
+  const failedId = (__bootError && __bootError.subjectId) || (__hasLoadedSubject(state.subjectId) ? state.subjectId : '');
+  attemptBoot({ subjectId: failedId || undefined });
+}
+function downloadLegacyPack() {
+  if (__bootBusy) return;
+  attemptBoot({ legacy: true });
+}
+
+/* ===== T2：轻量总览目录入口（data/catalog/assets/<id>.<hash8>.json，路径来自启动清单 subjects[].catalog） =====
+   接入点：未下载整科时，总览 / 学科切换 / 宿主工具条可先调用 window.__sdLoadSubjectCatalog(id)，得到
+   { id, name, edition, chapters, questions:[{id,chapter,type}], knowledgeBase:[{id,title,num,practiceChapter,sections:[{k,title,qid}]}] }；
+   目录只含定位与统计所需基本字段，不含题干、选项、解析与讲义正文。进入讲义、练习、整卷、错题、搜索时再调用 loadSubjectScript(id)（或 switchSubject）加载整科。
+   说明：第一阶段 sd-host.js 仍按 SD_SUBJECTS 中已加载学科统计工具条能力；目录与宿主工具条的完全解耦需宿主侧接入
+   window.__sdLoadSubjectCatalog / window.__sdGetSubjectMeta / window.__sdSubjectLoaded。 */
+const __catalogCache = new Map();
+const __catalogLoads = new Map();
+function __catalogPathOf(id) {
+  const meta = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
+  return (meta && typeof meta.catalog === 'string' && /^data\/catalog\/(?:assets\/)?[A-Za-z0-9_.-]+\.json$/.test(meta.catalog)) ? meta.catalog : '';
+}
+function __catalogFromSubject(s) {
+  if (!s || !Array.isArray(s.questions)) return null;
+  const { questions, knowledgeBase, ...info } = s;
+  return Object.assign({ schema: 1 }, info, {
+    questions: questions.map(q => ({ id: q.id, chapter: q.chapter, type: q.type })),
+    knowledgeBase: (knowledgeBase || []).map(c => Object.assign({ id: c.id, title: c.title, num: c.num },
+      c.practiceChapter !== undefined ? { practiceChapter: c.practiceChapter } : {},
+      { sections: (c.sections || []).map(z => Object.assign({ k: z.k, title: z.title }, z.qid !== undefined ? { qid: z.qid } : {})) }))
+  });
+}
+function __validateCatalog(id, data) {
+  if (!data || typeof data !== 'object' || data.id !== id) return false;
+  if (!Array.isArray(data.questions) || !Array.isArray(data.knowledgeBase) || !Array.isArray(data.chapters)) return false;
+  return data.questions.every(q => q && typeof q.id === 'string' && typeof q.chapter === 'string');
+}
+function loadSubjectCatalog(id) {
+  if (__catalogCache.has(id)) return Promise.resolve(__catalogCache.get(id));
+  if (__catalogLoads.has(id)) return __catalogLoads.get(id);
+  const path = __catalogPathOf(id);
+  if (!path) {
+    const loaded = SUBJECTS.find(s => s.id === id && !s.__stub);
+    const local = __catalogFromSubject(loaded);
+    if (local) { __catalogCache.set(id, local); return Promise.resolve(local); }
+    return Promise.reject(new Error('该学科清单未提供目录路径: ' + id));
+  }
+  if (__bootPhase !== 'ready') __sdProgress('catalog', '正在加载学科目录…');
+  const pr = __fetchWithTimeout(path, { cache: 'force-cache' }, __MANIFEST_TIMEOUT_MS)
+    .then(resp => __readJsonResponse(resp, '学科目录'))
+    .then(data => {
+      if (!__validateCatalog(id, data)) throw new Error('学科目录数据校验失败: ' + id);
+      __catalogCache.set(id, data);
+      return data;
+    })
+    .finally(() => { __catalogLoads.delete(id); });
+  __catalogLoads.set(id, pr);
+  return pr;
+}
+try {
+  window.__sdLoadSubjectCatalog = loadSubjectCatalog;
+  window.__sdCatalogCache = __catalogCache;
+  window.__sdGetSubjectMeta = function (id) {
+    const meta = (__subjectManifest && __subjectManifest.subjects.find(m => m.id === id)) || null;
+    return meta ? Object.assign({}, meta) : null;
+  };
+  window.__sdSubjectLoaded = __hasLoadedSubject;
+  window.__sdBootState = function () { return { phase: __bootPhase, error: __bootError ? Object.assign({}, __bootError) : null, manifestVersion: __subjectManifest ? __subjectManifest.version : '', legacy: !__subjectManifest && !__bootError && !!window.__sdShellReady, ready: !!window.__sdShellReady }; };
+} catch (e) {}
+attemptBoot();
 window.addEventListener('popstate',e=>{
  if(!e.state?.desk)return;
  screenReady=false;

@@ -3676,26 +3676,15 @@ html.dark .md-step > i, html.dark .md-content .md-ol > li::before { background: 
   color: var(--ink-secondary);
   white-space: nowrap;
 }
-.ai-seg {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  gap: 2px;
-}
 .ai-seg-btn {
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
-  cursor: pointer;
   min-height: 26px;
   line-height: 1;
   transition: background .15s, color .15s, box-shadow .15s;
-  white-space: nowrap;
 }
-.ai-seg-btn:hover { color: var(--ink); }
 @media (max-width: 760px) {
   .ai-options { gap: 8px 10px; padding: 8px 12px; }
   .ai-seg-btn { padding: 4px 9px; font-size: 11.5px; }
@@ -6514,11 +6503,10 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-radi
     background: transparent !important;
   }
 }
-.search, .toolbar input[type="search"], .toolbar input[type="text"], .ai-seg-btn, .config-toggle-btn, .chat-topbar .icon-btn, .chat-topbar button {
+.search, .toolbar input[type="search"], .toolbar input[type="text"], .config-toggle-btn, .chat-topbar .icon-btn, .chat-topbar button {
   border-radius: 999px !important;
 }
 /* 工具栏搜索输入的材质已由共享 controls.css 统一接管（L1 槽 + 内部透明），旧白底整块删除 */
-.ai-seg-btn.active { border-radius: 999px !important; }
 .xz-select-dropdown {
   background: var(--lg-pop-bg) !important;
   backdrop-filter: blur(26px) saturate(190%) !important;
@@ -6919,26 +6907,8 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   -webkit-font-smoothing: antialiased;
   backface-visibility: hidden;
 }
-.lg-slide-host:not(#sidebar):not(.mobile-tabbar) { position: relative; }
 #sidebar, .mobile-tabbar { position: fixed !important; }
-.lg-slide-host > .lg-slide-item { position: relative; z-index: 1; }
-.lg-slide-pill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: 999px;
-  opacity: 0;
-  contain: layout style;
-  will-change: transform, opacity;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), width 0.26s cubic-bezier(0.22, 1, 0.36, 1), height 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease;
-}
-.lg-slide-pill.is-pressing {
-  transition: transform 0.10s cubic-bezier(0.22, 1, 0.36, 1), width 0.26s cubic-bezier(0.22, 1, 0.36, 1), height 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
-}
-.lg-slide-pill.is-ready { opacity: 1; }
-.sched-card-item, #sidebar, .lg-slide-pill {
+.sched-card-item, #sidebar {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
 }
@@ -11839,7 +11809,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   background: var(--pearl-l1-focus-bg) !important;
   box-shadow: var(--pearl-l1-focus-shadow) !important;
 }
-.ai-seg, .sched-d-seg, .sched-m-seg, #schedToolsTabs, #academicTabs, #schedulePage .sched-week-stepper, #docDialog .doc-font-group, .doc-m-font-seg, .authbox .tabs, .progress-track, .stat-bar-track, .gov-bar-track, html.dark #docDialog .doc-font-group, html.dark .doc-m-font-seg, html.dark .ai-seg, html.dark .sched-d-seg, html.dark .sched-m-seg, html.dark #schedToolsTabs, html.dark #academicTabs {
+.sched-d-seg, .sched-m-seg, #schedToolsTabs, #academicTabs, #schedulePage .sched-week-stepper, #docDialog .doc-font-group, .doc-m-font-seg, .authbox .tabs, .progress-track, .stat-bar-track, .gov-bar-track, html.dark #docDialog .doc-font-group, html.dark .doc-m-font-seg, html.dark .sched-d-seg, html.dark .sched-m-seg, html.dark #schedToolsTabs, html.dark #academicTabs {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
@@ -11864,9 +11834,10 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
 }
 #analyticsPage .stat-ring-box, #analyticsPage .stat-metric, #analyticsPage .stat-bars, #analyticsPage .gov-topic-row, #analyticsPage .gov-spot-row, #analyticsPage .gov-empty, .campus-tool-page .elig-form-card, .campus-tool-page .ct-kpi, .campus-tool-page .ct-list, #messages .welcome-foot, html.dark #analyticsPage .stat-ring-box, html.dark #analyticsPage .stat-metric, html.dark #analyticsPage .stat-bars, html.dark #analyticsPage .gov-topic-row, html.dark #analyticsPage .gov-spot-row, html.dark #analyticsPage .gov-empty, html.dark .campus-tool-page .elig-form-card, html.dark .campus-tool-page .ct-kpi, html.dark .campus-tool-page .ct-list, html.dark #messages .welcome-foot {
   border-radius: 18px !important;
-  background: var(--pearl-l2-inner-bg) !important;
   border: 0 !important;
-  box-shadow: var(--pearl-l2-inner-shadow) !important;
+  /* 原失效 inner 变量计算结果为平面（transparent/none）：显式保留平面，避免 ct-kpi/elig-form-card 等回落到嵌套 L1/L2 卡 */
+  background: transparent !important;
+  box-shadow: none !important;
 }
 body.on-ai-page .chat-topbar, body.on-ai-page .suggestions-bar, .sched-m-sticky, html.dark body.on-ai-page .chat-topbar, html.dark body.on-ai-page .suggestions-bar, html.dark .sched-m-sticky {
   background: var(--pearl-l2-bg) !important;
@@ -12399,8 +12370,8 @@ html.dark .toolbox-topbar-track .tb-tab:not(.active):hover { color: #ffffff; }
   color: var(--ink-secondary);
   padding: 8px 11px;
   border-radius: 14px;
-  background: var(--pearl-l2-inner-bg);
-  box-shadow: var(--pearl-l2-inner-shadow);
+  background: transparent;
+  box-shadow: none;
 }
 .ai-hub-pane .sched-chat-confirm-actions {
   display: flex;
@@ -12605,11 +12576,11 @@ html.dark .ai-studio-tabs .ai-st-tab:not(.active) { color: #cbd5e1; }
 .np-samples-card {
   padding: 14px;
   border-radius: 20px;
-  background: var(--pearl-l2-inner-bg);
-  box-shadow: var(--pearl-l2-inner-shadow);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  background: transparent;
+  box-shadow: none;
 }
 .np-samples-head {
   display: flex;
@@ -12711,8 +12682,8 @@ html.dark .ai-studio-tabs .ai-st-tab:not(.active) { color: #cbd5e1; }
   gap: 10px;
   padding: 10px 12px;
   border-radius: 16px;
-  background: var(--pearl-l2-inner-bg);
-  box-shadow: var(--pearl-l2-inner-shadow);
+  background: transparent;
+  box-shadow: none;
 }
 .ai-st-course-time {
   flex: 0 0 46px;
@@ -12773,9 +12744,9 @@ html.dark .ai-studio-tabs .ai-st-tab:not(.active) { color: #cbd5e1; }
   text-align: center;
   padding: 28px 14px;
   border-radius: 16px;
-  background: var(--pearl-l2-inner-bg);
   color: var(--muted);
   font-size: 13px;
+  background: transparent;
 }
 @media (max-width: 1023px) {
   .ai-studio-backdrop:not(.hide) {
@@ -13042,13 +13013,13 @@ html.dark .home-ai-send.is-idle { background: rgba(255, 255, 255, 0.11); color: 
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--pearl-l2-inner-bg);
-  box-shadow: var(--pearl-l2-inner-shadow);
   color: var(--blue, #155eef);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  background: transparent;
+  box-shadow: none;
 }
 html.dark .ai-slash-ico { color: #93c5fd; }
 .ai-slash-ico .ico { width: 16px; height: 16px; }
@@ -13078,8 +13049,8 @@ html.dark .ai-slash-desc { color: #94a3b8; }
   padding: 11px 14px;
   border-radius: 16px;
   border: 0 !important;
-  background: var(--pearl-l2-inner-bg) !important;
-  box-shadow: var(--pearl-l2-inner-shadow) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .ai-trace-head {
   display: flex;
@@ -13130,9 +13101,9 @@ html.dark .ai-trace-step span { color: #94a3b8; }
   margin-bottom: 10px;
   border-radius: 16px;
   border: 0 !important;
-  background: var(--pearl-l2-inner-bg) !important;
-  box-shadow: var(--pearl-l2-inner-shadow) !important;
   font-size: 12px;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .sched-ai-health-chip {
   padding: 2px 9px;
@@ -13372,8 +13343,8 @@ html.dark .chat-sess-head { color: #f1f5f9; }
   gap: 6px;
   padding: 6px 8px;
   border-radius: 13px;
-  background: var(--pearl-l2-inner-bg);
   transition: background 0.14s ease;
+  background: transparent;
 }
 .chat-sess-item.is-active { background: rgba(59, 130, 246, 0.14); }
 .chat-sess-open {
@@ -14123,14 +14094,14 @@ dialog .dialoghead > button:last-child:hover,
   transform: scale(1.06);
 }
 
-/* 5. 数学公式块融入 Pearl L2 Inner 液态玻璃质感 */
+/* 5. 数学公式块：L2 内平面内容（不再画二次内卡） */
 .md-math-block {
   margin: 10px 0;
   padding: 12px 16px;
   border-radius: 14px;
-  background: var(--pearl-l2-inner-bg);
   border: 0;
-  box-shadow: var(--pearl-l2-inner-shadow);
+  background: transparent;
+  box-shadow: none;
 }
 
 /* 6. 移动端（<=1000px / <=760px）AI 吸顶条升级通透毛玻璃 + 高校切换胶囊纯 Flex 自适应（告别魔数像素） */

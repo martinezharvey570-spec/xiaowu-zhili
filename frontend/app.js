@@ -76,33 +76,84 @@ function home_summary_enabled() {
 function summary_mode_active() { return home_summary_enabled() && !__summaryUnsupported; }
 function __summary_needs_notices() { return summary_mode_active() && !noticesFullLoaded; }
 function __summary_needs_tasks() { return summary_mode_active() && !tasksFullLoaded; }
+/* 首页摘要失败块处理：区分「成功」「失败但有上次有效值（待更新）」「首次失败（未知，禁止显示为 0/暂无）」。partial 由 /sync/home 返回（stats / recentNotices / schedule） */
+function __build_home_summary(summary, prev) {
+  const partial = Array.isArray(summary && summary.partial) ? summary.partial : [];
+  const failed = k => partial.includes(k);
+  const prevGoodStats = prev && prev.goodStats ? prev.goodStats : null;
+  const prevGoodRecent = prev && prev.goodRecent ? prev.goodRecent : null;
+  const statsFailed = failed("stats");
+  let goodStats = null, stats = { notices: 0, pendingTasks: 0, doneTasks: 0, tasks: 0 };
+  if (!statsFailed) {
+    const st = summary && summary.stats && typeof summary.stats === "object" ? summary.stats : {};
+    stats = { notices: Number(st.notices) || 0, pendingTasks: Number(st.pendingTasks) || 0, doneTasks: Number(st.doneTasks) || 0, tasks: Number(st.tasks) || 0 };
+    goodStats = stats;
+  } else if (prevGoodStats) { goodStats = prevGoodStats; stats = prevGoodStats; }
+  const recentFailed = failed("recentNotices");
+  let goodRecent = null;
+  let recentNotices = recentFailed ? (prevGoodRecent || []) : (Array.isArray(summary && summary.recentNotices) ? summary.recentNotices : []);
+  if (!recentFailed) goodRecent = recentNotices.slice(0, 3);
+  else if (prevGoodRecent) goodRecent = prevGoodRecent;
+  const scheduleFailed = failed("schedule");
+  const goodSchedule = scheduleFailed ? (prev && prev.goodSchedule ? prev.goodSchedule : null) : (summary && summary.schedule ? summary.schedule : (prev && prev.goodSchedule ? prev.goodSchedule : null));
+  return { me: summary.me, stats, recentNotices, schedule: goodSchedule, partial, at: Date.now(), goodStats, goodRecent, goodSchedule, statsFailed, recentFailed, scheduleFailed };
+}
 function __summary_counts() {
-  if (homeSummary && homeSummary.stats) {
-    const st = homeSummary.stats;
-    return { notices: Number(st.notices) || 0, pending: Number(st.pendingTasks) || 0, done: Number(st.doneTasks) || 0 };
+  if (homeSummary) {
+    const st = homeSummary.goodStats;
+    if (st) return { notices: Number(st.notices) || 0, pending: Number(st.pendingTasks) || 0, done: Number(st.doneTasks) || 0, unknown: false };
+    if (homeSummary.statsFailed) return { notices: null, pending: null, done: null, unknown: true };
   }
   const pending = tasks.filter(t => t.status === "pending").length;
-  return { notices: notices.length, pending, done: tasks.filter(t => t.status === "completed").length };
+  return { notices: notices.length, pending, done: tasks.filter(t => t.status === "completed").length, unknown: false };
 }
 function __home_recent_list() {
   if (noticesFullLoaded) return notices.slice(0, 3);
-  if (homeSummary && Array.isArray(homeSummary.recentNotices)) return homeSummary.recentNotices.slice(0, 3);
+  if (homeSummary) {
+    if (homeSummary.recentFailed && !(homeSummary.goodRecent && homeSummary.goodRecent.length)) return [];
+    return (homeSummary.goodRecent || homeSummary.recentNotices || []).slice(0, 3);
+  }
   return [];
 }
 function __sync_summary_from_loaded_lists() {
-  if (!homeSummary || !homeSummary.stats) return;
+  if (!homeSummary) return;
   if (noticesFullLoaded) {
-    homeSummary.recentNotices = notices.slice(0, 3);
-    homeSummary.stats.notices = Math.min(notices.length, 200);
+    const recent = notices.slice(0, 3);
+    homeSummary.recentNotices = recent;
+    homeSummary.goodRecent = recent;
+    homeSummary.recentFailed = false;
   }
   if (tasksFullLoaded) {
     const pending = tasks.filter(t => t.status === "pending").length;
     const done = tasks.filter(t => t.status === "completed").length;
-    homeSummary.stats.tasks = pending + done;
-    homeSummary.stats.pendingTasks = pending;
-    homeSummary.stats.doneTasks = done;
+    if (homeSummary.statsFailed) {
+      if (noticesFullLoaded) {
+        const st = { notices: Math.min(notices.length, 200), tasks: pending + done, pendingTasks: pending, doneTasks: done };
+        homeSummary.stats = st; homeSummary.goodStats = st; homeSummary.statsFailed = false;
+      }
+    } else {
+      const st = Object.assign({}, homeSummary.goodStats || homeSummary.stats || {}, { tasks: pending + done, pendingTasks: pending, doneTasks: done });
+      homeSummary.stats = st; homeSummary.goodStats = st;
+    }
+  } else if (noticesFullLoaded && !homeSummary.statsFailed) {
+    const st = Object.assign({}, homeSummary.goodStats || homeSummary.stats || {}, { notices: Math.min(notices.length, 200) });
+    homeSummary.stats = st; homeSummary.goodStats = st;
   }
 }
+function __render_home_sync_notice() {
+  const box = $("homeSyncNotice");
+  if (!box) return;
+  const parts = [];
+  if (homeSummary) {
+    if (homeSummary.statsFailed) parts.push(homeSummary.goodStats ? "统计数据待更新" : "统计数据暂未加载");
+    if (homeSummary.recentFailed) parts.push(homeSummary.goodRecent && homeSummary.goodRecent.length ? "最近通知待更新" : "通知暂未加载");
+    if (homeSummary.scheduleFailed) parts.push("课表摘要待更新");
+  }
+  if (!parts.length) { box.classList.add("hide"); box.innerHTML = ""; return; }
+  box.classList.remove("hide");
+  box.innerHTML = '<span>' + esc(parts.join(" · ")) + '</span><button type="button" class="outline" data-glass="3" onclick="window.xz_home_retry&&window.xz_home_retry()">重试</button>';
+}
+window.xz_home_retry = () => { if (typeof refresh === "function") refresh(); };
 function ensure_notices_full() {
   if (noticesFullLoaded || !summary_mode_active()) return Promise.resolve(notices);
   __summaryListsPromise = __summaryListsPromise || {};
@@ -1056,7 +1107,10 @@ function go(p) {
     const __pg = $(`${p}Page`);
     if (__pg) {
       __pg.style.visibility = "hidden";
-      ensure_page_css(p).then(() => { __pg.style.visibility = ""; });
+      ensure_page_css(p).then(ok => {
+        __pg.style.visibility = "";
+        if (ok === false) toast("页面样式加载超时或失败，已使用基础布局；再次进入该页可重试");
+      });
     }
   }
   $("toolboxTopbar")?.classList.toggle("hide", !isToolbox);
@@ -1158,19 +1212,35 @@ function __pageCssReadyHref(href) { return !!(__pageCssState[href] && __pageCssS
 function __pageCssReady(page) { const href = PAGE_CSS_FILES[page]; return !href || __pageCssReadyHref(href); }
 function ensure_page_css(page) {
   const href = PAGE_CSS_FILES[page];
-  if (!href) return Promise.resolve();
-  const st = __pageCssState[href] || (__pageCssState[href] = { loaded: false, promise: null });
-  if (st.loaded) return Promise.resolve();
+  if (!href) return Promise.resolve(true);
+  const st = __pageCssState[href] || (__pageCssState[href] = { loaded: false, promise: null, failed: false });
+  if (st.loaded) return Promise.resolve(true);
   if (st.promise) return st.promise;
+  st.failed = false;
   st.promise = new Promise(resolve => {
     const l = document.createElement("link");
     l.rel = "stylesheet";
     l.href = href;
     l.dataset.xzPageCss = href.split("?")[0];
-    l.onload = () => { st.loaded = true; resolve(); };
-    l.onerror = () => { resolve(); };
+    let settled = false;
+    const finish = ok => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) {
+        st.loaded = true; st.failed = false;
+        resolve(true);
+      } else {
+        /* 失败或超时：移除失效/迟到的 link 并重置在途状态；再次进入页面或显式重试可重新加载，避免旧样式晚到重复插入 */
+        try { l.onload = null; l.onerror = null; if (l.parentNode) l.parentNode.removeChild(l); } catch (e) {}
+        st.loaded = false; st.failed = true; st.promise = null;
+        resolve(false);
+      }
+    };
+    l.onload = () => finish(true);
+    l.onerror = () => finish(false);
     document.head.appendChild(l);
-    setTimeout(resolve, 2500);
+    const timer = setTimeout(() => { if (!st.loaded) finish(false); }, 2500);
   });
   return st.promise;
 }
@@ -1304,15 +1374,8 @@ async function enter(isBoot = false) {
     }
     if (summary && summary.me) {
       me = summary.me;
-      homeSummary = {
-        me: summary.me,
-        stats: summary.stats && typeof summary.stats === "object" ? summary.stats : {},
-        recentNotices: Array.isArray(summary.recentNotices) ? summary.recentNotices : [],
-        schedule: summary.schedule || null,
-        partial: Array.isArray(summary.partial) ? summary.partial : [],
-        at: Date.now()
-      };
-      if (homeSummary.schedule) api_prefetch.set("/schedule", homeSummary.schedule);
+      homeSummary = __build_home_summary(summary, null);
+      if (!homeSummary.scheduleFailed && summary.schedule) api_prefetch.set("/schedule", summary.schedule);
       setTimeout(() => api_prefetch.clear(), 8000);
     } else if (summary_mode_active()) {
       throw Error("首页摘要返回异常，请稍后重试");
@@ -1446,15 +1509,13 @@ async function refresh() {
       if (!me) return;
       if (sum && sum.me) {
         me = sum.me;
-        homeSummary = {
-          me: sum.me,
-          stats: sum.stats && typeof sum.stats === "object" ? sum.stats : homeSummary.stats,
-          recentNotices: Array.isArray(sum.recentNotices) ? sum.recentNotices : homeSummary.recentNotices,
-          schedule: sum.schedule || homeSummary.schedule,
-          partial: Array.isArray(sum.partial) ? sum.partial : [],
-          at: Date.now()
-        };
+        homeSummary = __build_home_summary(sum, homeSummary);
         __sync_summary_from_loaded_lists();
+      } else if (sum === null && homeSummary) {
+        /* 摘要刷新整包失败：保留已有有效值，标记待更新 */
+        homeSummary.statsFailed = !homeSummary.goodStats;
+        homeSummary.recentFailed = !(homeSummary.goodRecent && homeSummary.goodRecent.length);
+        homeSummary.partial = Array.from(new Set([...(homeSummary.partial || []), "stats", "recentNotices"]));
       }
       render_home();
       if (noticesFullLoaded) { __lazyDirty.notices = true; if (cur_page === "notices") render_notices(); }
@@ -1520,14 +1581,17 @@ function set_badges(pending_count) {
 function render_home() {
   __sync_summary_from_loaded_lists();
   const __hc = __summary_counts();
-  $("statNotices").textContent = __hc.notices;
-  $("statPending").textContent = __hc.pending;
-  $("statDone").textContent = __hc.done;
-  set_badges(__hc.pending);
+  /* 首次失败未知时显示 —（禁止写成 0）；有上次有效值时保留旧值并另行提示待更新 */
+  $("statNotices").textContent = __hc.unknown ? "—" : __hc.notices;
+  $("statPending").textContent = __hc.unknown ? "—" : __hc.pending;
+  $("statDone").textContent = __hc.unknown ? "—" : __hc.done;
+  if (!__hc.unknown) set_badges(__hc.pending);
+  const __recentUnloaded = !!(summary_mode_active() && homeSummary && homeSummary.recentFailed && !noticesFullLoaded && !(homeSummary.goodRecent && homeSummary.goodRecent.length));
 
   const recentList = __home_recent_list();
-  $("recent").innerHTML =
-    recentList
+  $("recent").innerHTML = __recentUnloaded
+    ? '<div class="empty">通知暂未加载，请稍后重试。</div>'
+    : (recentList
       .map(
         (n, idx) => `<div class="notice-row">
           <span class="bullet"></span>
@@ -1543,7 +1607,8 @@ function render_home() {
           </div>
         </div>`
       )
-      .join("") || '<div class="empty">暂无通知公告</div>';
+      .join("") || '<div class="empty">暂无通知公告</div>');
+  __render_home_sync_notice();
 
   $("recent").querySelectorAll("[data-recent-ai]").forEach(btn => {
     btn.addEventListener("click", async () => {
@@ -1568,6 +1633,7 @@ function render_home() {
     });
   });
 
+  __render_home_sync_notice();
   save_home_snap();
 }
 
@@ -2310,6 +2376,8 @@ function sync_doc_progress() {
 
 async function open_doc_reader(doc_title, highlight_articles = []) {
   if (!doc_title) return;
+  /* 制度原文弹窗可从 AI/搜索等跨页入口直接打开：显式并行准备页面专属样式（失败也不阻塞数据请求，弹窗以基础布局可读） */
+  try { await ensure_page_css("knowledge"); } catch (e) {}
   const clean_title = String(doc_title).split(" · ")[0].trim();
   const hlList = Array.isArray(highlight_articles)
     ? highlight_articles.map(s => String(s || "").trim()).filter(Boolean)
@@ -8619,7 +8687,8 @@ function study_apply_state(st) {
       sel.classList.remove("hide");
       if (typeof enhance_selects === "function") enhance_selects(study_el("studyBar"));
     }
-    if (st.subjectId && sel.value !== st.subjectId) sel.value = st.subjectId;
+    if (study_pending_subject && !study_ready) sel.value = study_pending_subject;
+    else if (st.subjectId && sel.value !== st.subjectId) sel.value = st.subjectId;
   }
   document.querySelectorAll("#studyViews [data-view]").forEach(btn => {
     const v = btn.dataset.view;
@@ -8692,17 +8761,56 @@ function study_cycle_font() {
   return next;
 }
 
+/* 首进 / 重载统一加载状态：iframe load 只记日志，等可用内容就绪（sd-ready）再同一帧展示并收起占位；
+   2 秒后提示正在加载的具体内容；8 秒后给出重试 / 回到总览；致命失败（sd-fatal）直接展示 iframe 错误页 */
+let study_load_seq = 0, study_load_t2 = 0, study_load_t8 = 0;
+let study_progress_text = "", study_pending_subject = "", study_pending_view = "", study_fatal = false;
+function study_loading_text(text) {
+  const el = study_el("studyLoadingText");
+  if (el && text) el.textContent = text;
+}
+function study_loading_actions(show) {
+  const box = study_el("studyLoadingActions");
+  if (box) box.classList.toggle("hide", !show);
+}
+function study_begin_loading() {
+  const seq = ++study_load_seq;
+  const loading = study_el("studyLoading");
+  if (loading) loading.classList.remove("is-done");
+  study_loading_actions(false);
+  study_progress_text = "";
+  study_loading_text("正在加载学科目录…");
+  clearTimeout(study_load_t2); clearTimeout(study_load_t8);
+  study_load_t2 = setTimeout(() => {
+    if (seq !== study_load_seq) return;
+    study_loading_text(study_progress_text || "正在加载学科目录与内容…");
+  }, 2000);
+  study_load_t8 = setTimeout(() => {
+    if (seq !== study_load_seq) return;
+    study_loading_text("加载时间较长，请检查网络后重试");
+    study_loading_actions(true);
+  }, 8000);
+}
+function study_finish_loading() {
+  ++study_load_seq;
+  clearTimeout(study_load_t2); clearTimeout(study_load_t8);
+  study_loading_actions(false);
+  const loading = study_el("studyLoading");
+  if (loading) loading.classList.add("is-done");
+}
 function study_open() {
   const f = study_el("studyFrame");
   if (!f) return;
   if (!study_loaded) {
     const src = f.dataset.src || "studydesk/";
-    f.addEventListener("load", () => {
-      const loading = study_el("studyLoading");
-      if (loading) loading.classList.add("is-done");
-    }, { once: true });
+    f.addEventListener("load", () => { try { console.debug("[study] iframe load"); } catch (e) {} }, { once: true });
+    study_ready = false;
+    study_fatal = false;
+    study_begin_loading();
     f.src = src;
     study_loaded = true;
+  } else if (!study_ready && !study_fatal) {
+    study_begin_loading();
   }
   // 每次进入都重新下发会话（token 可能已刷新）
   if (study_ready) study_send_init();
@@ -8720,6 +8828,7 @@ function study_send_init() {
 function study_reload() {
   const f = study_el("studyFrame");
   if (!f) return;
+  study_fatal = false;
   study_ready = false;
   study_state = null;
   study_overlay = false;
@@ -8727,8 +8836,7 @@ function study_reload() {
   f.classList.remove("is-ready");
   f.style.height = "480px";
   f.dataset.contentH = "480";
-  const loading = study_el("studyLoading");
-  if (loading) loading.classList.remove("is-done");
+  study_begin_loading();
   f.src = (f.dataset.src || "studydesk/") + "?t=" + Date.now();
   study_loaded = true;
 }
@@ -8745,12 +8853,33 @@ function study_toggle_fullscreen() {
 window.addEventListener("message", ev => {
   const d = ev && ev.data;
   if (!d || typeof d !== "object" || d.source !== "studydesk") return;
-  if (d.type === "sd-ready") {
+  if (d.type === "sd-progress") {
+    study_progress_text = typeof d.label === "string" && d.label ? d.label : "";
+    if (study_progress_text && !study_ready && !study_fatal) study_loading_text(study_progress_text);
+  } else if (d.type === "sd-ready") {
+    study_fatal = false;
     study_ready = true;
     study_el("studyFrame")?.classList.add("is-ready");
-    study_el("studyLoading")?.classList.add("is-done");
+    study_finish_loading();
     study_send_init();
     study_set_sync(d.cloud ? "syncing" : "local-only");
+    /* 加载中用户切换的学科/视图只保留最后一次意图，就绪后补发 */
+    if (study_pending_subject) {
+      const want = study_pending_subject; study_pending_subject = "";
+      if (!study_state || study_state.subjectId !== want) study_cmd("subject", want);
+    }
+    if (study_pending_view) {
+      const want = study_pending_view; study_pending_view = "";
+      if (!study_state || study_state.view !== want) study_cmd("view", want);
+    }
+  } else if (d.type === "sd-fatal") {
+    /* 清单/目标科不可用：直接展示 iframe 错误页，不进入正常 ready */
+    study_fatal = true;
+    study_ready = false;
+    study_el("studyFrame")?.classList.add("is-ready");
+    study_finish_loading();
+    study_pending_subject = ""; study_pending_view = "";
+    study_set_sync("offline", (d && d.message) || "内容加载失败");
   } else if (d.type === "sd-state") {
     study_apply_state(d);
   } else if (d.type === "sd-sync-status") {
@@ -8836,12 +8965,30 @@ function study_bind_sliders() {
 function study_init_toolbar() {
   if (!study_el("studyPage")) return;
   // 学科切换
-  study_el("studySubject")?.addEventListener("change", e => study_cmd("subject", e.target.value));
+  study_el("studySubject")?.addEventListener("change", e => {
+    const want = e.target.value;
+    if (!study_ready) { study_pending_subject = want; return; }
+    study_cmd("subject", want);
+  });
   // 视图页签
   study_el("studyViews")?.addEventListener("click", e => {
     const btn = e.target.closest("[data-view]");
     if (!btn || btn.classList.contains("hide")) return;
+    if (!study_ready) { study_pending_view = btn.dataset.view; return; }
     study_cmd("view", btn.dataset.view);
+  });
+  // 加载占位上的操作：重试加载 / 回到总览
+  study_el("studyLoadingRetry")?.addEventListener("click", () => {
+    study_pending_subject = ""; study_pending_view = "";
+    study_reload();
+  });
+  study_el("studyLoadingBack")?.addEventListener("click", () => {
+    if (study_ready) {
+      if (study_state && study_state.view !== "overview") study_cmd("view", "overview");
+      return;
+    }
+    study_pending_view = "overview";
+    study_reload();
   });
   // 练习模式
   study_el("studyModeSeg")?.addEventListener("click", e => {

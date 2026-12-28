@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1227";
+const CACHE_NAME = "xiaowu-zhili-v1231";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -7,9 +7,9 @@ const CORE_ASSETS = [
   "/pearl.css?v=1b363cd3",
   "/controls.css?v=ab27b8b4",
   "/slider.js?v=22f4d107",
-  "/style.css?v=484e50bd",
-  "/page-misc.css?v=01a5323d",
-  "/app.js?v=9ef535e7",
+  "/style.css?v=2c7e37c8",
+  "/page-misc.css?v=cc89c066",
+  "/app.js?v=9052a2d6",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=b8481482",
   "/manifest.json"
@@ -20,16 +20,16 @@ const OPTIONAL_ASSETS = [
   "/studydesk/index.html",
   "/studydesk/sd-core.css?v=6b63acbf",
   "/studydesk/sd-theme-bridge.css?v=d8a16971",
-  "/studydesk/sd-app.js?v=86e5dd34",
-  "/studydesk/sd-host.js?v=efb5adbc",
+  "/studydesk/sd-app.js?v=5bbd14fc",
+  "/studydesk/sd-host.js?v=885a07ac",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
   "/app-schools.js?v=322c17b0",
   "/app-tools.js?v=a96aa1bb",
   "/app-sched-ui.js?v=490ef152",
-  "/page-ai.css?v=031ca877",
-  "/page-knowledge.css?v=5430b49a",
-  "/page-schedule.css?v=ca23bf2b",
+  "/page-ai.css?v=aeebd3cf",
+  "/page-knowledge.css?v=68d97b5d",
+  "/page-schedule.css?v=64fdfcc0",
   "/page-admin.css?v=171499a8"
 ];
 
@@ -40,9 +40,11 @@ function cacheVersion(name) {
 function olderCaches(keys, current) {
   return keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== current).sort((a, b) => cacheVersion(b) - cacheVersion(a));
 }
-// 带可靠版本（?v=）或内容哈希分科文件的 URL 才享受缓存优先；旧缓存保留给升级前已打开的页面继续取旧模块
+// 带可靠版本（?v=）或内容哈希分科/目录文件的 URL 才享受缓存优先；旧缓存保留给升级前已打开的页面继续取旧模块
 function isImmutableUrl(url) {
-  return url.searchParams.has("v") || /^\/studydesk\/data\/subjects\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.js$/.test(url.pathname);
+  return url.searchParams.has("v")
+    || /^\/studydesk\/data\/subjects\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.js$/.test(url.pathname)
+    || /^\/studydesk\/data\/catalog\/assets\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
 }
 async function matchAnyCache(req) {
   const cur = await caches.open(CACHE_NAME);
@@ -130,17 +132,22 @@ self.addEventListener("fetch", e => {
     return;
   }
 
-  // 学科清单：网络优先（防发版后读到旧清单）；离线回退缓存
-  if (url.pathname === "/studydesk/data/subjects/index.json") {
+  // 无版本发布清单（旧入口回退 subjects/index.json、目录汇总 catalog/index.json）：
+  // 先用本地已有版本并后台刷新（清单网络慢 5 秒也不阻塞），无缓存时才等待网络；离线回退缓存
+  if (url.pathname === "/studydesk/data/subjects/index.json" || url.pathname === "/studydesk/data/catalog/index.json") {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      try {
-        const resp = await fetch(req);
+      const cached = await cache.match(req);
+      const network = fetch(req).then(resp => {
         if (resp && resp.ok) cache.put(req, resp.clone());
         return resp;
-      } catch (err) {
-        return (await cache.match(req)) || Response.error();
+      }).catch(() => null);
+      if (cached) {
+        e.waitUntil(network);
+        return cached;
       }
+      const fresh = await network;
+      return fresh || Response.error();
     })());
     return;
   }

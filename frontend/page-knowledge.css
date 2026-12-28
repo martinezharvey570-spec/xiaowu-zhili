@@ -220,20 +220,6 @@ dialog:not(#docDialog) .dialoghead small {
   font-size: 13px;
   color: var(--muted);
 }
-dialog:not(#docDialog) .dialoghead > button[id^="close"] {
-  width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
-  border-radius: 50% !important;
-  border: 0 !important;
-  background: var(--surface) !important;
-  color: var(--muted) !important;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
 dialog:not(#docDialog) .dialoghead > button[id^="close"]:hover {
   background: var(--line) !important;
   color: var(--ink) !important;

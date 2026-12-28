@@ -14,14 +14,41 @@
   var SYNC_KEY = "sd_cloud_rev";
   var PUSH_DEBOUNCE_MS = 3000;
   var MAX_PAYLOAD = 480 * 1024;
+  /* 同步保护：owner / 已同步 rev / 持久化快照校验信息 / 待上传修改 作为一个整体管理 */
+  var OWNER_KEY = "sd_cloud_owner";
+  var VERIFIED_KEY = "sd_cloud_verified";
+  var SNAP_KEY = "sd_cloud_snapshot";
+  var PENDING_PREFIX = "sd_cloud_pending_";
+  var LEGACY_BACKUP_KEY = "sd_cloud_legacy_backup";
+  var UNVERIFIED_BACKUP_KEY = "sd_cloud_unverified_backup";
+  var CONFLICT_BACKUP_PREFIX = "sd_cloud_conflict_backup_";
+  var SNAP_SCHEMA = 1;
+  var MAX_CONFLICT_RETRIES = 2;
 
   var cfg = { token: "", apiBase: "/api", enabled: false };
   var pushTimer = null;
-  var pushing = false;
-  var pulling = false;
-  var lastPushedJSON = "";
   var stateReady = false;
   var stateTimer = null;
+
+  var sync = {
+    owner: "",
+    epoch: 0,
+    sessionActive: false,
+    identityOk: false,
+    restoreOk: false,
+    switching: false,
+    dirty: false,
+    editSeq: 0,
+    pendingRecords: null,
+    cleanNormJSON: "{}",
+    lastRawJSON: null,
+    pullPromise: null,
+    pushPromise: null,
+    conflictRetries: 0,
+    conflictFrozen: false,
+    conflictDetail: "",
+    legacyNotice: ""
+  };
 
   function log() {
     if (window.console && console.debug) console.debug.apply(console, ["[sd-host]"].concat([].slice.call(arguments)));
@@ -35,39 +62,15 @@
     post({ type: "sd-sync-status", state: state, detail: detail || "" });
   }
 
-  function getRev() {
-    try { return parseInt(localStorage.getItem(SYNC_KEY) || "0", 10) || 0; } catch (e) { return 0; }
+  function notifyUser(msg) {
+    try { if (typeof window.showToast === "function") window.showToast(msg); } catch (e) {}
   }
-  function setRev(v) {
-    try { localStorage.setItem(SYNC_KEY, String(v | 0)); } catch (e) {}
-  }
-  /* T2d：条件 GET 仅在“本地确有当前账号该 rev 的完整副本”时启用；切账号必须全量恢复 */
-  var OWNER_KEY = "sd_cloud_owner";
-  var VERIFIED_KEY = "sd_cloud_verified";
-  function tokenSub(token) {
-    try {
-      var part = String(token || "").split(".")[1] || "";
-      part = part.replace(/-/g, "+").replace(/_/g, "/");
-      while (part.length % 4) part += "=";
-      var payload = JSON.parse(atob(part));
-      return payload && payload.sub !== undefined ? String(payload.sub) : "";
-    } catch (e) { return ""; }
-  }
-  function getOwner() { try { return localStorage.getItem(OWNER_KEY) || ""; } catch (e) { return ""; } }
-  function setOwner(v) { try { if (v) localStorage.setItem(OWNER_KEY, v); else localStorage.removeItem(OWNER_KEY); } catch (e) {} }
-  function getVerifiedRev() { try { return parseInt(localStorage.getItem(VERIFIED_KEY) || "-1", 10); } catch (e) { return -1; } }
-  function setVerifiedRev(v) { try { localStorage.setItem(VERIFIED_KEY, String(v | 0)); } catch (e) {} }
-  function clearVerified() { try { localStorage.removeItem(VERIFIED_KEY); } catch (e) {} }
-  function resetLocalStudyForAccountSwitch() {
-    /* 切账号：清掉上一账号留在本机的学习记录与同步 rev，随后从新账号服务端全量恢复 */
-    try { localStorage.removeItem(window.STORAGE_KEY); } catch (e) {}
-    window.allRecords = {};
-    setRev(0);
-    clearVerified();
-    lastPushedJSON = "";
-    if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
-    if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
-    log("account switched: local study records cleared for full restore");
+
+  function hasProp(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function clearPushTimer() {
+    try { if (pushTimer !== null && typeof clearTimeout === "function") clearTimeout(pushTimer); } catch (e) {}
+    pushTimer = null;
   }
 
   /* ---------- 主题 ---------- */
@@ -84,119 +87,1118 @@
     }
   }
 
-  /* ---------- 云同步 ---------- */
+  /* ---------- 本地存储与校验和 ---------- */
+  function lsGet(k) {
+    try {
+      var v = localStorage.getItem(k);
+      return v === undefined ? null : v;
+    } catch (e) { return null; }
+  }
+  function lsSet(k, v) {
+    try {
+      localStorage.setItem(k, v);
+      return lsGet(k) === v;
+    } catch (e) { return false; }
+  }
+  function lsRemove(k) {
+    try { localStorage.removeItem(k); } catch (e) {}
+  }
+
+  /* 快照 / 待上传记录的完整性校验：FNV-1a + djb2 双 32 位摘要 + 长度 */
+  function checksum(str) {
+    str = String(str);
+    var h1 = 0x811c9dc5 >>> 0, h2 = 5381 >>> 0, i, c;
+    for (i = 0; i < str.length; i++) {
+      c = str.charCodeAt(i);
+      h1 ^= c;
+      h1 = (h1 + (h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24)) >>> 0;
+      h2 = (((h2 << 5) + h2) + c) >>> 0;
+    }
+    var a = ("0000000" + h1.toString(16)).slice(-8);
+    var b = ("0000000" + h2.toString(16)).slice(-8);
+    return a + b + ":" + str.length;
+  }
+
+  function isPlainObject(v) {
+    return !!v && typeof v === "object" && !Array.isArray(v);
+  }
+
+  function parseRecords(raw) {
+    if (typeof raw !== "string" || !raw) return null;
+    try {
+      var obj = JSON.parse(raw);
+      return isPlainObject(obj) ? obj : null;
+    } catch (e) { return null; }
+  }
+
+  function readJSONKey(k) {
+    var raw = lsGet(k);
+    if (!raw) return null;
+    try {
+      var obj = JSON.parse(raw);
+      return isPlainObject(obj) ? obj : null;
+    } catch (e) { return null; }
+  }
+
+  function stableStringify(v) {
+    if (v === null || typeof v !== "object") {
+      try { return JSON.stringify(v); } catch (e) { return "undefined"; }
+    }
+    if (Array.isArray(v)) {
+      var arr = [];
+      for (var i = 0; i < v.length; i++) arr.push(stableStringify(v[i]));
+      return "[" + arr.join(",") + "]";
+    }
+    var keys = Object.keys(v).sort(), parts = [];
+    for (var j = 0; j < keys.length; j++) parts.push(JSON.stringify(keys[j]) + ":" + stableStringify(v[keys[j]]));
+    return "{" + parts.join(",") + "}";
+  }
+
+  function deepEqual(a, b) { return stableStringify(a) === stableStringify(b); }
+
+  function deepClone(v) {
+    if (v === undefined) return undefined;
+    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; }
+  }
+
+  function isEmptyValue(v) {
+    if (v === undefined || v === null || v === "") return true;
+    if (Array.isArray(v)) return v.length === 0;
+    if (isPlainObject(v)) {
+      for (var k in v) {
+        if (hasProp(v, k) && !isEmptyValue(v[k])) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /* sd-app 的 getSubjRec 会在渲染时创建空壳记录；只有真正有内容的学科记录才算用户修改 */
+  function isDefaultRecord(rec) {
+    if (!isPlainObject(rec)) return true;
+    for (var k in rec) {
+      if (!hasProp(rec, k)) continue;
+      if (k === "lastChapter") { if (rec[k] && rec[k] !== "all") return false; continue; }
+      if (k === "lastQid" || k === "lastLesson" || k === "lesson") { if (rec[k]) return false; continue; }
+      if (!isEmptyValue(rec[k])) return false;
+    }
+    return true;
+  }
+
+  function normalizeRecords(records) {
+    var out = {};
+    if (!isPlainObject(records)) return out;
+    for (var sid in records) {
+      if (!hasProp(records, sid)) continue;
+      if (!isDefaultRecord(records[sid])) out[sid] = records[sid];
+    }
+    return out;
+  }
+
+  function canonRecordsJSON(records) {
+    return stableStringify(normalizeRecords(records));
+  }
+
+  function recordsEqual(a, b) {
+    return canonRecordsJSON(a) === canonRecordsJSON(b);
+  }
+
+  function getRev() {
+    try {
+      var raw = localStorage.getItem(SYNC_KEY);
+      var v = parseInt(raw || "0", 10);
+      return isFinite(v) && v > 0 ? v : 0;
+    } catch (e) { return 0; }
+  }
+  function setRev(v) { return lsSet(SYNC_KEY, String(v | 0)); }
+  function getOwner() {
+    var v = lsGet(OWNER_KEY);
+    return v === null ? "" : String(v);
+  }
+  function setOwner(v) {
+    if (v) lsSet(OWNER_KEY, String(v));
+    else lsRemove(OWNER_KEY);
+  }
+  function getVerifiedRev() {
+    try {
+      var raw = localStorage.getItem(VERIFIED_KEY);
+      if (raw === null || raw === undefined || raw === "") return -1;
+      var v = parseInt(raw, 10);
+      return isFinite(v) ? v : -1;
+    } catch (e) { return -1; }
+  }
+  function setVerifiedRev(v) { return lsSet(VERIFIED_KEY, String(v | 0)); }
+  function clearVerified() { lsRemove(VERIFIED_KEY); }
+
+  function tokenSub(token) {
+    try {
+      var part = String(token || "").split(".")[1] || "";
+      part = part.replace(/-/g, "+").replace(/_/g, "/");
+      while (part.length % 4) part += "=";
+      var payload = JSON.parse(atob(part));
+      return payload && payload.sub !== undefined ? String(payload.sub) : "";
+    } catch (e) { return ""; }
+  }
+
+  /* ---------- 快照元数据 / 待上传修改 ---------- */
+  function getSnapshotMeta() {
+    var m = readJSONKey(SNAP_KEY);
+    return m && m.v === SNAP_SCHEMA && isPlainObject(m) ? m : null;
+  }
+  function writeSnapshotMeta(owner, rev, rawText, pendingFlag, extra) {
+    var text = String(rawText);
+    var meta = {
+      v: SNAP_SCHEMA,
+      owner: String(owner),
+      rev: rev | 0,
+      hash: checksum(text),
+      len: text.length,
+      pending: !!pendingFlag,
+      at: Date.now()
+    };
+    if (extra) for (var k in extra) if (hasProp(extra, k)) meta[k] = extra[k];
+    return lsSet(SNAP_KEY, JSON.stringify(meta)) ? meta : null;
+  }
+
+  function pendingKey(owner) { return PENDING_PREFIX + String(owner || ""); }
+
+  function readPending(owner) {
+    if (!owner) return null;
+    var p = readJSONKey(pendingKey(owner));
+    if (!p || p.v !== SNAP_SCHEMA || String(p.owner) !== String(owner)) return null;
+    if (!isPlainObject(p.records)) return null;
+    if (typeof p.seq !== "number" || !isFinite(p.seq) || p.seq < 0) return null;
+    var text = JSON.stringify(p.records);
+    if (p.hash !== checksum(text) || p.len !== text.length) return null;
+    return {
+      v: SNAP_SCHEMA,
+      owner: String(owner),
+      seq: p.seq | 0,
+      baseRev: Number(p.baseRev) || 0,
+      records: p.records
+    };
+  }
+
+  function writePending(owner, seq, baseRev, records) {
+    if (!owner) return false;
+    var text;
+    try { text = JSON.stringify(records); } catch (e) { return false; }
+    var p = {
+      v: SNAP_SCHEMA,
+      owner: String(owner),
+      seq: seq | 0,
+      baseRev: baseRev | 0,
+      hash: checksum(text),
+      len: text.length,
+      records: records,
+      at: Date.now()
+    };
+    return lsSet(pendingKey(owner), JSON.stringify(p));
+  }
+
+  function removePending(owner) {
+    if (owner) lsRemove(pendingKey(owner));
+  }
+
+  /* 只有归属当前账号、版本与 verified 一致、校验和匹配、可解析且（rev>0 时）非空的本地记录才算完整副本 */
+  function inspectLocal(owner) {
+    var raw = lsGet(window.STORAGE_KEY);
+    var parsed = raw !== null ? parseRecords(raw) : null;
+    var meta = getSnapshotMeta();
+    var storedOwner = getOwner();
+    var verified = getVerifiedRev();
+    var rev = getRev();
+    var nonEmpty = !!(parsed && Object.keys(normalizeRecords(parsed)).length);
+    var valid = false;
+    if (raw !== null && parsed && storedOwner && storedOwner === owner && meta &&
+        String(meta.owner) === String(owner) && meta.rev === rev && verified === rev &&
+        meta.hash === checksum(raw) && meta.len === raw.length && (rev <= 0 || nonEmpty)) {
+      valid = true;
+    }
+    return {
+      raw: raw, parsed: parsed, meta: meta, owner: storedOwner, rev: rev,
+      verified: verified, nonEmpty: nonEmpty, valid: valid,
+      pending: !!(valid && meta && meta.pending)
+    };
+  }
+
+  function backupLegacy(raw) {
+    var existing = readJSONKey(LEGACY_BACKUP_KEY);
+    if (existing && existing.raw === raw) return existing;
+    var rec = { v: 1, owner: "legacy:unowned", legacy: true, at: Date.now(), bytes: raw.length, raw: raw };
+    lsSet(LEGACY_BACKUP_KEY, JSON.stringify(rec));
+    lsSet("sd_cloud_legacy_unowned", JSON.stringify({ backupKey: LEGACY_BACKUP_KEY, at: rec.at, bytes: rec.bytes }));
+    return rec;
+  }
+
+  function backupUnverified(raw, owner) {
+    if (typeof raw !== "string" || !raw) return;
+    var prev = readJSONKey(UNVERIFIED_BACKUP_KEY);
+    if (prev && prev.raw === raw) return;
+    lsSet(UNVERIFIED_BACKUP_KEY, JSON.stringify({ v: 1, owner: String(owner || ""), at: Date.now(), bytes: raw.length, raw: raw }));
+  }
+
+  function backupUnderOwner(owner, raw) {
+    if (!owner || typeof raw !== "string" || !raw) return;
+    var key = "sd_cloud_backup_" + String(owner);
+    var prev = lsGet(key);
+    if (prev === raw) return;
+    lsSet(key, JSON.stringify({ v: 1, owner: String(owner), at: Date.now(), bytes: raw.length, raw: raw }));
+  }
+
+  function saveConflictBackup(owner, rev, serverRecords, localRecords) {
+    try {
+      var payload = {
+        v: 1, at: Date.now(), owner: String(owner || ""), rev: rev | 0,
+        server: serverRecords || {}, local: localRecords || {}
+      };
+      lsSet(CONFLICT_BACKUP_PREFIX + String(owner || ""), JSON.stringify(payload));
+    } catch (e) {}
+  }
+
+  function resetSessionMemory() {
+    sync.restoreOk = false;
+    sync.switching = false;
+    sync.dirty = false;
+    sync.editSeq = 0;
+    sync.pendingRecords = null;
+    sync.cleanNormJSON = "{}";
+    sync.lastRawJSON = lsGet(window.STORAGE_KEY);
+    sync.pullPromise = null;
+    sync.pushPromise = null;
+    sync.conflictRetries = 0;
+    sync.conflictFrozen = false;
+    sync.conflictDetail = "";
+  }
+
+  function loadPendingIntoState(owner) {
+    var pend = readPending(owner);
+    if (!pend) return;
+    var norm = normalizeRecords(pend.records);
+    if (!Object.keys(norm).length) { removePending(owner); return; }
+    sync.dirty = true;
+    sync.pendingRecords = norm;
+    sync.editSeq = Math.max(sync.editSeq, pend.seq || 1);
+  }
+
+  function renderStudy() {
+    if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
+    if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
+  }
+
+  /* 读取本地 studydesk 记录前的归属 / 完整性处理 */
+  function prepareForAccount(sub) {
+    var raw = lsGet(window.STORAGE_KEY);
+    var parsed = raw !== null ? parseRecords(raw) : null;
+    var storedOwner = getOwner();
+    var meta = getSnapshotMeta();
+    var verified = getVerifiedRev();
+    var rev = getRev();
+    var nonEmpty = !!(parsed && Object.keys(normalizeRecords(parsed)).length);
+    sync.legacyNotice = "";
+    if (raw !== null && parsed && nonEmpty) {
+      if (!storedOwner) {
+        /* 旧版无归属本地进度：保留备份并明确标记为未归属，禁止直接上传到当前账号 */
+        backupLegacy(raw);
+        lsRemove(window.STORAGE_KEY);
+        lsRemove(SNAP_KEY);
+        clearVerified();
+        lsRemove(SYNC_KEY);
+        window.allRecords = {};
+        sync.lastRawJSON = null;
+        sync.legacyNotice = "检测到旧版未绑定账号的本地进度，已另存备份，未上传到当前账号";
+        log(sync.legacyNotice);
+        notifyUser(sync.legacyNotice);
+        return;
+      }
+      if (storedOwner !== sub) {
+        backupUnderOwner(storedOwner, raw);
+        lsRemove(window.STORAGE_KEY);
+        lsRemove(SNAP_KEY);
+        clearVerified();
+        lsRemove(SYNC_KEY);
+        window.allRecords = {};
+        sync.lastRawJSON = null;
+        return;
+      }
+      /* storedOwner === sub */
+      if (meta && String(meta.owner) === String(sub) && meta.rev === rev && verified === rev &&
+          meta.hash === checksum(raw) && meta.len === raw.length) {
+        return; /* 完整有效的本地副本 */
+      }
+      if (!meta && verified === rev && rev > 0) {
+        /* 旧版 T2d 只校验了 owner/rev/verified：内容完整可解析时迁移为带校验和快照；
+           若之后拿到同版本缺失时仍会走完整 GET（因为记录非空才迁移），若服务端更新则合并本地避免丢改动 */
+        writeSnapshotMeta(sub, rev, raw, false, { migrated: true });
+        return;
+      }
+      /* 归属当前账号但完整性/元数据不一致：备份原始内容，不当成已同步副本，也不自动上传 */
+      backupUnverified(raw, sub);
+      lsRemove(window.STORAGE_KEY);
+      lsRemove(SNAP_KEY);
+      clearVerified();
+      lsRemove(SYNC_KEY);
+      window.allRecords = {};
+      sync.lastRawJSON = null;
+      return;
+    }
+    /* 本地无记录 / 空记录 / 不可解析 */
+    if (storedOwner && storedOwner !== sub) {
+      if (raw) backupUnderOwner(storedOwner, raw);
+      lsRemove(SNAP_KEY);
+      clearVerified();
+      lsRemove(SYNC_KEY);
+      window.allRecords = {};
+      sync.lastRawJSON = null;
+      return;
+    }
+    if (storedOwner === sub || !storedOwner) {
+      if (raw !== null && !parsed && raw !== "{}") backupUnverified(raw, sub);
+      /* 只有 verified/rev/owner 而记录缺失或为空：清掉孤儿确认信息，必须完整 GET 恢复 */
+      lsRemove(SNAP_KEY);
+      clearVerified();
+      lsRemove(SYNC_KEY);
+      if (window.allRecords && Object.keys(normalizeRecords(window.allRecords)).length) {
+        window.allRecords = {};
+      }
+      sync.lastRawJSON = raw;
+    }
+  }
+
+  function startAccount(sub) {
+    sync.epoch += 1;
+    clearPushTimer();
+    sync.pullPromise = null;
+    sync.pushPromise = null;
+    prepareForAccount(sub);
+    resetSessionMemory();
+    sync.owner = sub;
+    setOwner(sub);
+    loadPendingIntoState(sub);
+    sync.identityOk = true;
+    sync.sessionActive = true;
+    sync.restoreOk = false;
+    sync.switching = false;
+    sync.lastRawJSON = lsGet(window.STORAGE_KEY);
+    var loc = inspectLocal(sub);
+    if (loc.valid && loc.parsed && !loc.pending) sync.cleanNormJSON = canonRecordsJSON(loc.parsed);
+    /* 若旧版/无归属/损坏记录已被隔离，立即用清空后的状态重绘，避免界面继续显示未归属进度 */
+    renderStudy();
+    return true;
+  }
+
+  /* 切账号：上一账号未上传修改已按 owner 存在独立 pending 键中；清空活动副本，等待新账号全量恢复 */
+  function switchAccount(sub) {
+    var old = sync.owner;
+    if (old && sync.dirty && sync.pendingRecords && !readPending(old)) {
+      writePending(old, sync.editSeq || 1, getRev(), sync.pendingRecords);
+    }
+    sync.epoch += 1;
+    clearPushTimer();
+    sync.pullPromise = null;
+    sync.pushPromise = null;
+    lsRemove(window.STORAGE_KEY);
+    lsRemove(SNAP_KEY);
+    lsRemove(VERIFIED_KEY);
+    lsRemove(SYNC_KEY);
+    lsRemove(OWNER_KEY);
+    window.allRecords = {};
+    resetSessionMemory();
+    sync.owner = sub;
+    setOwner(sub);
+    sync.identityOk = true;
+    sync.sessionActive = true;
+    sync.restoreOk = false;
+    sync.switching = true;
+    renderStudy();
+    log("account switched: local active snapshot cleared, awaiting full restore");
+  }
+
+  function ensureSessionFromToken() {
+    if (sync.sessionActive) {
+      return !!(cfg.enabled && sync.identityOk && sync.owner && tokenSub(cfg.token) === sync.owner);
+    }
+    if (!cfg.enabled) return false;
+    var sub = tokenSub(cfg.token);
+    if (!sub) { sync.identityOk = false; return false; }
+    if (!sync.owner) {
+      startAccount(sub);
+    } else if (sync.owner !== sub) {
+      switchAccount(sub);
+    } else {
+      sync.epoch += 1;
+      clearPushTimer();
+      sync.pullPromise = null;
+      sync.pushPromise = null;
+      sync.identityOk = true;
+      sync.sessionActive = true;
+    }
+    return true;
+  }
+
+  /* 原子提交本地快照：写记录 → 校验元数据 → rev/verified；任何一步写入失败都回滚并保持可重试 */
+  function commitSnapshot(owner, records, rev, pendingFlag) {
+    rev = rev | 0;
+    var prevRaw = lsGet(window.STORAGE_KEY);
+    var prevMeta = lsGet(SNAP_KEY);
+    var prevRev = lsGet(SYNC_KEY);
+    var prevVerified = lsGet(VERIFIED_KEY);
+    var prevPendingRaw = owner ? lsGet(pendingKey(owner)) : null;
+    var text;
+    try { text = JSON.stringify(records); } catch (e) { return null; }
+    var rollback = function () {
+      if (prevRaw === null) lsRemove(window.STORAGE_KEY); else lsSet(window.STORAGE_KEY, prevRaw);
+      if (prevMeta === null) lsRemove(SNAP_KEY); else lsSet(SNAP_KEY, prevMeta);
+      if (prevRev === null) lsRemove(SYNC_KEY); else lsSet(SYNC_KEY, prevRev);
+      if (prevVerified === null) lsRemove(VERIFIED_KEY); else lsSet(VERIFIED_KEY, prevVerified);
+      if (owner) {
+        if (prevPendingRaw === null) lsRemove(pendingKey(owner));
+        else lsSet(pendingKey(owner), prevPendingRaw);
+      }
+    };
+    if (!lsSet(window.STORAGE_KEY, text)) { rollback(); return null; }
+    var meta = writeSnapshotMeta(owner, rev, text, pendingFlag);
+    if (!meta) { rollback(); return null; }
+    if (!setRev(rev) || !setVerifiedRev(rev)) { rollback(); return null; }
+    if (pendingFlag) {
+      if (sync.editSeq < 1) sync.editSeq = 1;
+      if (!writePending(owner, sync.editSeq, rev, records)) { rollback(); return null; }
+    } else {
+      removePending(owner);
+    }
+    return { text: text, hash: meta.hash, meta: meta };
+  }
+
+  /* ---------- 冲突合并：保留服务端与本地两份 ---------- */
+  var MAP_FIELDS = {
+    done: 1, fav: 1, userAns: 1, userReasons: 1, manualWrong: 1, wrongMeta: 1,
+    paperStates: 1, studyNotes: 1
+  };
+  var POSITION_FIELDS = { lastQid: 1, lastChapter: 1, lastLesson: 1, lesson: 1 };
+
+  function addConflict(S, field, subKey, serverValue, localValue) {
+    if (!isPlainObject(S.__sdConflicts)) S.__sdConflicts = {};
+    var store = S.__sdConflicts[field];
+    if (!isPlainObject(store)) store = S.__sdConflicts[field] = {};
+    var entry = { server: deepClone(serverValue), local: deepClone(localValue), at: Date.now() };
+    if (subKey === null || subKey === undefined) store["_"] = entry;
+    else store[String(subKey)] = entry;
+  }
+
+  function mergeConflictStores(a, b) {
+    var out = isPlainObject(a) ? deepClone(a) : {};
+    if (!isPlainObject(b)) return out;
+    for (var f in b) {
+      if (!hasProp(b, f)) continue;
+      if (!isPlainObject(out[f]) || !isPlainObject(b[f])) {
+        if (out[f] === undefined) out[f] = deepClone(b[f]);
+        continue;
+      }
+      for (var k in b[f]) {
+        if (hasProp(b[f], k) && out[f][k] === undefined) out[f][k] = deepClone(b[f][k]);
+      }
+    }
+    return out;
+  }
+
+  function unionArrays(a, b) {
+    var out = [], seen = {};
+    var i, key;
+    for (i = 0; i < a.length; i++) {
+      key = stableStringify(a[i]);
+      if (!seen[key]) { seen[key] = 1; out.push(deepClone(a[i])); }
+    }
+    for (i = 0; i < b.length; i++) {
+      key = stableStringify(b[i]);
+      if (!seen[key]) { seen[key] = 1; out.push(deepClone(b[i])); }
+    }
+    return out;
+  }
+
+  function mergeSubject(serverRec, localRec) {
+    var S = deepClone(serverRec);
+    var conflicts = 0;
+    var k, lv, sv;
+    for (k in localRec) {
+      if (!hasProp(localRec, k)) continue;
+      lv = localRec[k];
+      sv = S[k];
+      if (k === "__sdConflicts") {
+        S[k] = mergeConflictStores(sv, lv);
+        continue;
+      }
+      if (sv === undefined) { S[k] = deepClone(lv); continue; }
+      if (deepEqual(lv, sv)) continue;
+      if (MAP_FIELDS[k] && isPlainObject(lv) && isPlainObject(sv)) {
+        for (var id in lv) {
+          if (!hasProp(lv, id)) continue;
+          if (!hasProp(sv, id)) { sv[id] = deepClone(lv[id]); continue; }
+          if (deepEqual(lv[id], sv[id])) continue;
+          addConflict(S, k, id, sv[id], lv[id]);
+          sv[id] = deepClone(lv[id]);
+          conflicts++;
+        }
+        S[k] = sv;
+      } else if (Array.isArray(lv) && Array.isArray(sv)) {
+        S[k] = unionArrays(sv, lv);
+      } else if (isPlainObject(lv) && isPlainObject(sv)) {
+        /* 未登记的对象字段：按键合并，新增键保留，同键不同值两份都保留 */
+        for (var gid in lv) {
+          if (!hasProp(lv, gid)) continue;
+          if (!hasProp(sv, gid)) { sv[gid] = deepClone(lv[gid]); continue; }
+          if (deepEqual(lv[gid], sv[gid])) continue;
+          addConflict(S, k, gid, sv[gid], lv[gid]);
+          sv[gid] = deepClone(lv[gid]);
+          conflicts++;
+        }
+        S[k] = sv;
+      } else if (POSITION_FIELDS[k]) {
+        if (lv !== undefined && lv !== null && lv !== "") S[k] = deepClone(lv);
+      } else {
+        addConflict(S, k, null, sv, lv);
+        S[k] = deepClone(lv);
+        conflicts++;
+      }
+    }
+    return { record: S, conflicts: conflicts };
+  }
+
+  // 冲突合并：以服务端为底、保留本地改动；同题答题/笔记/试卷等无法自动决断的冲突两份都保留
+  function mergeRecords(serverRecs, localRecs) {
+    var out = {};
+    var conflicts = 0;
+    serverRecs = isPlainObject(serverRecs) ? serverRecs : {};
+    localRecs = isPlainObject(localRecs) ? localRecs : {};
+    var sid;
+    for (sid in serverRecs) if (hasProp(serverRecs, sid)) out[sid] = deepClone(serverRecs[sid]);
+    for (sid in localRecs) {
+      if (!hasProp(localRecs, sid)) continue;
+      var L = localRecs[sid];
+      if (!isPlainObject(L) || isDefaultRecord(L)) continue;
+      if (!hasProp(out, sid) || !isPlainObject(out[sid])) { out[sid] = deepClone(L); continue; }
+      var res = mergeSubject(out[sid], L);
+      conflicts += res.conflicts;
+      out[sid] = res.record;
+    }
+    return { records: out, conflictCount: conflicts };
+  }
+
+  /* ---------- 云同步：拉取 ---------- */
   function apiFetch(path, opt) {
     opt = opt || {};
     var headers = { "Content-Type": "application/json" };
-    if (opt.headers) for (var hk in opt.headers) if (Object.prototype.hasOwnProperty.call(opt.headers, hk)) headers[hk] = opt.headers[hk];
+    if (opt.headers) for (var hk in opt.headers) if (hasProp(opt.headers, hk)) headers[hk] = opt.headers[hk];
     if (cfg.token) headers.Authorization = "Bearer " + cfg.token;
-    return fetch(cfg.apiBase + path, {
+    var init = {
       method: opt.method || "GET",
       headers: headers,
       body: opt.body ? JSON.stringify(opt.body) : undefined,
       credentials: "omit"
-    });
+    };
+    if (opt.keepalive) init.keepalive = true;
+    return fetch(cfg.apiBase + path, init);
   }
 
   function recordsJSON() {
     try { return JSON.stringify(window.allRecords || {}); } catch (e) { return "{}"; }
   }
 
-  // 冲突合并：以本地为准补齐服务端缺失的键，避免覆盖丢数据
-  function mergeRecords(serverRecs, localRecs) {
-    var out = {};
-    var sid;
-    for (sid in serverRecs) if (Object.prototype.hasOwnProperty.call(serverRecs, sid)) out[sid] = serverRecs[sid];
-    for (sid in localRecs) {
-      if (!Object.prototype.hasOwnProperty.call(localRecs, sid)) continue;
-      var L = localRecs[sid];
-      if (!out[sid]) { out[sid] = L; continue; }
-      var S = out[sid];
-      var k;
-      for (k in L) {
-        if (!Object.prototype.hasOwnProperty.call(L, k)) continue;
-        var lv = L[k], sv = S[k];
-        if (sv === undefined) { S[k] = lv; continue; }
-        if (lv && sv && typeof lv === "object" && typeof sv === "object" && !Array.isArray(lv) && !Array.isArray(sv)) {
-          for (var kk in lv) if (Object.prototype.hasOwnProperty.call(lv, kk) && sv[kk] === undefined) sv[kk] = lv[kk];
+  function sessionCurrent(epoch, owner) {
+    return !!(sync.sessionActive && cfg.enabled && sync.identityOk && sync.owner === owner &&
+      sync.epoch === epoch && tokenSub(cfg.token) === owner);
+  }
+
+  function applyNotModified(owner) {
+    var local = inspectLocal(owner);
+    if (!local.valid) return false;
+    sync.restoreOk = true;
+    sync.switching = false;
+    if (!local.pending && local.parsed && !sync.dirty) sync.cleanNormJSON = canonRecordsJSON(local.parsed);
+    if (local.meta && local.meta.pending) {
+      var pend = readPending(owner);
+      if (pend) {
+        var normP = normalizeRecords(pend.records);
+        if (Object.keys(normP).length) {
+          sync.dirty = true;
+          sync.pendingRecords = normP;
+          if (pend.seq > sync.editSeq) sync.editSeq = pend.seq;
+        }
+      } else if (!sync.dirty && local.parsed) {
+        var normL = normalizeRecords(local.parsed);
+        if (Object.keys(normL).length) {
+          sync.dirty = true;
+          sync.pendingRecords = normL;
+          if (sync.editSeq < 1) sync.editSeq = 1;
         }
       }
     }
-    return out;
+    if (sync.dirty) {
+      status("syncing");
+      schedulePush(0);
+    } else {
+      status("synced", sync.legacyNotice || "");
+    }
+    return true;
   }
 
-  function pull() {
-    if (!cfg.enabled || pulling) return Promise.resolve();
-    pulling = true;
+  function applyFullResponse(owner, data) {
+    if (!data || typeof data.rev !== "number" || !isFinite(data.rev) || data.rev < 0 || !isPlainObject(data.records)) {
+      sync.restoreOk = false;
+      status("offline", "同步响应格式无效，已保留本地数据");
+      return;
+    }
+    var serverRev = data.rev | 0;
+    var serverRecs = normalizeRecords(data.records);
+
+    var localEdits = null;
+    var pend = readPending(owner);
+    if (sync.dirty && sync.pendingRecords) localEdits = sync.pendingRecords;
+    else if (pend) localEdits = normalizeRecords(pend.records);
+    else {
+      var local = inspectLocal(owner);
+      if (local.valid && local.parsed && (local.pending || (local.meta && local.meta.migrated))) {
+        localEdits = normalizeRecords(local.parsed);
+      }
+    }
+    if (pend && pend.seq > sync.editSeq) sync.editSeq = pend.seq;
+
+    var merged, conflictCount = 0;
+    if (localEdits && Object.keys(localEdits).length) {
+      var mr = mergeRecords(serverRecs, localEdits);
+      merged = normalizeRecords(mr.records);
+      conflictCount = mr.conflictCount;
+    } else {
+      merged = serverRecs;
+    }
+    var stillDirty = !recordsEqual(merged, serverRecs);
+    if (stillDirty && sync.editSeq < 1) sync.editSeq = 1;
+
+    var committed = commitSnapshot(owner, merged, serverRev, stillDirty);
+    if (!committed) {
+      sync.restoreOk = false;
+      status("offline", "恢复失败：本地存储不可用，已保留原数据，可重试");
+      return;
+    }
+    window.allRecords = merged;
+    sync.cleanNormJSON = canonRecordsJSON(serverRecs);
+    sync.lastRawJSON = committed.text;
+    sync.dirty = stillDirty;
+    sync.pendingRecords = stillDirty ? merged : null;
+    sync.restoreOk = true;
+    sync.switching = false;
+    if (!stillDirty) { sync.conflictRetries = 0; sync.conflictFrozen = false; sync.conflictDetail = ""; }
+    if (conflictCount) saveConflictBackup(owner, serverRev, serverRecs, localEdits);
+    renderStudy();
+    log("pulled rev", serverRev, "dirty:", stillDirty, "conflicts:", conflictCount);
+    if (stillDirty) {
+      status("syncing");
+      schedulePush(conflictCount ? 0 : 50);
+    } else {
+      status("synced", sync.legacyNotice || "");
+    }
+  }
+
+  function pull(opts) {
+    if (!cfg.enabled) return Promise.resolve();
+    if (!ensureSessionFromToken()) {
+      status("offline", "无法确认当前账号，已阻止自动同步");
+      return Promise.resolve();
+    }
+    if (sync.pullPromise) return sync.pullPromise;
+    var epoch = sync.epoch, owner = sync.owner;
     status("syncing");
-    var sub = tokenSub(cfg.token);
-    var canConditional = !!sub && getOwner() === sub && getRev() > 0 && getVerifiedRev() === getRev();
-    return apiFetch("/study/sync", canConditional ? { headers: { "If-None-Match": '"sd-' + getRev() + '"' } } : null)
+    var local = inspectLocal(owner);
+    var cond = !(opts && opts.forceFull) && local.valid && local.rev > 0;
+    var sentRev = local.rev;
+    var sentHash = local.raw !== null ? checksum(local.raw) : "";
+    var tracked;
+    var chain = apiFetch("/study/sync", cond ? { headers: { "If-None-Match": '"sd-' + sentRev + '"' } } : null)
       .then(function (r) {
-        if (r.status === 304) return { __notModified: true };
-        return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status));
-      })
-      .then(function (data) {
-        if (data && data.__notModified) { status("synced"); return; }
-        var serverRev = (data && data.rev) | 0;
-        var localRev = getRev();
-        var serverRecs = (data && data.records) || {};
-        if (!Object.keys(serverRecs).length) { setRev(serverRev); setVerifiedRev(serverRev); status("synced"); return; }
-        if (serverRev > localRev) {
-          var merged = mergeRecords(serverRecs, window.allRecords || {});
-          window.allRecords = merged;
-          var orig = window.saveRecords;
-          // 直接落盘，避免递归触发推送
-          try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(merged)); } catch (e) {}
-          setRev(serverRev);
-          if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
-          if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
-          log("pulled rev", serverRev, "orig saveRecords kept:", !!orig);
+        if (!sessionCurrent(epoch, owner)) return { stale: true };
+        if (r.status === 304) {
+          if (!cond) throw new Error("HTTP 304");
+          var again = inspectLocal(owner);
+          if (!again.valid || again.rev !== sentRev || again.raw === null || checksum(again.raw) !== sentHash) {
+            return { needFull: true };
+          }
+          return { notModified: true };
         }
-        // 完整 GET 成功后本地必含该 rev 的全部服务端记录，后续同 rev 可走 304
-        setVerifiedRev(serverRev);
-        status("synced");
+        if (!r.ok) {
+          if (typeof r.text === "function") {
+            return r.text().then(function (t) {
+              throw new Error("HTTP " + r.status + " " + String(t || "").slice(0, 120));
+            }, function () { throw new Error("HTTP " + r.status); });
+          }
+          throw new Error("HTTP " + r.status);
+        }
+        return r.json().then(function (data) { return { data: data }; }, function () {
+          throw new Error("同步响应解析失败");
+        });
       })
-      .catch(function (e) { status("offline", String(e && e.message || e)); })
-      .then(function () { pulling = false; });
+      .then(function (res) {
+        if (sync.pullPromise !== tracked) return;
+        if (!res || res.stale || !sessionCurrent(epoch, owner)) return;
+        if (res.needFull) {
+          sync.pullPromise = null;
+          return pull({ forceFull: true });
+        }
+        if (res.notModified) {
+          if (!applyNotModified(owner)) {
+            sync.pullPromise = null;
+            return pull({ forceFull: true });
+          }
+          return;
+        }
+        applyFullResponse(owner, res.data);
+      })
+      .catch(function (e) {
+        if (sync.pullPromise !== tracked) return;
+        if (sessionCurrent(epoch, owner)) {
+          /* 恢复/刷新失败：阻止默认记录 PUT 与退出 flush，直到下一次成功恢复 */
+          sync.restoreOk = false;
+          status("offline", String(e && e.message || e));
+        }
+      });
+    tracked = chain.then(function () {
+      if (sync.pullPromise === tracked) sync.pullPromise = null;
+    }, function () {
+      if (sync.pullPromise === tracked) sync.pullPromise = null;
+    });
+    sync.pullPromise = tracked;
+    return tracked;
   }
 
-  function push() {
-    if (!cfg.enabled || pushing) return Promise.resolve();
-    var json = recordsJSON();
-    if (json === lastPushedJSON) return Promise.resolve();
-    if (json.length > MAX_PAYLOAD) { status("too-large", String(json.length)); return Promise.resolve(); }
-    pushing = true;
-    status("syncing");
-    return apiFetch("/study/sync", { method: "PUT", body: { records: window.allRecords || {}, base_rev: getRev() } })
-      .then(function (r) { return r.ok ? r.json() : r.text().then(function (t) { throw new Error("HTTP " + r.status + " " + t.slice(0, 120)); }); })
-      .then(function (data) {
-        if (data && data.conflict && data.records) {
-          // 服务端更新：合并后本地落盘，下次推送
-          window.allRecords = mergeRecords(data.records, window.allRecords || {});
-          try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(window.allRecords)); } catch (e) {}
-        }
-        if (data && typeof data.rev === "number") { setRev(data.rev); setVerifiedRev(data.rev); }
-        lastPushedJSON = json;
-        status("synced");
-      })
-      .catch(function (e) { status("offline", String(e && e.message || e)); })
-      .then(function () { pushing = false; });
+  function canUpload() {
+    return !!(cfg.enabled && sync.sessionActive && sync.identityOk && sync.owner &&
+      tokenSub(cfg.token) === sync.owner && sync.restoreOk && !sync.switching);
   }
 
-  function schedulePush() {
+  function buildPendingPayload(owner) {
+    if (sync.dirty && sync.pendingRecords) return normalizeRecords(sync.pendingRecords);
+    var pend = readPending(owner);
+    if (pend) return normalizeRecords(pend.records);
+    if (sync.dirty) return normalizeRecords(window.allRecords || {});
+    return null;
+  }
+
+  function schedulePush(delay) {
     if (!cfg.enabled) return;
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(push, PUSH_DEBOUNCE_MS);
+    clearPushTimer();
+    if (typeof setTimeout !== "function") return;
+    pushTimer = setTimeout(function () {
+      pushTimer = null;
+      if (!cfg.enabled) return;
+      if (!sync.restoreOk || !canUpload()) {
+        if (sync.dirty && sync.identityOk && sync.sessionActive && !sync.pullPromise) {
+          pull().then(function () {
+            if (sync.dirty && sync.restoreOk && canUpload()) schedulePush(0);
+          });
+        }
+        return;
+      }
+      push();
+    }, typeof delay === "number" ? delay : PUSH_DEBOUNCE_MS);
   }
 
-  /* ---------- 接管 saveRecords：本地落盘 + 触发云同步 ---------- */
+  /* ---------- 云同步：推送 ---------- */
+  function push() {
+    return pushCore(false);
+  }
+
+  function pushWithKeepalive() {
+    return pushCore(true);
+  }
+
+  function handlePushError(snapshot, msg) {
+    if (sync.owner !== snapshot.owner) return;
+    status("offline", msg || "同步失败（已存本地）");
+  }
+
+  function handlePushSuccess(snapshot, data) {
+    if (sync.owner !== snapshot.owner) return;
+    var newRev = data.rev | 0;
+    if (sync.editSeq !== snapshot.seq) {
+      /* PUT 在途又有本地修改：保留为下一批待发，基线推进到新 rev */
+      var latest = sync.pendingRecords ? normalizeRecords(sync.pendingRecords) : normalizeRecords(window.allRecords || {});
+      var raw = lsGet(window.STORAGE_KEY);
+      if (raw === null) raw = snapshot.json;
+      var prevMeta = lsGet(SNAP_KEY);
+      var prevRev = lsGet(SYNC_KEY);
+      var prevVerified = lsGet(VERIFIED_KEY);
+      var prevPending = lsGet(pendingKey(snapshot.owner));
+      var meta = writeSnapshotMeta(snapshot.owner, newRev, raw, true);
+      if (meta && setRev(newRev) && setVerifiedRev(newRev) &&
+          writePending(snapshot.owner, sync.editSeq, newRev, latest)) {
+        sync.cleanNormJSON = canonRecordsJSON(snapshot.records);
+        sync.pendingRecords = latest;
+        sync.dirty = true;
+        sync.restoreOk = true;
+        sync.conflictRetries = 0;
+        status("syncing");
+        schedulePush(0);
+      } else {
+        if (prevMeta === null) lsRemove(SNAP_KEY); else lsSet(SNAP_KEY, prevMeta);
+        if (prevRev === null) lsRemove(SYNC_KEY); else lsSet(SYNC_KEY, prevRev);
+        if (prevVerified === null) lsRemove(VERIFIED_KEY); else lsSet(VERIFIED_KEY, prevVerified);
+        if (prevPending === null) lsRemove(pendingKey(snapshot.owner)); else lsSet(pendingKey(snapshot.owner), prevPending);
+        handlePushError(snapshot, "同步已提交但本地快照更新失败，请重试");
+      }
+      return;
+    }
+    /* 无更新的本地修改：本次推送内容即服务端最新 rev，先原子落盘再标记 verified */
+    var prevRaw = lsGet(window.STORAGE_KEY);
+    if (!lsSet(window.STORAGE_KEY, snapshot.json)) {
+      handlePushError(snapshot, "同步已提交但本地保存失败，请重试");
+      return;
+    }
+    var newMeta = writeSnapshotMeta(snapshot.owner, newRev, snapshot.json, false);
+    if (!newMeta || !setRev(newRev) || !setVerifiedRev(newRev)) {
+      if (prevRaw === null) lsRemove(window.STORAGE_KEY); else lsSet(window.STORAGE_KEY, prevRaw);
+      handlePushError(snapshot, "同步已提交但本地校验信息写入失败，请重试");
+      return;
+    }
+    removePending(snapshot.owner);
+    window.allRecords = snapshot.records;
+    sync.lastRawJSON = snapshot.json;
+    sync.cleanNormJSON = canonRecordsJSON(snapshot.records);
+    sync.dirty = false;
+    sync.pendingRecords = null;
+    sync.restoreOk = true;
+    sync.switching = false;
+    sync.conflictRetries = 0;
+    sync.conflictFrozen = false;
+    sync.conflictDetail = "";
+    status("synced", sync.legacyNotice || "");
+  }
+
+  function handleConflict(snapshot, data) {
+    if (!data || !isPlainObject(data.records)) {
+      handlePushError(snapshot, "冲突响应格式无效");
+      return;
+    }
+    var conflictRev = typeof data.rev === "number" && isFinite(data.rev) && data.rev >= 0 ? (data.rev | 0) : getRev();
+    var remote = normalizeRecords(data.records);
+    var local;
+    if (sync.dirty && sync.pendingRecords) local = normalizeRecords(sync.pendingRecords);
+    else if (sync.editSeq !== snapshot.seq) local = normalizeRecords(window.allRecords || {});
+    else local = normalizeRecords(snapshot.records);
+    var mergedRes = mergeRecords(remote, local);
+    var merged = normalizeRecords(mergedRes.records);
+    var stillDirty = !recordsEqual(merged, remote);
+    if (sync.editSeq < snapshot.seq) sync.editSeq = snapshot.seq;
+    if (stillDirty && sync.editSeq < 1) sync.editSeq = 1;
+
+    saveConflictBackup(snapshot.owner, conflictRev, remote, local);
+    var committed = commitSnapshot(snapshot.owner, merged, conflictRev, stillDirty);
+    if (!committed) {
+      sync.restoreOk = false;
+      status("offline", "冲突合并结果无法写入本地，已保留原数据，可重试");
+      return;
+    }
+    window.allRecords = merged;
+    sync.lastRawJSON = committed.text;
+    sync.cleanNormJSON = canonRecordsJSON(remote);
+    sync.pendingRecords = stillDirty ? merged : null;
+    sync.restoreOk = true;
+    sync.switching = false;
+    renderStudy();
+    if (!stillDirty) {
+      sync.dirty = false;
+      sync.conflictRetries = 0;
+      sync.conflictFrozen = false;
+      sync.conflictDetail = "";
+      status("synced", sync.legacyNotice || "");
+      return;
+    }
+    sync.dirty = true;
+    sync.conflictRetries = (sync.conflictRetries || 0) + 1;
+    if (sync.conflictRetries <= MAX_CONFLICT_RETRIES) {
+      /* 合并后基于最新 rev 有限次重试 */
+      status("syncing");
+      schedulePush(0);
+    } else {
+      sync.conflictFrozen = true;
+      sync.conflictDetail = "多次同步冲突，已保留本地与远端两份备份，请检查或导出备份后重试";
+      saveConflictBackup(snapshot.owner, conflictRev, remote, merged);
+      notifyUser(sync.conflictDetail);
+      status("offline", sync.conflictDetail);
+    }
+  }
+
+  function pushCore(keepalive) {
+    if (!cfg.enabled) return Promise.resolve();
+    if (sync.pushPromise) return sync.pushPromise;
+    if (!canUpload()) return Promise.resolve();
+    if (!sync.dirty) return Promise.resolve();
+    if (sync.conflictFrozen) {
+      status("offline", sync.conflictDetail || "存在未决冲突，已保留本地与远端两份");
+      return Promise.resolve();
+    }
+    var owner = sync.owner, epoch = sync.epoch;
+    var records = buildPendingPayload(owner);
+    if (!records) return Promise.resolve();
+    var json;
+    try { json = JSON.stringify(records); } catch (e) { return Promise.resolve(); }
+    if (!Object.keys(records).length) {
+      sync.dirty = false;
+      sync.pendingRecords = null;
+      removePending(owner);
+      clearPushTimer();
+      status("synced", sync.legacyNotice || "");
+      return Promise.resolve();
+    }
+    var bytes = json.length;
+    if (typeof TextEncoder !== "undefined") {
+      try { bytes = new TextEncoder().encode(json).length; } catch (e) {}
+    }
+    if (bytes > MAX_PAYLOAD) {
+      status("too-large", String(bytes));
+      return Promise.resolve();
+    }
+    var baseRev = getRev() | 0;
+    var snapshot = { owner: owner, epoch: epoch, seq: sync.editSeq, baseRev: baseRev, records: records, json: json };
+    writePending(owner, snapshot.seq, baseRev, records);
+    status("syncing");
+    var tracked;
+    var chain = apiFetch("/study/sync", {
+      method: "PUT",
+      body: { records: records, base_rev: baseRev },
+      keepalive: !!keepalive
+    })
+      .then(function (r) {
+        if (!sessionCurrent(snapshot.epoch, snapshot.owner)) return { stale: true };
+        if (r.status === 409) {
+          if (typeof r.json === "function") {
+            return r.json().then(function (d) {
+              if (isPlainObject(d) && isPlainObject(d.records)) { d.conflict = true; return { conflict: d }; }
+              return { error: "HTTP 409" };
+            }, function () { return { error: "HTTP 409" }; });
+          }
+          return { error: "HTTP 409" };
+        }
+        if (!r.ok) {
+          if (typeof r.text === "function") {
+            return r.text().then(function (t) {
+              return { error: "HTTP " + r.status + " " + String(t || "").slice(0, 120) };
+            }, function () { return { error: "HTTP " + r.status }; });
+          }
+          return { error: "HTTP " + r.status };
+        }
+        return r.json().then(function (d) {
+          if (isPlainObject(d) && d.conflict) return { conflict: d };
+          return { ok: d };
+        }, function () { return { error: "同步响应解析失败" }; });
+      })
+      .then(function (res) {
+        if (sync.pushPromise !== tracked) return;
+        if (!res || res.stale || !sessionCurrent(snapshot.epoch, snapshot.owner)) return;
+        if (res.error) { handlePushError(snapshot, res.error); return; }
+        if (res.conflict) { handleConflict(snapshot, res.conflict); return; }
+        if (!res.ok || typeof res.ok.rev !== "number") {
+          handlePushError(snapshot, "同步响应格式无效");
+          return;
+        }
+        handlePushSuccess(snapshot, res.ok);
+      })
+      .catch(function (e) {
+        if (sync.pushPromise !== tracked) return;
+        if (sessionCurrent(snapshot.epoch, snapshot.owner)) {
+          handlePushError(snapshot, String(e && e.message || e));
+        }
+      });
+    tracked = chain.then(function () {
+      if (sync.pushPromise === tracked) sync.pushPromise = null;
+    }, function () {
+      if (sync.pushPromise === tracked) sync.pushPromise = null;
+    });
+    sync.pushPromise = tracked;
+    return tracked;
+  }
+
+  /* ---------- 接管 saveRecords：本地落盘 + 真实用户修改才置脏 ---------- */
+  function onLocalSaveFailed() {
+    if (!cfg.enabled || !sync.sessionActive) return;
+    status("offline", "本地保存失败，未标记已同步，请允许浏览器存储后重试");
+  }
+
+  function onLocalSaved() {
+    var raw = null;
+    try { raw = localStorage.getItem(window.STORAGE_KEY); } catch (e) { raw = null; }
+    if (raw === undefined || raw === null) raw = recordsJSON();
+    if (raw === sync.lastRawJSON) return;
+    var parsed = parseRecords(raw);
+    var prevRaw = sync.lastRawJSON;
+    sync.lastRawJSON = raw;
+    if (!parsed) return;
+    if (!sync.sessionActive || !sync.owner) return;
+    var owner = sync.owner;
+    var norm = canonRecordsJSON(parsed);
+
+    if (!cfg.enabled) {
+      /* 宿主已登出 / 纯本地：保存到待上传（归属该 owner），重新登录同账号后再同步 */
+      if (getOwner() === owner && getVerifiedRev() === getRev() && prevRaw !== null) {
+        var lm = getSnapshotMeta();
+        if (lm && String(lm.owner) === String(owner) && lm.rev === getRev() && lm.hash === checksum(prevRaw)) {
+          if (norm === sync.cleanNormJSON) {
+            sync.dirty = false;
+            sync.pendingRecords = null;
+            removePending(owner);
+            writeSnapshotMeta(owner, getRev(), raw, false, lm.migrated ? { migrated: true } : null);
+          } else {
+            var lr = normalizeRecords(parsed);
+            if (Object.keys(lr).length) {
+              sync.editSeq += 1;
+              sync.dirty = true;
+              sync.pendingRecords = lr;
+              writePending(owner, sync.editSeq, getRev(), lr);
+              writeSnapshotMeta(owner, getRev(), raw, true, lm.migrated ? { migrated: true } : null);
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    var meta = getSnapshotMeta();
+    var baseOk = !!(meta && String(meta.owner) === String(owner) && getOwner() === owner &&
+      meta.rev === getRev() && getVerifiedRev() === getRev() && prevRaw !== null &&
+      meta.hash === checksum(prevRaw));
+    if (norm === sync.cleanNormJSON) {
+      /* 回到与云端一致的状态，或仅渲染产生的空壳记录：不置脏 */
+      sync.dirty = false;
+      sync.pendingRecords = null;
+      removePending(owner);
+      clearPushTimer();
+      if (baseOk) writeSnapshotMeta(owner, getRev(), raw, false, meta.migrated ? { migrated: true } : null);
+      return;
+    }
+    var normRecs = normalizeRecords(parsed);
+    if (!Object.keys(normRecs).length) return;
+    sync.editSeq += 1;
+    sync.dirty = true;
+    sync.conflictRetries = 0;
+    sync.conflictFrozen = false;
+    sync.conflictDetail = "";
+    if (baseOk) {
+      writeSnapshotMeta(owner, getRev(), raw, true, meta.migrated ? { migrated: true } : null);
+    } else {
+      /* 缺少可信的完整基线：不能继续声称该 rev 已验证，下次必须完整 GET 合并 */
+      clearVerified();
+      lsRemove(SNAP_KEY);
+    }
+    sync.pendingRecords = normRecs;
+    writePending(owner, sync.editSeq, getRev(), normRecs);
+    if (sync.restoreOk && canUpload()) schedulePush();
+    else status("offline", "本地修改已保存，等待云端恢复后再同步");
+  }
+
   function hookSaveRecords() {
     var orig = window.saveRecords;
     if (typeof orig !== "function" || orig.__sdHooked) return;
     var wrapped = function () {
       var ok = orig.apply(this, arguments);
-      if (ok) schedulePush();
+      if (ok) onLocalSaved();
+      else onLocalSaveFailed();
       return ok;
     };
     wrapped.__sdHooked = true;
@@ -455,35 +1457,72 @@
     if (!d || typeof d !== "object") return;
     if (d.type === "xz-init") {
       var prevToken = cfg.token;
+      var prevSub = tokenSub(prevToken);
       cfg.token = d.token || "";
       cfg.apiBase = d.apiBase || "/api";
       cfg.enabled = !!cfg.token;
-      if (prevToken !== cfg.token) lastPushedJSON = "";
-      var sub = tokenSub(cfg.token);
-      if (cfg.enabled && sub) {
-        var owner = getOwner();
-        if (owner && owner !== sub) resetLocalStudyForAccountSwitch();
-        setOwner(sub);
-      }
       if (typeof d.dark === "boolean") applyTheme(d.dark);
       hookSaveRecords();
       hookApp();
       stateReady = true;
-      status(cfg.enabled ? "idle" : "local-only");
+      if (!cfg.enabled) {
+        sync.epoch += 1;
+        clearPushTimer();
+        sync.pullPromise = null; sync.pushPromise = null;
+        sync.identityOk = false;
+        sync.restoreOk = false;
+        sync.switching = false;
+        sync.sessionActive = false;
+        status("local-only");
+        postState();
+        return;
+      }
+      var sub = tokenSub(cfg.token);
+      if (!sub) {
+        sync.epoch += 1;
+        clearPushTimer();
+        sync.pullPromise = null; sync.pushPromise = null;
+        sync.identityOk = false;
+        sync.restoreOk = false;
+        sync.switching = false;
+        sync.sessionActive = false;
+        status("offline", "无法确认登录账号，已阻止自动同步");
+        postState();
+        return;
+      }
+      if (!sync.owner) {
+        startAccount(sub);
+      } else if (sync.owner !== sub) {
+        switchAccount(sub);
+      } else if (!sync.sessionActive || prevToken !== cfg.token || prevSub !== sub) {
+        /* 同账号重新登录或 token 刷新：使旧会话在途响应失效，保留本地有效副本 */
+        sync.epoch += 1;
+        clearPushTimer();
+        sync.pullPromise = null; sync.pushPromise = null;
+        sync.identityOk = true;
+        sync.sessionActive = true;
+      }
+      sync.identityOk = true;
+      sync.sessionActive = true;
+      status(sync.pullPromise ? "syncing" : "idle", sync.legacyNotice || "");
       postState();
-      if (cfg.enabled) pull().then(schedulePush);
+      pull();
     } else if (d.type === "xz-theme") {
       applyTheme(!!d.dark);
     } else if (d.type === "xz-logout") {
       cfg.token = "";
       cfg.enabled = false;
-      clearTimeout(pushTimer);
-      setRev(0);
-      clearVerified();
+      sync.epoch += 1;
+      clearPushTimer();
+      sync.pullPromise = null; sync.pushPromise = null;
+      sync.identityOk = false;
+      sync.restoreOk = false;
+      sync.switching = false;
+      sync.sessionActive = false;
+      /* 保留 owner / 本地快照 / 按 owner 保存的待上传修改：同账号重登可续传，换账号由 switchAccount 隔离 */
       status("local-only");
     } else if (d.type === "xz-flush") {
-      clearTimeout(pushTimer);
-      push();
+      flush();
     } else if (d.type === "xz-cmd") {
       handleCmd(d);
     } else if (d.type === "xz-scroll") {
@@ -494,26 +1533,23 @@
     }
   });
 
-  // 页面隐藏 / 关闭前尽量把未同步的改动推上去
+  // 页面隐藏 / 关闭前尽量把未同步的改动推上去：宿主 xz-flush、pagehide、visibilitychange 共用去重流程
   function flush() {
     if (!cfg.enabled) return;
-    clearTimeout(pushTimer);
-    var json = recordsJSON();
-    if (json === lastPushedJSON) return;
-    try {
-      var headers = { "Content-Type": "application/json" };
-      if (cfg.token) headers.Authorization = "Bearer " + cfg.token;
-      fetch(cfg.apiBase + "/study/sync", {
-        method: "PUT",
-        headers: headers,
-        body: JSON.stringify({ records: window.allRecords || {}, base_rev: getRev() }),
-        keepalive: true,
-        credentials: "omit"
-      }).catch(function () {});
-    } catch (e) {}
+    clearPushTimer();
+    if (!canUpload()) return;
+    if (!sync.dirty) return;
+    if (sync.pushPromise) return;
+    if (sync.conflictFrozen) return;
+    pushWithKeepalive();
   }
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
+  window.addEventListener("online", function () {
+    if (!cfg.enabled || !sync.sessionActive || !sync.owner) return;
+    if (!sync.restoreOk) pull();
+    else if (sync.dirty) schedulePush(0);
+  });
 
   /* ---------- 嵌入态滚轮转发 ----------
    * iframe 内的文档是 overflow:hidden，本身不可滚动；而浏览器默认不会把 iframe 内的

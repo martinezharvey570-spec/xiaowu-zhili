@@ -87,8 +87,6 @@ html.dark #schedulePage .sched-week-stepper {
   background: var(--pearl-sapphire) !important;
   box-shadow: var(--pearl-sapphire-shadow) !important;
 }
-html.dark #schedDateStrip .sched-date-chip.today:not(.on) {
-  background: var(--pearl-sapphire) !important; box-shadow: var(--pearl-sapphire-shadow) !important; }
 #scheduleAiImportDialog { width: min(600px, calc(100vw - 24px)); max-height: min(88dvh, 820px); }
 #scheduleAiImportDialog .sched-ai-preview {
   margin-top: 12px;
@@ -177,8 +175,8 @@ html.dark #scheduleAiImportDialog .sched-ai-ed-field input, html.dark #scheduleA
 #schedulePage .sched-m-head, #schedulePage .sched-m-period {
   border-radius: 12px !important;
   border: 0 !important;
-  background: var(--pearl-l2-inner-bg) !important;
-  box-shadow: var(--pearl-l2-inner-shadow) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 #schedulePage .sched-m-head.today {
   background: rgba(219, 234, 254, 0.72) !important;

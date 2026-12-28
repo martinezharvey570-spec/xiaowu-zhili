@@ -5554,7 +5554,7 @@ async function handleStudyRoutes(reqCtx) {
         return new Response(JSON.stringify({ rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }), { status: 200, headers: h });
     }
 
-    // PUT
+    // PUT：按 user_id + 期望版本做原子条件更新，消除「先 SELECT rev 再无条件写」的并发覆盖窗口
     const x = await body(request);
     const raw = x.records;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw err("records 须为对象", 400);
@@ -5570,27 +5570,52 @@ async function handleStudyRoutes(reqCtx) {
         throw err("同步数据超出 480KB 上限，请先导出进度备份", 413);
     }
 
-    const baseRev = Number(x.base_rev) || 0;
+    const baseRaw = Number(x.base_rev);
+    const baseRev = Number.isFinite(baseRaw) && baseRaw > 0 ? Math.floor(baseRaw) : 0;
     const now = new Date().toISOString();
 
-    const cur = await env.DB.prepare("SELECT rev FROM study_sync WHERE user_id=?").bind(u.id).first();
-    const serverRev = cur ? Number(cur.rev) || 0 : 0;
-
-    // 冲突：客户端基线落后于服务端
-    if (cur && serverRev > baseRev) {
-        const row = await env.DB.prepare("SELECT records, rev, updated_at FROM study_sync WHERE user_id=?").bind(u.id).first();
+    // 受影响行数：兼容 D1 meta.changes / meta.rows_written 以及本地测试桩
+    const writeChanges = (res) => {
+        const meta = res && res.meta;
+        if (meta) {
+            if (typeof meta.changes === "number") return meta.changes;
+            if (typeof meta.rows_written === "number") return meta.rows_written;
+        }
+        if (res && typeof res.changes === "number") return res.changes;
+        return 0;
+    };
+    // 条件写未命中：重新读取当前行并返回旧契约的冲突 JSON（HTTP 200）
+    const conflictResponse = async () => {
+        const row = await env.DB.prepare(
+            "SELECT records, rev, updated_at FROM study_sync WHERE user_id=?"
+        ).bind(u.id).first();
+        if (!row) return json({ conflict: true, rev: 0, records: {}, updated_at: "" }, 200, headers);
         let records = {};
         try { records = JSON.parse(row.records || "{}") || {}; } catch { records = {}; }
-        return json({ conflict: true, rev: serverRev, records, updated_at: row.updated_at || "" }, 200, headers);
+        return json({ conflict: true, rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }, 200, headers);
+    };
+
+    if (baseRev === 0) {
+        // 首次创建仅允许基线为 0：记录不存在时 INSERT，已存在则 ON CONFLICT 不覆盖
+        const res = await env.DB.prepare(
+            `INSERT INTO study_sync(user_id, records, rev, bytes, updated_at) VALUES(?, ?, 1, ?, ?)
+             ON CONFLICT(user_id) DO NOTHING`
+        ).bind(u.id, text, bytes, now).run();
+        if (writeChanges(res) > 0) {
+            return json({ ok: true, rev: 1, bytes, updated_at: now }, 200, headers);
+        }
+        return conflictResponse();
     }
 
-    const nextRev = serverRev + 1;
-    await env.DB.prepare(
-        `INSERT INTO study_sync(user_id, records, rev, bytes, updated_at) VALUES(?, ?, ?, ?, ?)
-         ON CONFLICT(user_id) DO UPDATE SET records=excluded.records, rev=excluded.rev, bytes=excluded.bytes, updated_at=excluded.updated_at`
-    ).bind(u.id, text, nextRev, bytes, now).run();
-
-    return json({ ok: true, rev: nextRev, bytes, updated_at: now }, 200, headers);
+    // 已有记录：UPDATE ... WHERE user_id=? AND rev=base_rev；并发同 base_rev 只有一个受影响行数为 1
+    const nextRev = baseRev + 1;
+    const res = await env.DB.prepare(
+        `UPDATE study_sync SET records=?, rev=?, bytes=?, updated_at=? WHERE user_id=? AND rev=?`
+    ).bind(text, nextRev, bytes, now, u.id, baseRev).run();
+    if (writeChanges(res) > 0) {
+        return json({ ok: true, rev: nextRev, bytes, updated_at: now }, 200, headers);
+    }
+    return conflictResponse();
 }
 
 /* ===== 共享数据读取（T2b）：接收已校验用户，聚合与单独接口共用 ===== */

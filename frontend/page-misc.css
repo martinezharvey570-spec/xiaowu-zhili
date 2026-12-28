@@ -194,3 +194,24 @@ html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
    ========================================================= */
 html:has(#studyPage:not(.hide)),
 html:has(#studyPage:not(.hide)) body { scroll-behavior: auto !important; }
+
+/* ---------- 加载占位操作（8 秒后出现重试/回到总览） ---------- */
+.study-loading-actions { flex-basis: 100%; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.study-loading-actions.hide { display: none; }
+
+/* ---------- 首页摘要失败/待更新提示条 ---------- */
+.home-sync-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(245, 158, 11, 0.28);
+  background: rgba(245, 158, 11, 0.10);
+  color: var(--ink);
+  font-size: 13px;
+}
+.home-sync-notice.hide { display: none; }
+.home-sync-notice .outline { padding: 4px 12px; font-size: 12.5px; }

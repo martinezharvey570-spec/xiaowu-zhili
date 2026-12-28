@@ -641,9 +641,9 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai tbody tr:last-chi
 #aiStudioMount .np-input-panel {
   padding: 14px !important;
   border-radius: 20px !important;
-  background: var(--pearl-l2-inner-bg) !important;
-  box-shadow: var(--pearl-l2-inner-shadow) !important;
   gap: 12px !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 #aiStudioDrawer .np-input-bar {
   display: flex !important;
@@ -757,12 +757,6 @@ html.dark body.on-ai-page #messages .md-section {
   color: var(--blue) !important;
   box-shadow: var(--pearl-l3-shadow-hover) !important;
   transform: translateY(-1px);
-}
-html.dark #messages .followup-box:not(.knowledge-ref-box) .followup-chips button {
-  background: var(--pearl-l3-bg) !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  color: var(--ink) !important;
 }
 html.dark #messages .followup-box:not(.knowledge-ref-box) .followup-chips button:hover {
   color: #93c5fd !important;

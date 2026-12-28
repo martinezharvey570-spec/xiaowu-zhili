@@ -38,13 +38,9 @@ function hashOf(rel) {
 }
 const urlOf = rel => '/' + rel + (isHashed(rel) ? '?v=' + hashOf(rel) : '');
 
-// 1) 预缓存清单（core / optional）与摘要
+// 1) 预缓存清单（core / optional）
 const coreUrls = ['/index.html', ...manifest.core.map(urlOf), '/manifest.json'];
 const optionalUrls = manifest.optional.map(urlOf);
-const digest = crypto.createHash('sha256').update(JSON.stringify({ core: coreUrls, optional: optionalUrls })).digest('hex').slice(0, 12);
-const manifestChanged = digest !== manifest.lastDigest;
-const seq = manifest.swCacheSeq + (manifestChanged && !check ? 1 : 0);
-const cacheName = 'xiaowu-zhili-v' + seq;
 
 // basename → 哈希（入口 HTML 内 ?v= 回写用）
 const byBase = new Map();
@@ -75,6 +71,21 @@ for (const entry of manifest.entries) {
   }
   if (next !== raw.replace(/\r\n/g, '\n')) outputs.set(entry, next.replace(/\n/g, eol));
 }
+
+// 2.5) 发布摘要：必须基于**回写 ?v= / 懒加载映射后的最终文件内容**，否则每次改版本都会因入口 HTML 自身变化而重复递增缓存序号。
+// 覆盖：哈希 URL 列表 + 各入口 HTML 最终字节 + 无版本 JSON/静态文件字节；只改一道题/清单/HTML 也能发现新版本。
+const contentFp = {};
+const fpOf = rel => {
+  if (outputs.has(rel)) return sha8(outputs.get(rel));
+  const f = path.join(frontend, rel);
+  return existsSync(f) ? sha8(readFileSync(f)) : 'missing';
+};
+for (const entry of manifest.entries || []) contentFp[entry] = fpOf(entry);
+for (const rel of [...manifest.core, ...manifest.optional, ...(manifest.watch || [])]) if (!isHashed(rel)) contentFp[rel] = fpOf(rel);
+const digest = crypto.createHash('sha256').update(JSON.stringify({ core: coreUrls, optional: optionalUrls, content: contentFp })).digest('hex').slice(0, 12);
+const manifestChanged = digest !== manifest.lastDigest;
+const seq = manifest.swCacheSeq + (manifestChanged && !check ? 1 : 0);
+const cacheName = 'xiaowu-zhili-v' + seq;
 
 // 3) sw.js：CACHE_NAME + 预缓存清单块
 {

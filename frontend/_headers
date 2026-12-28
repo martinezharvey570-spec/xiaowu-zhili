@@ -43,6 +43,14 @@
 /page-admin.css
   Cache-Control: public, max-age=31536000, immutable
 
+# T3 内容哈希分科数据：只对 <id>.<hash>.js 长缓存；同目录 index.json / index.prev.json 固定名不加 immutable
+/studydesk/data/subjects/*.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# T3 内容哈希目录：assets/ 只放 <id>.<hash>.json（整目录可长缓存）；固定名 catalog/index.json 留在上级保持可重新验证
+/studydesk/data/catalog/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
 /config.js
   Cache-Control: public, max-age=31536000, immutable
 
