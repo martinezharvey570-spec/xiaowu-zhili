@@ -48,14 +48,12 @@ public class ReminderReceiver extends BroadcastReceiver {
         }
 
         boolean isTest = intent.getBooleanExtra("is_test", false);
-        if (!isTest) {
-            Context appCtx = context.getApplicationContext();
-            TodayScheduleWidget.refreshAllWidgets(appCtx);
-            CampusReminderManager.rescheduleFromCache(appCtx);
-        }
 
+        // 性能优化：先弹通知（零延迟），小组件刷新与闹钟重排放到通知之后的后台线程执行，
+        // 避免广播接收器主线程被 JSON 解析/RemoteViews 构建卡住导致通知延迟。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                if (!isTest) runPostReminderWork(context);
                 return;
             }
         }
@@ -144,5 +142,22 @@ public class ReminderReceiver extends BroadcastReceiver {
             nm.notify(notifId, builder.build());
         } catch (Exception ignored) {
         }
+        if (!isTest) runPostReminderWork(context);
+    }
+
+    /** 通知弹出后异步刷新小组件并重排后续闹钟，不阻塞通知展示 */
+    private void runPostReminderWork(Context context) {
+        final PendingResult pending = goAsync();
+        final Context appCtx = context.getApplicationContext();
+        new Thread(() -> {
+            try {
+                TodayScheduleWidget.refreshAllWidgets(appCtx);
+                CampusReminderManager.rescheduleFromCache(appCtx);
+            } catch (Throwable ignored) {
+            } finally {
+                try { pending.finish(); } catch (Throwable ignored) {
+                }
+            }
+        }, "xiaowu-reminder-post").start();
     }
 }

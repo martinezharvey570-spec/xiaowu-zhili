@@ -36,6 +36,8 @@ public class CampusReminderManager {
     private static final int REQ_DUE_TASKS = 3002;
     private static final int REQ_MORNING_DIGEST = 3003;
     private static final int REQ_SNOOZE = 3099;
+    private static final int REQ_WIDGET_TICK = 3004;
+    public static final String ACTION_WIDGET_TICK = "edu.xawl.xiaowuzhili.ACTION_WIDGET_TICK";
     public static final int NOTIF_LIVE_CARD_ID = 3900;
     public static final int NOTIF_TEST_ID = 3999;
 
@@ -84,6 +86,7 @@ public class CampusReminderManager {
             scheduleMorningDigest(ctx, sched);
             scheduleTaskDeadlineReminder(ctx, tasks);
             refreshLiveNextClassCard(ctx, sched);
+            scheduleWidgetBoundaryTick(ctx, sched);
         } catch (Exception ignored) {
         }
     }
@@ -420,6 +423,63 @@ public class CampusReminderManager {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
                 );
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMs, pi);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /**
+     * 桌面小组件边界刷新：系统 updatePeriodMillis 最快 30 分钟一次且会被批处理，
+     * 这里在「下一节课开始/结束时刻」与「次日零点」额外挂一个精确闹钟驱动刷新。
+     */
+    public static void onWidgetTick(Context ctx) {
+        if (ctx == null) return;
+        try {
+            SharedPreferences sp = ctx.getSharedPreferences(TodayScheduleWidget.PREFS_NAME, Context.MODE_PRIVATE);
+            String payload = sp.getString(TodayScheduleWidget.KEY_PAYLOAD, "");
+            JSONObject sched = null;
+            if (payload != null && !payload.trim().isEmpty()) {
+                sched = new JSONObject(payload).optJSONObject("schedule");
+            }
+            scheduleWidgetBoundaryTick(ctx, sched);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void scheduleWidgetBoundaryTick(Context ctx, JSONObject sched) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent tick = new Intent(ctx, TodayScheduleWidget.class);
+        tick.setAction(ACTION_WIDGET_TICK);
+        PendingIntent pi = PendingIntent.getBroadcast(
+                ctx, REQ_WIDGET_TICK, tick,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        long nowMs = System.currentTimeMillis();
+        long todayStart = CalendarSyncHelper.setTimeOfDay(nowMs, 0, 0);
+        Calendar nextDay = Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"));
+        nextDay.setTimeInMillis(nowMs);
+        nextDay.add(Calendar.DAY_OF_YEAR, 1);
+        // 兜底：次日零点过 1.5 秒刷新（跨天日期与课表切换）
+        long nextTick = CalendarSyncHelper.setTimeOfDay(nextDay.getTimeInMillis(), 0, 0) + 1500L;
+        if (sched != null) {
+            List<DayCourse> today = collectCoursesForDayOffset(sched, 0);
+            for (DayCourse c : today) {
+                long startMs = todayStart + c.startMins * 60000L;
+                long endMs = todayStart + c.endMins * 60000L;
+                if (startMs > nowMs + 5000L && startMs < nextTick) nextTick = startMs;
+                if (endMs > nowMs + 5000L && endMs < nextTick) nextTick = endMs;
+            }
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTick, pi);
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTick, pi);
+            }
+        } catch (Exception e) {
+            try {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTick, pi);
             } catch (Exception ignored) {
             }
         }

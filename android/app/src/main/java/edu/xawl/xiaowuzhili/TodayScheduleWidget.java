@@ -76,6 +76,16 @@ public class TodayScheduleWidget extends AppWidgetProvider {
         }
     }
 
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        super.onReceive(context, intent);
+        // 边界刷新闹钟触发（上下课时刻 / 次日零点）：立即重绘并预约下一次边界
+        if (intent != null && CampusReminderManager.ACTION_WIDGET_TICK.equals(intent.getAction())) {
+            refreshAllWidgets(context);
+            CampusReminderManager.onWidgetTick(context);
+        }
+    }
+
     private static void updateSingleWidget(Context ctx, AppWidgetManager mgr, int widgetId) {
         String skin = ReminderPrefs.getWidgetSkin(ctx);
         int layoutId = R.layout.widget_today_schedule; // 款式 A（默认）：冰川透光

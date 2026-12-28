@@ -586,9 +586,8 @@ public class MainActivity extends Activity {
 
         mainHandler.postDelayed(() -> {
             if (isFinishing() || webView == null || isOfflineShown) return;
-            Map<String, String> initHeaders = new HashMap<>();
-            initHeaders.put("Cache-Control", "no-cache");
-            webView.loadUrl(START_URL, initHeaders);
+            // 性能优化：不再强制 Cache-Control: no-cache，让 WebView HTTP 缓存与 Service Worker 直接复用已缓存页面和静态资源
+            webView.loadUrl(START_URL);
         }, 140);
     }
 
