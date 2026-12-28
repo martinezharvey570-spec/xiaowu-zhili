@@ -5100,22 +5100,23 @@ html.dark #knowledgeGrid .knowledge-card:hover h4 { color: #fca5a5 !important; }
 }
 html.dark #knowledgeGrid .knowledge-card p { color: #cbd5e1; }
 #knowledgeGrid .knowledge-card .tag, #docDialog .doc-dialog-badges .tag {
-  background: #fef2f2 !important;
-  color: var(--gov-red) !important;
-  border: 1px solid rgba(200, 22, 29, .28) !important;
+  /* 部门/分类标签：蓝宝石 tint（原红底 gov-red 观感与全站宝石语言不统一） */
+  background: var(--pearl-tint-blue-bg) !important;
+  color: var(--blue) !important;
+  border: 0 !important;
+  box-shadow: var(--pearl-tint-blue-shadow) !important;
   font-weight: 600;
 }
 #docDialog .doc-mobile-hero-meta .tag {
-  background: #fef2f2 !important;
-  color: var(--gov-red) !important;
-  border: 1px solid rgba(200, 22, 29, .28) !important;
+  background: var(--pearl-tint-blue-bg) !important;
+  color: var(--blue) !important;
+  border: 0 !important;
+  box-shadow: var(--pearl-tint-blue-shadow) !important;
   border-radius: 999px !important;
   font-weight: 600;
 }
 html.dark #knowledgeGrid .knowledge-card .tag, html.dark #docDialog .doc-dialog-badges .tag, html.dark #docDialog .doc-mobile-hero-meta .tag {
-  background: rgba(220, 76, 70, .14) !important;
-  color: #fca5a5 !important;
-  border-color: rgba(220, 76, 70, .35) !important;
+  color: #93c5fd !important;
 }
 #knowledgeGrid .doc-index, #docDialog .doc-index {
   border-radius: 999px !important;
@@ -5589,9 +5590,11 @@ dialog:not(#docDialog) .actions button.danger {
   font-size: 11px;
   letter-spacing: .04em;
   font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 16px;
-  background: rgba(59, 108, 255, .12);
+  padding: 4px 12px;
+  border-radius: 999px;
+  /* 蓝宝石玻璃（与侧边栏选中项同款） */
+  background: var(--pearl-sapphire);
+  box-shadow: var(--pearl-sapphire-shadow);
   color: var(--blue);
   margin-bottom: 8px;
 }
@@ -5848,9 +5851,12 @@ dialog:not(#docDialog) .actions button.danger {
   margin-top: 2px;
 }
 .sched-m-head.today {
-  background: var(--blue-light);
-  border-color: var(--blue-border);
+  /* 蓝宝石玻璃（与侧边栏选中项同款） */
+  background: var(--pearl-sapphire);
+  box-shadow: var(--pearl-sapphire-shadow);
+  border-color: transparent;
   color: var(--blue);
+  font-weight: 700;
 }
 .sched-m-head.today small { color: var(--blue); }
 .sched-m-period {
@@ -16370,3 +16376,7 @@ dialog.task-dialog, dialog.spotlight-dialog, dialog.ui-modal-dialog, dialog.camp
 html:has(#studyPage:not(.hide)),
 html:has(#studyPage:not(.hide)) body { scroll-behavior: auto !important; }
 #sidebar, #sidebar * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+/* 课表矩阵是横向滚动容器（overflow-x:auto 使纵向也变 auto）：
+   顶部 padding 0 时今日列表头（蓝宝石玻璃）的圆角/光环被容器顶裁掉 —— 补 8px 顶部留白 */
+.sched-matrix-inner { padding-top: 8px; }
