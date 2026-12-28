@@ -7803,13 +7803,11 @@ html.dark .sched-week-stepper {
   -webkit-background-clip: padding-box !important;
 }
 #schedDateStrip .sched-date-chip.today:not(.on) {
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.80) 0%, transparent 62%), linear-gradient(180deg, rgba(219, 234, 254, 0.65) 0%, rgba(239, 246, 255, 0.52) 100%) !important;
-  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(37, 99, 235, 0.24), 0 3px 10px -2px rgba(37, 99, 235, 0.12) !important;
+  background: var(--pearl-sapphire) !important;
+  box-shadow: var(--pearl-sapphire-shadow) !important;
 }
 html.dark #schedDateStrip .sched-date-chip.today:not(.on) {
-  background: linear-gradient(180deg, rgba(30, 58, 138, 0.45) 0%, rgba(15, 23, 42, 0.50) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(96, 165, 250, 0.34) !important;
-}
+  background: var(--pearl-sapphire) !important; box-shadow: var(--pearl-sapphire-shadow) !important; }
 @media (max-width: 960px) {
   #userProfileBtn.user {
     border-radius: 50% !important;
@@ -16380,3 +16378,11 @@ html:has(#studyPage:not(.hide)) body { scroll-behavior: auto !important; }
 /* 课表矩阵是横向滚动容器（overflow-x:auto 使纵向也变 auto）：
    顶部 padding 0 时今日列表头（蓝宝石玻璃）的圆角/光环被容器顶裁掉 —— 补 8px 顶部留白 */
 .sched-matrix-inner { padding-top: 8px; }
+
+/* 角落红点角标（侧栏待办数 / 底栏）：红宝石小胶囊 */
+#sidebar .nav-badge, .mobile-tabbar .nav-badge {
+  background: var(--pearl-gem-red);
+  box-shadow: var(--pearl-gem-red-shadow);
+  color: #ffffff;
+  border: 0;
+}

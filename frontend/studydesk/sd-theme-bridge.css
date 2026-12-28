@@ -334,6 +334,31 @@ button.go:hover { filter: brightness(1.04); }
   color: #047857;
 }
 html[data-theme="dark"] .tool-btn[onclick^="toggleDone"].active-ok { color: #6ee7b7; }
+/* 脚注工具按钮（错题/错因/收藏/提问）：未激活 = 珍珠白 L3 胶囊；激活 = 各色系浅玻璃宝石 */
+.q-tools .tool-btn {
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  border: 0;
+  border-radius: 999px;
+  color: var(--text-sec);
+  padding: 4px 12px;
+  font-weight: 600;
+}
+.q-tools .tool-btn:hover { filter: brightness(1.03); color: var(--text); }
+/* 掌握（未激活）保持蓝宝石浅玻璃（权重压过通用 .q-tools .tool-btn 白胶囊） */
+.q-tools .tool-btn[onclick^="toggleDone"]:not(.active-ok) { background: var(--pearl-sapphire); box-shadow: var(--pearl-sapphire-shadow); color: var(--accent); }
+.q-tools .tool-btn.active-err { background: var(--pearl-sapphire-red); box-shadow: var(--pearl-sapphire-red-shadow); color: #b91c1c; }
+.q-tools .tool-btn.active-warn { background: var(--pearl-sapphire-amber); box-shadow: var(--pearl-sapphire-amber-shadow); color: #b45309; }
+.q-tools .tool-btn.active-ok { background: var(--pearl-sapphire-green); box-shadow: var(--pearl-sapphire-green-shadow); color: #047857; }
+html[data-theme="dark"] .q-tools .tool-btn.active-err { color: #fca5a5; }
+html[data-theme="dark"] .q-tools .tool-btn.active-warn { color: #fcd34d; }
+html[data-theme="dark"] .q-tools .tool-btn.active-ok { color: #6ee7b7; }
+/* 重做按钮：珍珠白 L3 胶囊（原平灰底） */
+.redo-btn { background: var(--pearl-l3-bg); box-shadow: var(--pearl-l3-shadow); color: var(--text-sec); border: 0; font-weight: 600; }
+/* 重点范围筛选选中项：蓝宝石浅玻璃 */
+.scope-pill.active, .scope-pill.is-teacher.active, .scope-pill.is-extra.active { background: var(--pearl-sapphire); box-shadow: var(--pearl-sapphire-shadow); color: var(--accent); border-color: transparent; }
+/* 答题卡数字角标：红宝石小胶囊 */
+.dock-badge { background: var(--pearl-gem-red); box-shadow: var(--pearl-gem-red-shadow); color: #ffffff; border: 0; }
 /* 整卷「已掌握 n/m 题」统计盒：同款蓝宝石玻璃 */
 .exam-sec-box {
   background: var(--pearl-sapphire);
