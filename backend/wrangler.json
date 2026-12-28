@@ -30,6 +30,7 @@
     "ADMIN_USERNAME": "admin",
     "AI_BASE_URL": "https://api.deepseek.com",
     "AI_MODEL": "deepseek-flash",
-    "ALLOWED_ORIGINS": "https://messageweb.xyz"
+    "ALLOWED_ORIGINS": "https://messageweb.xyz",
+    "SCHEMA_MIGRATED": "1"
   }
 }

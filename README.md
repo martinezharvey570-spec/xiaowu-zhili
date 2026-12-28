@@ -172,7 +172,7 @@ Worker 运行变量说明：
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME` | 变量 / Secret | 否 | 初始管理员账号（默认 `admin` / `系统管理员`） |
 | `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 变量 / Secret | 否 | 自定义模型网关地址、默认模型及备用 Key |
 | `DEMO_SEED` / `DEMO_USERNAME` / `DEMO_PASSWORD` | 变量 / Secret | 否 | 演示数据开关与演示学生账号 |
-| `SCHEMA_MIGRATED` | 变量 | 否 | 设为 `1` 时请求路径不再建表/补写管理员与演示数据，仅读取 `schema_meta.version` 做诊断（默认未开启，行为与旧版一致）。启用前须先在目标库执行 `backend/migrations/0001_init.sql`（`wrangler d1 migrations apply DB --remote`）与 `node backend/scripts/seed-initial.mjs …` 生成的初始数据 SQL（`wrangler d1 execute DB --remote --file …`）；生产启用需独立授权与 D1 备份 |
+| `SCHEMA_MIGRATED` | 变量 | 否 | 设为 `1` 时请求路径不再建表/补写管理员与演示数据，仅读取 `schema_meta.version` 做诊断（未设置时行为与旧版一致）。**生产 `backend/wrangler.json` 已设为 `1`**：启用前已在生产 D1 执行 `backend/migrations/0001_init.sql`（新增 `schema_meta`，version=1，其余表结构不变）并完成 D1 备份（R2 `xiaowu-backups/backups/`）；迁移可用 `wrangler d1 execute DB --remote --file backend/migrations/0001_init.sql` 重复执行，初始数据用 `node backend/scripts/seed-initial.mjs …` 生成幂等 SQL |
 
 ### 3. 部署自检
 
