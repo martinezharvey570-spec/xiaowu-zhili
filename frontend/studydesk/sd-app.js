@@ -2848,6 +2848,12 @@ function buildAppearBody() {
       <button class="pill-btn primary" style="justify-content:center;height:34px;font-size:12.5px;" onclick="closeAppearPopover();openExportModal()">导出试卷</button>
     </div>
   `;
+  bind_appear_segs();
+}
+/* 排版面板的分段与快捷栏同款：轨道 L1 + 唯一蓝色 L3 滑块（slider.js 每容器只绑一次） */
+function bind_appear_segs() {
+  if (!window.XZSlider) return;
+  document.querySelectorAll('#appearBody .seg').forEach(seg => window.XZSlider.bind(seg, 'button', 'button.active', 'is-blue'));
 }
 
 /* ================= P0：通用练习结算 ================= */

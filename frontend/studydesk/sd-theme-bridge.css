@@ -265,16 +265,22 @@ button.go {
 }
 button.go:hover { filter: brightness(1.04); }
 
-/* 排版面板等分段：轨道 L1，选中项珍珠白上凸（滑块化迁移记录在台账） */
+/* 排版面板等分段：轨道 L1；未接滑块的组选中项珍珠白上凸，
+   已接滑块的组（lg-slide-host）选中面由唯一蓝色滑块绘制 */
 .seg {
   background: var(--pearl-l1-bg) !important;
   box-shadow: var(--pearl-l1-shadow) !important;
   border-color: transparent !important;
 }
-.seg > button.active {
+.seg:not(.lg-slide-host) > button.active {
   background: var(--pearl-l3-bg) !important;
   box-shadow: var(--pearl-l3-shadow) !important;
   color: var(--accent) !important;
+}
+.seg.lg-slide-host > button.active {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #ffffff !important;
 }
 /* 讲义宽度/栏数快捷段（与主站 单节/全章 同一组件：ai-seg + 滑块） */
 .kb-seg { height: auto; }

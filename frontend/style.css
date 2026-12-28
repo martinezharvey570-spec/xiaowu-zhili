@@ -16143,10 +16143,7 @@ dialog .dialoghead > button:last-child:hover,
    ========================================================= */
 #studyPage { min-height: 0; }
 
-/* B05：仅在讲义视图放开宿主 .wrap 的 1240px 上限，宽度由讲义容器统一管理
-   （标准 860/1080 · 加宽 1180/1320 · 铺满占满可用空间）。退出讲义自动恢复。 */
-.wrap:has(#studyPage:not(.hide)) { max-width: none; }
-#studyPage .pagehead { margin-bottom: 14px; width: 100%; max-width: 1320px; margin-left: auto; margin-right: auto; }
+#studyPage .pagehead { margin-bottom: 14px; }
 #studyPage .pagehead .muted { line-height: 1.65; }
 #studyPage .pagehead .notice-actions { gap: 8px; }
 #studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
@@ -16155,22 +16152,18 @@ dialog .dialoghead > button:last-child:hover,
    之前是 position:sticky，滚动时会一直压在内容上面、盖住正在看的题目。
    改为普通流式布局：滚上去就滚上去，不再覆盖内容。 */
 .study-bar {
-  /* 与内容区同宽对齐（加宽模式上限 1320），不再横向铺满整屏；
-     之前搜索框被 flex 拉到 2000px+，与居中的内容卡宽度脱节 */
-  max-width: 1320px;
-  width: 100%;
-  margin: 0 auto 14px;
+  /* 白色 L3 工具条卡（用户明确要求保留生产站观感）；
+     非吸顶：滚上去随页面滚走，不覆盖内容 */
+  margin: 0 -4px 14px;
   padding: 10px 4px 10px;
-  /* B10：工具条不再整块铺大白 L3 外壳 —— 透明排版，控件各自带材质 */
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
+  border-radius: var(--r-card);
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  backdrop-filter: blur(20px) saturate(185%);
+}.study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
 .study-bar .cat-pills { margin-bottom: 0; }
-.study-bar .search-box { flex: 1 1 auto; min-width: 0; max-width: 760px; }
+.study-bar .search-box { flex: 1 1 auto; min-width: 0; }
 .study-sub {
   display: flex;
   align-items: center;
