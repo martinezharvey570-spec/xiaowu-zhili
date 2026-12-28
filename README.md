@@ -99,6 +99,7 @@ xiaowu-zhili/
 │   ├── workers.js        # Cloudflare Worker 后端（含 127 份内置校规库、AI 代理与 D1 接口）
 │   ├── wrangler.json     # 生产环境 Worker 配置（D1 绑定与运行变量）
 │   └── staging/          # 预发布环境（X-Staging-Key 网关包装层 + 独立 wrangler 配置）
+├── android/              # 原生 Android 伴侣 App 工程（签名密钥与 keystore.properties 仅本地保留）
 └── README.md             # 本文档
 ```
 
@@ -116,33 +117,40 @@ xiaowu-zhili/
 
 ---
 
-## 五、部署指南
+## 五、部署指南（已接入仓库自动部署）
 
-### 1. 前端静态站点（Cloudflare Pages / 任意静态托管）
+本项目前后端均由本仓库自动部署，域名沿用 `messageweb.xyz` 与 `api.messageweb.xyz`：
 
-1. 将前端静态文件（`index.html`、`style.css`、`app.js`、`config.js`、`android-bridge.js`、`sw.js`、`manifest.json`、`_headers`、`icon-*.png`）上传至站点根目录；如需支持 Android 客户端在线更新，将 `version.json` 与 `xiaowu-zhili.apk` 一并放在站点根目录。
-2. 配置 `config.js` 指向你的后端 API：
-   ```js
-   window.XZ_CONFIG = { API_BASE: "https://api.messageweb.xyz/api" };
-   ```
-   若前后端同源部署，可简化为 `"/api"`。
-3. 每次发版同步更新 `index.html` 中的 `?v=x.xxx` 与 `sw.js` 中的 `CACHE_NAME` / `ASSETS`，确保浏览器与 PWA 立即拉取最新资源。
+| 组件 | 目录 | 部署方式 | 触发条件 |
+|---|---|---|---|
+| 前端静态站点 | `frontend/` | Cloudflare Pages（Git 集成，构建输出目录 `/frontend`，无需构建命令） | push 到 `main` |
+| 后端 Worker | `backend/` | GitHub Actions 运行 `wrangler deploy` | push 涉及 `backend/**` |
 
-### 2. 后端 Worker 与 D1 数据库
+### 1. 前端（Cloudflare Pages）
 
-1. 在 Cloudflare 创建 Worker，部署 `worker.js` 并绑定自定义域名（如 `api.messageweb.xyz`）。
-2. 创建一个 D1 数据库，在 Worker 的 **Settings → Bindings** 中添加 D1 绑定，变量名必须为 **`DB`**。数据表会在首次请求时自动通过 `CREATE TABLE IF NOT EXISTS` 初始化，无需手工建表。
-3. 在 **Settings → Variables and Secrets** 中配置以下环境变量（密钥项务必使用 Secret 类型）：
+- Pages 项目 `frontend-code-for-the-school-administration` 已绑定本仓库，生产分支 `main`，构建输出目录 `/frontend`，自定义域名 `messageweb.xyz`
+- 发版提醒：每次改前端记得同步更新 `index.html` 的 `?v=x.xxx` 与 `sw.js` 的 `CACHE_NAME` / `ASSETS`，确保浏览器与 PWA 立即拉取最新资源
+- `config.js` 中 `API_BASE` 指向后端：`https://api.messageweb.xyz/api`
+
+### 2. 后端（Cloudflare Workers + D1）
+
+- Worker：`backend-code-for-the-schoold-aministration`（沿用线上既有实例，勿随意改名，否则需重新绑定自定义域名）
+- 生产配置集中在 `backend/wrangler.json`：D1 绑定 `DB`、AI 绑定 `AI` 与运行变量；`keep_vars` 已开启
+- **密钥（JWT_SECRET / DEEPSEEK_API_KEY / ADMIN_PASSWORD）只存在 Cloudflare 后台，仓库中永远不出现**；修改密钥请到 Worker 的 Settings → Variables and Secrets
+- 明文变量以 `backend/wrangler.json` 为单一真相源：在 dashboard 直接修改的值会在下次自动部署时被仓库配置覆盖
+- GitHub 仓库需配置 Actions Secrets：`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`
+
+Worker 运行变量说明：
 
 | 变量名 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `DB` | D1 绑定 | 是 | 主数据库绑定，名称固定为 `DB` |
 | `JWT_SECRET` | Secret | 是 | 登录态 JWT 签名密钥（建议 32 位以上随机串） |
 | `DEEPSEEK_API_KEY` | Secret | 是 | DeepSeek AI 对话、多模态与联网搜索密钥 |
-| `ALLOWED_ORIGINS` | 变量 | 否 | 允许跨域的前端域名列表，逗号分隔（默认 `https://messageweb.xyz,https://www.messageweb.xyz`） |
+| `ALLOWED_ORIGINS` | 变量 | 否 | 允许跨域的前端域名列表，逗号分隔 |
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME` | 变量 / Secret | 否 | 初始管理员账号（默认 `admin` / `系统管理员`） |
 | `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 变量 / Secret | 否 | 自定义模型网关地址、默认模型及备用 Key |
-| `DEMO_SEED` / `DEMO_USERNAME` / `DEMO_PASSWORD` | 变量 / Secret | 否 | 演示数据开关（设 `0` 关闭）与演示学生账号 |
+| `DEMO_SEED` / `DEMO_USERNAME` / `DEMO_PASSWORD` | 变量 / Secret | 否 | 演示数据开关与演示学生账号 |
 
 ### 3. 部署自检
 
