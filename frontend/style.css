@@ -16191,8 +16191,9 @@ dialog .dialoghead > button:last-child:hover,
    字体按钮 = 原版椭圆胶囊「Aa」，点一下循环切换字号 */
 .study-sub .ai-seg.hide { display: none; }
 
-/* 字体按钮：椭圆胶囊，内含大写 A + 小写 a，点按循环切换（小 → 标准 → 大）。
-   两个字母基线对齐、字号差收敛（14.5/12），避免一大一小显得突兀 */
+/* 字体按钮：椭圆胶囊，整串「Aa」。不能用 line-height:1 —— 拉丁字形在 em 框内
+   偏上（底部留下降部空间），居中后会比旁边中文按钮的文字整体上浮（「飘起来」）；
+   用 normal 行高让字形自然居中 */
 #studyPage .study-aa-btn {
   height: 34px;
   min-height: 34px;
@@ -16207,9 +16208,8 @@ dialog .dialoghead > button:last-child:hover,
   letter-spacing: -0.01em;
   cursor: pointer;
   display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-  line-height: 1;
+  align-items: center;
+  line-height: normal;
 }
 #studyPage .study-aa-btn small { font-size: inherit; font-weight: inherit; margin-left: 0; }
 #studyPage .study-aa-btn:hover {

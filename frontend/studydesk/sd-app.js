@@ -317,6 +317,8 @@ function applyPrefs() {
   updateWrongBadge();
   renderGlobalHud();
   renderMobileDock();
+  /* 整卷模式切换滑块：渲染完成后绑定（容器幂等） */
+  requestAnimationFrame(() => bind_mode_switch_sliders(document));
 }
 
 function updateWrongBadge() {
@@ -1310,6 +1312,10 @@ function topicCard(c,z,i){
    return `<article class="reading" data-glass="2" id="kbsec-${i}">${headHtml}<div class="reading-grid"><div class="reading-main">${mainCol}</div><aside class="reading-side">${sideCol}</aside></div></article>`;
  }
  return `<article class="reading" data-glass="2" id="kbsec-${i}">${headHtml}${concise?"":front(z)+originalText(z)}${expHtml}${labOut}${workedOut}${walkOut}${wbOut}${exOut}<div class="miniQ">${readerQuiz(z)}</div>${mynotes(z)}${endRow}${pitOut}${refs}</article>`
+}
+function bind_mode_switch_sliders(root) {
+  if (!window.XZSlider) return;
+  (root || document).querySelectorAll('.mode-switch').forEach(sw => window.XZSlider.bind(sw, '.mode-btn', '.mode-btn.active', 'is-blue'));
 }
 function bind_kb_seg_sliders(root){
   if (!window.XZSlider) return;
