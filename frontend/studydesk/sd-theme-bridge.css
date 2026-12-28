@@ -121,7 +121,7 @@ body {
  * 材质映射（配方全部来自共享 pearl.css）
  * ========================================================= */
 
-/* L1 凹陷：输入 / 代码 / 进度槽 */
+/* L1 凹陷：输入 / 代码 / 进度槽（textarea 类 18px 无边框，搜索单行 999px） */
 input[type="search"],
 .exam-draft-input,
 .reason-input,
@@ -135,6 +135,11 @@ input[type="search"],
   box-shadow: var(--pearl-l1-shadow) !important;
   border-color: transparent !important;
 }
+input[type="search"] { border: 0 !important; border-radius: var(--r-pill) !important; }
+.exam-draft-input,
+.reason-input,
+.wrong-meta-note,
+.mynotes textarea { border: 0 !important; border-radius: var(--r-textarea) !important; }
 input[type="search"]:focus,
 .exam-draft-input:focus,
 .reason-input:focus,

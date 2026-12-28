@@ -2498,7 +2498,7 @@ function renderQuestionCard(q, seqNum, inPaper) {
   }
   const footHtml = buildQuestionCardFoot(q, isDone, isManualWrong, isFav, revealRowHtml);
   const stateCls = (inPaperExam ? '' : (isWrong ? 'is-wrong' : (isDone ? 'is-done' : ''))) + (inPaper ? ' is-paper-item' : '');
-  return `<article class="q-card ${stateCls}" id="card-${q.id}">${topHtml}${optHtml}${footHtml}${expandAreaHtml}</article>`;
+  return `<article class="q-card ${stateCls}" id="card-${q.id}" data-glass="2">${topHtml}${optHtml}${footHtml}${expandAreaHtml}</article>`;
 }
 
 /* ================= 交互事件（全部局部增量更新） ================= */
@@ -2775,7 +2775,10 @@ function toggleAppearPopover(e) {
   const pop = document.getElementById('appearPop');
   const open = !pop.classList.contains('open');
   closeAllOverlays();
-  if (open) { buildAppearBody(); pop.classList.add('open'); document.getElementById('appearBtn').classList.add('active'); }
+  if (open) { buildAppearBody(); pop.classList.add('open'); document.getElementById('appearBtn').classList.add('active');
+    // 滑块在容器可见后需要重同步一次，否则首次打开时选中块不显示（绑定发生在隐藏态）
+    requestAnimationFrame(() => window.XZSlider?.syncAll());
+  }
 }
 function closeAppearPopover() {
   document.getElementById('appearPop').classList.remove('open');
