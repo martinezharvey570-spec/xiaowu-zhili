@@ -3035,7 +3035,8 @@ function openFilterModal() {
   document.getElementById('prefsModal').classList.remove('is-wide');
   buildFilterModalBody();
   document.getElementById('prefsModal').classList.add('open');
-  document.getElementById('backdrop').classList.add('open');
+  // 筛选时需要看着题列表调整条件 —— 不加灰色遮罩（透明点击层，点外部仍可关闭）
+  document.getElementById('backdrop').classList.add('no-dim', 'open');
 }
 function setFilterProp(key, val) {
   state[key] = val; resetPracticeClock(true); state.focusIdx = 0; state.page = 0;
@@ -3496,7 +3497,7 @@ function handleImportProgress(ev) {
   reader.readAsText(file); ev.target.value = '';
 }
 
-function closeAllOverlays() { closeMobSidebar(); closeAnswerSheet(); closePrefsModal(); closeAppearPopover(); closeKbQuickDrawer(); }
+function closeAllOverlays() { closeMobSidebar(); closeAnswerSheet(); closePrefsModal(); closeAppearPopover(); closeKbQuickDrawer(); document.getElementById('backdrop').classList.remove('no-dim'); }
 document.addEventListener('click', e => {
   if (!e.target.closest('#appearPop') && !e.target.closest('#appearBtn')) closeAppearPopover();
 });

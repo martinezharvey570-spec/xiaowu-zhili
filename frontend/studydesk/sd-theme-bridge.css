@@ -168,11 +168,22 @@ input[type="search"]:focus,
   box-shadow: var(--pearl-l2-shadow) !important;
   border: 0 !important;
   border-radius: var(--r-card) !important;
+  /* 性能：讲义/题卡/列表都是大面积表面，禁用逐面背景模糊（规范：长列表不逐项叠加模糊） */
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .reading { overflow: visible !important; }
 /* 首页主卡的装饰 SVG 动画比卡片大 —— 卡片自身裁切到圆角内（生产站行为），
    注意 .rows / .reading 仍需 overflow:visible 以保住阴影与 hover 圆角 */
 .bookHero { overflow: hidden !important; }
+
+/* 整卷视图：试卷纸本身就是 L2 主卡，卷内题目必须平面（不得卡中卡） */
+.exam-paper-sheet .q-card,
+.exam-paper-sheet .q-card:hover {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
 
 /* 行式列表：底板一张 L2，条目全平，只用横线分隔。
    不写 overflow:hidden（会裁阴影），首尾条目继承底板圆角。
@@ -423,6 +434,9 @@ html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); pad
 
 /* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 html.sd-embedded .toast { top: 14px; }
+
+/* 筛选与排序浮层不加灰色遮罩（需要看着题列表调整条件）；答题卡等其他浮层仍正常压暗 */
+#backdrop.no-dim { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 
 @media (max-width: 900px) {
   html.sd-embedded main.main-stage { padding: 4px 0 20px !important; }
