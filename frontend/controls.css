@@ -270,7 +270,7 @@ html.dark .lg-slide-pill.is-nav-glass,
 .xz-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
 .xz-select-caret { width: 14px; height: 14px; color: var(--muted, #475569); flex-shrink: 0; transition: transform 0.18s; }
 .xz-select.open .xz-select-caret { transform: rotate(180deg); color: var(--blue, #2563eb); }
-/* 菜单：L4 浮层 */
+/* 菜单：L4 浮层；可读性优先用近实心底（玻璃稳色回退），避免下层亮色内容透底「看穿」 */
 .xz-select-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -282,12 +282,16 @@ html.dark .lg-slide-pill.is-nav-glass,
   gap: 2px;
   z-index: 60;
   border-radius: 18px;
-  background: var(--pearl-l4-bg);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 252, 255, 0.95) 100%);
   box-shadow: var(--pearl-l4-shadow);
   border: 0;
   -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
   backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
   padding: 6px;
+}
+html.dark .xz-select-menu,
+[data-theme="dark"] .xz-select-menu {
+  background: linear-gradient(180deg, rgba(13, 17, 26, 0.97) 0%, rgba(7, 10, 16, 0.95) 100%);
 }
 .xz-select.open .xz-select-menu { display: grid; }
 .xz-select-opt {

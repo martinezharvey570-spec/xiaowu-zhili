@@ -170,6 +170,9 @@ input[type="search"]:focus,
   border-radius: var(--r-card) !important;
 }
 .reading { overflow: visible !important; }
+/* 首页主卡的装饰 SVG 动画比卡片大 —— 卡片自身裁切到圆角内（生产站行为），
+   注意 .rows / .reading 仍需 overflow:visible 以保住阴影与 hover 圆角 */
+.bookHero { overflow: hidden !important; }
 
 /* 行式列表：底板一张 L2，条目全平，只用横线分隔。
    不写 overflow:hidden（会裁阴影），首尾条目继承底板圆角。

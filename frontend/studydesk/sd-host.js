@@ -329,7 +329,7 @@
     var cmd = d.cmd, val = d.value;
     try {
       switch (cmd) {
-        case "subject": if (val && typeof window.switchSubject === "function") window.switchSubject(val); break;
+        case "subject": if (val && typeof window.switchSubject === "function") window.switchSubject(val, { keepScroll: true }); break;
         case "view": if (val && typeof window.setView === "function") window.setView(val, { keepScroll: true }); break;
         case "search": if (typeof window.onUnifiedSearch === "function") window.onUnifiedSearch(val || ""); break;
         case "clearSearch": if (typeof window.clearUnifiedSearch === "function") window.clearUnifiedSearch(); break;

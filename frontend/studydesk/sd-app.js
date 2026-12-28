@@ -432,7 +432,7 @@ function setView(view, opts) {
   if (!opts.restore && !opts.keepScroll && typeof opts.anchorSecIdx !== 'number') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function switchSubject(sid) {
+function switchSubject(sid, opts) {
   clearTimeout(searchDebounceTimer);state.onlyTopic='';state.activeSubMap={};state.kbTabMap={};state.subjectId = sid; state.lesson='';state.openMap={};state.subOpenMap={};
   deskStorage.setItem('sd_subject', sid);
   state.chapter = 'all';
@@ -442,7 +442,7 @@ function switchSubject(sid) {
   resetFilters(true);
   initSubjectDefaults();
   closePrefsModal();
-  setView('overview');
+  setView('overview', opts);
   showToast(`已切换至：${curSubject().name}`);
 }
 
