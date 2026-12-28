@@ -5364,6 +5364,41 @@ async function handleHealth(env, headers) {
                 }, 200, headers);
 }
 
+// 并行聚合启动接口：单次 HTTP 往返内用 Promise.all 并行扇出 me/notices/tasks/schedule 四项查询
+// （Workers 为单线程隔离体，服务端「并行路由」= 并发子请求扇出），复用既有路由处理函数保证行为一致
+async function handleSyncRoutes(reqCtx) {
+    const { request, env, ctx, path, headers, clientIp, jwtSecret } = reqCtx;
+    if (path !== "/api/sync/boot" || request.method !== "POST") return null;
+
+    const runSub = async (p) => {
+        const subUrl = new URL("https://sync.internal" + p);
+        const subReq = new Request(subUrl.toString(), { headers: request.headers });
+        const subCtx = { request: subReq, env, ctx, url: subUrl, path: p, headers, clientIp, jwtSecret };
+        for (const handle of [handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes, handleScheduleRoutes]) {
+            const resp = await handle(subCtx);
+            if (resp) {
+                const data = await resp.json().catch(() => null);
+                if (!resp.ok) return { __err: true, status: resp.status, detail: (data && (data.detail || data.message)) || ("HTTP " + resp.status) };
+                return data;
+            }
+        }
+        return null;
+    };
+    const [meR, noticesR, tasksR, schedR] = await Promise.all([
+        runSub("/api/me"),
+        runSub("/api/notices"),
+        runSub("/api/tasks"),
+        runSub("/api/schedule")
+    ]);
+    if (meR && meR.__err) throw err(meR.detail || "请先登录", meR.status || 401);
+    return json({
+        me: meR,
+        notices: Array.isArray(noticesR) ? noticesR : [],
+        tasks: Array.isArray(tasksR) ? tasksR : [],
+        schedule: schedR && !schedR.__err ? schedR : null
+    }, 200, headers);
+}
+
 async function handleAuthRoutes(reqCtx) {
     const { request, env, ctx, url, path, headers, clientIp, jwtSecret } = reqCtx;
             if (path === "/api/auth/register" && request.method === "POST") {
@@ -8256,9 +8291,10 @@ export default {
             const url = new URL(request.url);
             let path = url.pathname.replace(/\/+$/, "") || "/";
             if (!path.startsWith("/api")) path = "/api" + path;
-            // 仅知识库/AI 相关路由在入口等待 R2 知识库就绪；登录、通知、待办、课表等高频路由不再被冷启动加载阻塞
+            // 仅知识库/AI 相关路由在入口等待 R2 知识库就绪；登录、通知、待办、课表、聚合同步等高频路由不再被冷启动加载阻塞
             const kbFastPath = path.startsWith("/api/auth") || path === "/api/me"
-                || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule");
+                || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule")
+                || path.startsWith("/api/sync");
             if (!kbFastPath) await ensureKnowledgeBase(env);
             if (path === "/api/health" && request.method === "GET") return await handleHealth(env, headers);
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
@@ -8268,7 +8304,7 @@ export default {
             const clientIp = request.headers.get("CF-Connecting-IP")
                 || (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() || "unknown";
             const reqCtx = { request, env, ctx, url, path, headers, clientIp, jwtSecret };
-            for (const handle of [handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes,
+            for (const handle of [handleSyncRoutes, handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes,
                 handleKnowledgeRoutes, handleAdminAnalyticsRoutes, handleScheduleRoutes, handleAiRoutes]) {
                 const response = await handle(reqCtx);
                 if (response !== null) return response;

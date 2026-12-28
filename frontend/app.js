@@ -492,7 +492,14 @@ function handle_session_expired(manual = false) {
   $("app")?.classList.add("hide");
 }
 
+// XW-Sync 预填缓存：/api/sync/boot 一次往返拿回多项数据后，后续同名 GET 直接命中，不再单独发请求
+const api_prefetch = new Map();
 async function api(path, opt = {}) {
+  if ((!opt.method || String(opt.method).toUpperCase() === "GET") && api_prefetch.has(path)) {
+    const pre = api_prefetch.get(path);
+    api_prefetch.delete(path);
+    return pre;
+  }
   const requestToken = token, epoch = sessionEpoch;
   let r;
   const ctrl = new AbortController();
@@ -1071,8 +1078,25 @@ async function enter(isBoot = false) {
   if (isBoot && !boot_gate_done) {
     set_boot_progress(45, "正在翻阅 117 份校园规章并验证身份…", false);
   }
+  api_prefetch.clear();
   try {
-    me = await api("/me");
+    // XW-Sync 并行聚合：一次往返拿回 me + notices + tasks + schedule（服务端 Promise.all 并行扇出）
+    let boot = null;
+    try {
+      boot = await api("/sync/boot", { method: "POST" });
+    } catch (e0) {
+      if (e0 && e0.status === 401) throw e0;
+      boot = null; // 聚合接口不可用时自动回退到旧的逐项加载流程
+    }
+    if (boot && boot.me) {
+      me = boot.me;
+      api_prefetch.set("/notices", Array.isArray(boot.notices) ? boot.notices : []);
+      api_prefetch.set("/tasks", Array.isArray(boot.tasks) ? boot.tasks : []);
+      api_prefetch.set("/schedule", boot.schedule || null);
+      setTimeout(() => api_prefetch.clear(), 8000);
+    } else {
+      me = await api("/me");
+    }
   } catch (e) {
     if (e.status === 401) {
       await wait_assets_ready();
