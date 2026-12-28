@@ -104,6 +104,8 @@
 
   --xz-glass-blur: 20px;
   --xz-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
+  /* 模块内分隔线：宿主 --line（浅色） */
+  --xz-divider: #eaecf0;
 }
 
 /* ---------- 深色：宿主 html.dark ---------- */
@@ -172,6 +174,7 @@
 
   --xz-glass-blur: 20px;
   --xz-focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.36);
+  --xz-divider: rgba(255, 255, 255, 0.08);
 }
 
 /* ---------- 字体：与宿主完全一致的字体栈 ---------- */
@@ -268,7 +271,9 @@ input[type="search"]:focus,
 
 /* 行式列表（章节选择 / 整卷练习 / 进度条目）：
    取消「每个条目一个胶囊」的效果 —— 条目必须是平的，只用一条横线分隔；
-   底板不设阴影，避免右侧阴影被圆角底板硬切。 */
+   底板不设阴影，避免右侧阴影被圆角底板硬切。
+   注意：子项只清 left/right/bottom，绝不能写 border:0，
+   否则会因特异性更高把下面的分隔线一起覆盖掉（上一版就是这么丢的线）。 */
 .rows {
   background: var(--xz-pearl-l2-bg) !important;
   box-shadow: none !important;
@@ -284,11 +289,14 @@ input[type="search"]:focus,
 .rows > summary {
   background: transparent !important;
   box-shadow: none !important;
-  border: 0 !important;
   border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
 }
+/* 分隔线：条目之间一条横线 */
 .rows > * + * {
-  border-top: 1px solid var(--border) !important;
+  border-top: 1px solid var(--xz-divider) !important;
 }
 .rows > .pRow:hover,
 .rows > .cRow:hover,
@@ -423,6 +431,20 @@ html.sd-embedded #appearBody .pref-theme,
 html.sd-embedded #appearBody .pref-size,
 html.sd-embedded #appearBody .pref-global {
   display: none !important;
+}
+
+/* 抽屉（答题卡 / 关联考点）：未打开时用 transform 停在视口右侧之外，
+   嵌入态下 iframe 只有内容区那么宽，伸出去的部分会在宿主页右侧露出一条黑框。
+   未打开时直接 display:none，打开时恢复正常滑入。 */
+html.sd-embedded .side-drawer:not(.open) {
+  display: none !important;
+}
+html.sd-embedded .side-drawer.open {
+  display: flex !important;
+  max-width: 100% !important;
+}
+html.sd-embedded .side-drawer.kb-quick-drawer.open {
+  width: min(460px, 100%) !important;
 }
 html.sd-embedded .workspace { min-height: 0; display: block; }
 html.sd-embedded main.main-stage {
