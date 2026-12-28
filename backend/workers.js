@@ -9,7 +9,7 @@ const cors = (request, env) => {
     return {
         ...(allow ? { "Access-Control-Allow-Origin": allow } : {}),
         "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type,Authorization",
+        "Access-Control-Allow-Headers": "Content-Type,Authorization,If-None-Match",
         "Access-Control-Max-Age": "86400",
         "Vary": "Origin",
         "X-Content-Type-Options": "nosniff",
@@ -27,6 +27,32 @@ const json = (data, status = 200, headers = {}) =>
     });
 
 const enc = s => new TextEncoder().encode(s);
+
+// GET 响应条件缓存：响应体哈希生成 ETag；浏览器带 If-None-Match 命中时返回 304（零正文传输）
+const etagOf = text => {
+    let h1 = 0x811c9dc5 >>> 0, h2 = 0x9e3779b9 >>> 0;
+    for (let i = 0; i < text.length; i++) {
+        const c = text.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+        h2 = Math.imul(h2 ^ c, 0x85ebca6b) >>> 0;
+    }
+    return '"' + h1.toString(36) + "-" + h2.toString(36) + "-" + text.length.toString(36) + '"';
+};
+async function withConditionalCache(request, response) {
+    if (!response || request.method !== "GET" || response.status !== 200) return response;
+    const ct = response.headers.get("content-type") || "";
+    if (!ct.includes("application/json")) return response;
+    const text = await response.text();
+    const etag = etagOf(text);
+    const h = new Headers(response.headers);
+    h.set("ETag", etag);
+    h.set("Cache-Control", "private, no-cache"); // 浏览器可缓存但每次回源校验（带 If-None-Match）
+    const inm = request.headers.get("If-None-Match");
+    if (inm && inm.split(",").some(s => s.trim() === etag)) {
+        return new Response(null, { status: 304, headers: h });
+    }
+    return new Response(text, { status: response.status, headers: h });
+}
 
 // 别写 String.fromCharCode(...arr)，字节一多就爆栈，老实循环
 const b64u = bytes => {
@@ -8307,7 +8333,7 @@ export default {
             for (const handle of [handleSyncRoutes, handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes,
                 handleKnowledgeRoutes, handleAdminAnalyticsRoutes, handleScheduleRoutes, handleAiRoutes]) {
                 const response = await handle(reqCtx);
-                if (response !== null) return response;
+                if (response !== null) return await withConditionalCache(request, response);
             }
             return json({ detail: "未找到接口" }, 404, headers);
         } catch (e) {
