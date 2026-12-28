@@ -1,0 +1,12 @@
+# 操作系统
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Node / Wrangler 本地状态
+node_modules/
+.wrangler/
+.dev.vars
+
+# 构建产物（APK 实际托管于站点根目录用于在线更新，不进源码仓库）
+*.apk

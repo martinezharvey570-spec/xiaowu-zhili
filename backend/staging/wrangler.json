@@ -1,0 +1,12 @@
+{
+  "name": "xiaowu-zhili-staging",
+  "main": "entry.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [{ "binding": "DB" }],
+  "vars": {
+    "AI_BASE_URL": "https://api.deepseek.com",
+    "DEMO_SEED": "0"
+  }
+}
