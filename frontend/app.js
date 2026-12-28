@@ -10810,7 +10810,7 @@ function study_open() {
   const f = study_el("studyFrame");
   if (!f) return;
   if (!study_loaded) {
-    const src = f.dataset.src || "studydesk/index.html";
+    const src = f.dataset.src || "studydesk/";
     f.addEventListener("load", () => {
       const loading = study_el("studyLoading");
       if (loading) loading.classList.add("is-done");
@@ -10843,7 +10843,7 @@ function study_reload() {
   f.dataset.contentH = "480";
   const loading = study_el("studyLoading");
   if (loading) loading.classList.remove("is-done");
-  f.src = (f.dataset.src || "studydesk/index.html") + "?t=" + Date.now();
+  f.src = (f.dataset.src || "studydesk/") + "?t=" + Date.now();
   study_loaded = true;
 }
 
