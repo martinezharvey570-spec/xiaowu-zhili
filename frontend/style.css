@@ -7693,7 +7693,7 @@ button.secondary, button.outline {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.42) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
@@ -7708,7 +7708,7 @@ button.secondary, button.outline {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.42) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
@@ -7723,20 +7723,20 @@ button.secondary, button.outline {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0) 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.42) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
 }
 button.secondary:hover, button.outline:hover, .sched-btn-ghost:hover, .sched-step-btn:hover, #schedulePage .sched-week-chip:not(.on):hover, #schedulePage .sched-date-chip:not(.on):not(.today):hover {
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0) 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(239, 246, 255, 0.60) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.98), 0 0 0 1px rgba(37, 99, 235, 0.22), 0 6px 16px -3px rgba(37, 99, 235, 0.14) !important;
 }
 html.dark button.secondary, html.dark button.outline {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.58) 0%, rgba(15, 23, 42, 0.46) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
@@ -7751,7 +7751,7 @@ html.dark .pill:not(.active) {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.58) 0%, rgba(15, 23, 42, 0.46) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
@@ -7766,7 +7766,7 @@ html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, ht
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.58) 0%, rgba(15, 23, 42, 0.46) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
@@ -8797,13 +8797,13 @@ html.dark body.on-ai-page #messages .welcome-foot {
   border-radius: 50% !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.72) 0%, transparent 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(241, 245, 249, 0.42) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(18px) saturate(190%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
 }
 html.dark #menu {
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.58) 0%, rgba(15, 23, 42, 0.46) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
 }
 .app-ptr-bar {
@@ -8870,7 +8870,7 @@ html.dark .ai-btn {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.72) 0%, transparent 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.66) 0%, rgba(241, 245, 249, 0.50) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
 }
 .sched-wk-btn { border-radius: 999px !important; }
@@ -9068,7 +9068,7 @@ html.dark body.on-ai-page #messages .welcome-item {
   background: linear-gradient(155deg, rgba(30, 41, 59, 0.84) 0%, rgba(15, 23, 42, 0.76) 100%) !important;
 }
 .xz-date-trigger, .xz-select-btn, .xz-select-trigger {
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.82) 0%, transparent 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.80) 0%, rgba(241, 245, 249, 0.68) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
 }
 html.dark .xz-date-trigger, html.dark .xz-select-btn, html.dark .xz-select-trigger {
   background: linear-gradient(180deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.68) 100%) !important;
@@ -9579,7 +9579,7 @@ html.dark .sched-link-btn {
   white-space: nowrap !important;
   flex-shrink: 0 !important;
   border: 0 !important;
-  background: radial-gradient(115% 85% at 24% 0%, rgba(255, 255, 255, 0.80) 0%, transparent 62%), linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(241, 245, 249, 0.62) 100%) !important;
+  background: var(--pearl-l3-bg) !important;
   color: var(--ink-secondary) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.06) !important;
 }

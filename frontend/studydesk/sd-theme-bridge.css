@@ -482,6 +482,20 @@ html.sd-embedded .toast { top: 14px; }
 /* 筛选与排序浮层不加灰色遮罩（需要看着题列表调整条件）；答题卡等其他浮层仍正常压暗 */
 #backdrop.no-dim { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
+/* 整卷卷头（标题+分值表）在单题视图里裸落在画布上 —— 给它 L2 卡；
+   同时去掉卷头下那条多余细线（sd-core 的 border-bottom，与卡片圆角组合后像截断线） */
+#qContainer > .exam-head {
+  background: var(--pearl-l2-bg);
+  box-shadow: var(--pearl-l2-shadow);
+  border-radius: var(--r-card);
+  border-bottom: 0;
+}
+.exam-head { border-bottom: 0; }
+
+/* 理由输入框：占位文字离左边太近（sd-core 的 6px 4px 是搜索框内嵌场景） */
+.q-card.is-paper-item .reason-input,
+.reason-input { padding: 10px 16px !important; }
+
 @media (max-width: 900px) {
   html.sd-embedded main.main-stage { padding: 4px 0 20px !important; }
   html.sd-embedded .toast { top: 10px; }
