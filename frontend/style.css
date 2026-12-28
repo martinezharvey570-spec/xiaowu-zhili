@@ -16213,11 +16213,10 @@ dialog .dialoghead > button:last-child:hover,
 #studyPage .pagehead .notice-actions { gap: 8px; }
 #studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
 
-/* ---------- 吸顶工具条：Pearl L3 ---------- */
+/* ---------- 工具条：随页面滚动，不吸顶 ----------
+   之前是 position:sticky，滚动时会一直压在内容上面、盖住正在看的题目。
+   改为普通流式布局：滚上去就滚上去，不再覆盖内容。 */
 .study-bar {
-  position: sticky;
-  top: 66px;
-  z-index: 19;
   margin: 0 -4px 14px;
   padding: 10px 4px 10px;
   border-radius: var(--r-card);
@@ -16248,79 +16247,38 @@ dialog .dialoghead > button:last-child:hover,
    视图页签 = .cat-pills（与通知公告 / 制度库同一套）+ 滑动胶囊
    模式切换 = .ai-seg（与校务指南 AI 的模式切换同一套）+ 滑动胶囊
    更多浮层 = .doc-m-pop / .doc-m-pop-item（与制度库 Aa 浮层同一套）
-   阅读字号 = .doc-font-group / .doc-m-font-seg 的「三段拼接」结构，
-             不套滑动胶囊 —— 主站这条规则没有 #docDialog 作用域，会全局命中，
-             再叠一层胶囊就会上下都是胶囊、接缝处突出。 */
+   字体按钮 = 原版椭圆胶囊「Aa」，点一下循环切换字号 */
 .study-sub .ai-seg.hide { display: none; }
 
-/* 桌面端字号组：普通拼接（L1 凹槽 + 竖线分隔 + 选中蓝底），不做胶囊 */
-#studyPage .doc-font-group > .lg-slide-pill { display: none !important; }
-#studyPage .doc-font-group {
+/* 字体按钮：椭圆胶囊，内含大写 A + 小写 a，点按循环切换（小 → 标准 → 大） */
+#studyPage .study-aa-btn {
   height: 34px;
   min-height: 34px;
-  padding: 0 !important;
-  border-radius: 10px !important;
+  padding: 0 14px;
   border: 0 !important;
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  overflow: hidden;
-  cursor: default;
-  touch-action: manipulation;
-}
-#studyPage .doc-font-group button {
-  height: 34px;
-  min-height: 34px;
-  min-width: 38px;
-  padding: 0 11px;
-  border: 0;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--ink-secondary);
-  font-size: 12.5px;
+  border-radius: var(--r-pill) !important;
+  background: var(--pearl-l3-bg) !important;
+  box-shadow: var(--pearl-l3-shadow) !important;
+  color: var(--ink) !important;
+  font-size: 14px;
   font-weight: 700;
+  letter-spacing: -0.02em;
   cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  line-height: 1;
 }
-#studyPage .doc-font-group button + button { border-left: 1px solid var(--line) !important; }
-#studyPage .doc-font-group button:hover { background: var(--surface) !important; color: var(--ink); }
-#studyPage .doc-font-group button.active {
-  background: var(--blue-light) !important;
-  box-shadow: none !important;
+#studyPage .study-aa-btn small {
+  font-size: 0.78em;
+  font-weight: 700;
+  margin-left: 1px;
+}
+#studyPage .study-aa-btn:hover {
+  box-shadow: var(--pearl-l3-shadow-hover) !important;
   color: var(--blue) !important;
 }
-
-/* 手机端字号组：同样是普通拼接 */
-#studyPage .doc-m-font-seg > .lg-slide-pill { display: none !important; }
-#studyPage .doc-m-font-seg {
-  padding: 0 !important;
-  gap: 0 !important;
-  border-radius: 8px !important;
-  border: 0 !important;
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  overflow: hidden;
-  cursor: default;
-  touch-action: manipulation;
-}
-#studyPage .doc-m-font-seg button {
-  height: 30px;
-  min-height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-#studyPage .doc-m-font-seg button + button { border-left: 1px solid var(--line) !important; }
-#studyPage .doc-m-font-seg button.active {
-  background: var(--blue-light) !important;
-  box-shadow: none !important;
-  color: var(--blue) !important;
-}
+#studyPage .study-aa-btn:active { transform: scale(0.96); }
 
 #studyPage .study-more-pop {
   position: absolute;
@@ -16343,12 +16301,26 @@ dialog .dialoghead > button:last-child:hover,
 /* ---------- 顶部凹陷灰玻璃：未聚焦时保持平整 ----------
    主站 .search-box / .ai-seg 默认就是 L1 灰色凹陷渐变，
    在自习室工具条里紧挨着 L3 工具条会显得像脏了一块。
-   这里改为：平时平整（透明底 + 细描边），聚焦/选中时才出现凹陷玻璃。 */
+   这里改为：平时平整（透明底 + 细描边），聚焦/选中时才出现凹陷玻璃。
+   注意：主站 .toolbar input[type=search] 用 !important 给 input 本身上了
+   rgba(255,255,255,0.84) 白底 + 描边，只改外层 wrap 不够，必须一并覆盖 input。 */
 #studyPage .search-box,
 #studyPage .ai-seg {
   background: transparent !important;
   box-shadow: none !important;
   border: 1px solid var(--line) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+#studyPage .search-box input,
+#studyPage .search-box input:focus,
+#studyPage .search-box input:focus-visible {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -16431,12 +16403,18 @@ dialog .dialoghead > button:last-child:hover,
 html.study-lock,
 html.study-lock body { overflow: hidden !important; }
 
+/* 自习室页：把 overflow-x 从 clip 改成 hidden。
+   clip 会让 JS 的 scrollTo/scrollBy/scrollTop 全部失效（浏览器只允许原生滚动），
+   导致 iframe 转发来的滚轮增量无法应用 —— 表现为鼠标在内容区滚不动。 */
+html:has(#studyPage:not(.hide)),
+html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
+
 /* ---------- 全屏：占满整个视口 ---------- */
 #studyPage.is-fullscreen { position: fixed; inset: 0; z-index: 9990; overflow-y: auto; background: var(--bg); padding: 16px 24px 24px; }
-#studyPage.is-fullscreen .study-bar { top: 0; }
+
 
 @media (max-width: 1000px) {
-  .study-bar { top: 56px; margin: 0 -2px 12px; padding: 8px 2px; }
+  .study-bar { margin: 0 -2px 12px; padding: 8px 2px; }
   .study-bar .toolbar { margin-bottom: 8px; }
   .study-sub { margin-top: 8px; padding-top: 8px; }
 }
@@ -16457,7 +16435,7 @@ html.study-lock body { overflow: hidden !important; }
   #studyPage .pagehead .outline span { display: none; }
   #studyPage .pagehead .outline .ico { width: 17px; height: 17px; margin: 0; }
   .study-sync-pill { flex: 1 1 auto; min-width: 0; text-align: center; }
-  .study-bar { top: 56px; border-radius: 18px; }
+  .study-bar { border-radius: 18px; }
   .study-bar .toolbar { flex-wrap: wrap; }
   .study-bar .toolbar select { flex: 0 0 auto; max-width: 132px; }
   .study-bar .search-box { flex: 1 1 100%; order: 2; }

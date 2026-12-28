@@ -468,11 +468,35 @@
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
 
+  /* ---------- 嵌入态滚轮转发 ----------
+   * iframe 内的文档是 overflow:hidden，本身不可滚动；而浏览器默认不会把 iframe 内的
+   * wheel 事件传给父页面 —— 表现为「鼠标放在内容区滚不动，只有移到 iframe 外面才滚得动」。
+   * 这里把滚轮增量转发给宿主，由宿主统一滚动。 */
+  function initWheelForward() {
+    if (!EMBEDDED) return;
+    window.addEventListener("wheel", function (e) {
+      var dy = e.deltaY;
+      if (!dy) return;
+      // 浮层/抽屉自身可滚动时，放行不拦截
+      var t = e.target;
+      while (t && t !== document.body) {
+        if (t.nodeType === 1) {
+          var cs = window.getComputedStyle(t);
+          var oy = cs.overflowY;
+          if ((oy === "auto" || oy === "scroll") && t.scrollHeight > t.clientHeight + 1) return;
+        }
+        t = t.parentNode;
+      }
+      post({ type: "sd-wheel", dy: dy, dx: e.deltaX || 0, mode: e.deltaMode });
+    }, { passive: true });
+  }
+
   // 就绪上报：脚本位于 body 末尾，此时 sd-app.js 已完成首次渲染
   // （嵌入与独立打开都上报；独立打开时仅本地模式）
   if (window.parent === window) hookSaveRecords();
   initScrollProxy();
   initHeight();
   initOverlayWatch();
+  initWheelForward();
   post({ type: "sd-ready", cloud: false });
 })();

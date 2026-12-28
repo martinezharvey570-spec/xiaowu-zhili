@@ -214,7 +214,8 @@ input[type="search"]:focus,
   border-color: transparent !important;
 }
 
-/* L2 内容：所有承载内容的卡片（页面级） */
+/* L2 内容：所有承载内容的卡片（页面级）
+   .reading 单独处理：sd-core 给它设了 overflow:hidden，会把 L2 阴影裁掉形成硬截断 */
 .ov-hero,
 .ov-stat-card,
 .ov-chap-card,
@@ -222,8 +223,6 @@ input[type="search"]:focus,
 .split-pane,
 .exam-paper-sheet,
 .kb-sec-card,
-.rows,
-.reading,
 .bookHero,
 .statBox,
 .overview-card,
@@ -232,6 +231,13 @@ input[type="search"]:focus,
   box-shadow: var(--xz-pearl-l2-shadow) !important;
   border: 0 !important;
   border-radius: var(--r-lg) !important;
+}
+.reading {
+  background: var(--xz-pearl-l2-bg) !important;
+  box-shadow: var(--xz-pearl-l2-shadow) !important;
+  border: 0 !important;
+  border-radius: var(--r-lg) !important;
+  overflow: visible !important;
 }
 
 /* 卡片内的次级容器：L2 inner（更轻，不与外层争层级，避免玻璃套玻璃） */
@@ -270,16 +276,18 @@ input[type="search"]:focus,
 }
 
 /* 行式列表（章节选择 / 整卷练习 / 进度条目）：
-   取消「每个条目一个胶囊」的效果 —— 条目必须是平的，只用一条横线分隔；
-   底板不设阴影，避免右侧阴影被圆角底板硬切。
+   条目必须是平的，只用一条横线分隔（不要每个条目一个胶囊）。
+   底板保留 L2 玻璃质感（背景 + 阴影）—— 上一版把阴影整个去掉，质感就没了。
+   关键：不能写 overflow:hidden，那会把阴影裁掉形成硬截断；
+   改用给首尾条目加圆角来贴合底板圆角。
    注意：子项只清 left/right/bottom，绝不能写 border:0，
-   否则会因特异性更高把下面的分隔线一起覆盖掉（上一版就是这么丢的线）。 */
+   否则会因特异性更高把下面的分隔线一起覆盖掉。 */
 .rows {
   background: var(--xz-pearl-l2-bg) !important;
-  box-shadow: none !important;
+  box-shadow: var(--xz-pearl-l2-shadow) !important;
   border: 0 !important;
   border-radius: var(--r-lg) !important;
-  overflow: hidden;
+  overflow: visible !important;
 }
 .rows > .pRow,
 .rows > .cRow,
@@ -293,6 +301,24 @@ input[type="search"]:focus,
   border-left: 0 !important;
   border-right: 0 !important;
   border-bottom: 0 !important;
+}
+/* 首尾条目贴合底板圆角，避免直角顶出圆角底板 */
+.rows > :first-child { border-top-left-radius: var(--r-lg) !important; border-top-right-radius: var(--r-lg) !important; }
+.rows > :last-child { border-bottom-left-radius: var(--r-lg) !important; border-bottom-right-radius: var(--r-lg) !important; }
+/* 同一条目的 hover 高亮画在 summary 上（sd-core 给它 radius:0），
+   而圆角在父级 details 上；.rows 现在是 overflow:visible，
+   方形高亮会从圆角处溢出去 —— 表现为「鼠标放上去胶囊变成长方形」。
+   所以 summary 必须继承首尾圆角。 */
+.rows > details:first-child > summary {
+  border-top-left-radius: var(--r-lg) !important;
+  border-top-right-radius: var(--r-lg) !important;
+}
+.rows > details:last-child > summary {
+  border-bottom-left-radius: var(--r-lg) !important;
+  border-bottom-right-radius: var(--r-lg) !important;
+}
+.rows > details:only-child > summary {
+  border-radius: var(--r-lg) !important;
 }
 /* 分隔线：条目之间一条横线 */
 .rows > * + * {
@@ -405,6 +431,15 @@ html body .rail-nav .rail-link.active {
    高度由宿主按内容设置，iframe 内不出现第二条滚动条 */
 html.sd-embedded,
 html.sd-embedded body { background: transparent !important; overflow: hidden !important; }
+
+/* 滚动链：sd-core 给 html/body 设了 overscroll-behavior-y: contain，
+   会阻断「iframe 滚到头 → 继续滚宿主页面」的传递，表现为鼠标在内容区滚不动、
+   只有移到 iframe 外面才滚得动。嵌入态必须改回 auto。 */
+html.sd-embedded,
+html.sd-embedded body { overscroll-behavior: auto !important; }
+html.sd-embedded .rail-tree,
+html.sd-embedded .sheet-grid-wrap,
+html.sd-embedded .modal-body { overscroll-behavior: auto !important; }
 
 /* 字阶对齐宿主（宿主 body 14px）；仅收敛默认档，保留用户在小/大/超大档的选择 */
 html.sd-embedded[data-size="md"] {

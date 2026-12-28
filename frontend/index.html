@@ -688,7 +688,7 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="style.css?v=1.186" fetchpriority="high">
+  <link rel="stylesheet" href="style.css?v=1.189" fetchpriority="high">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" media="print" onload="this.media='all'">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 </head>
@@ -1754,11 +1754,7 @@
               <button type="button" class="outline hide" data-study-cmd="result">结算</button>
               <button type="button" class="outline hide" data-study-cmd="reset">重置</button>
               <button type="button" class="outline" data-study-cmd="appear" title="排版与密度"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>排版</span></button>
-              <div class="doc-font-group is-compact study-font" id="studyFontGroup" role="group" aria-label="阅读字号">
-                <button type="button" data-study-font="-1" title="缩小字号">A-</button>
-                <button type="button" data-study-font="0" title="默认字号" class="active">A</button>
-                <button type="button" data-study-font="1" title="放大字号">A+</button>
-              </div>
+              <button type="button" class="study-aa-btn" id="studyFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">A<small>a</small></button>
             </div>
             <div class="study-more hide" id="studyMore">
               <button type="button" class="outline" id="studyMoreBtn" aria-haspopup="true" aria-expanded="false" title="更多操作"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
@@ -1770,14 +1766,7 @@
                 <button type="button" role="menuitem" class="doc-m-pop-item" data-study-cmd="appear">
                   <svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>排版与密度</span>
                 </button>
-                <div class="doc-m-pop-row">
-                  <span>阅读字号</span>
-                  <div class="doc-m-font-seg" id="studyMobFontSeg">
-                    <button type="button" data-study-font="-1">A-</button>
-                    <button type="button" data-study-font="0" class="active">标准</button>
-                    <button type="button" data-study-font="1">A+</button>
-                  </div>
-                </div>
+                <button type="button" role="menuitem" class="doc-m-pop-item study-aa-btn" id="studyMobFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">A<small>a</small></button>
               </div>
             </div>
           </div>
@@ -2193,7 +2182,7 @@
 
 <script src="android-bridge.js?v=1.175"></script>
 <script src="config.js?v=1.104"></script>
-<script src="app.js?v=1.187"></script>
+<script src="app.js?v=1.189"></script>
 
 
 </body>

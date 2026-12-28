@@ -10782,9 +10782,11 @@ function study_apply_state(st) {
   if (typeof sync_xz_select === "function") sync_xz_select(study_el("studySubject"));
 }
 
-/* ---------- 阅读字号：与制度库同一套 A- / A / A+，但各自独立记忆 ---------- */
+/* ---------- 阅读字号：原版「Aa」椭圆胶囊，点一下循环切换 ---------- */
 const STUDY_FONT_KEY = "xz_study_font";
+const STUDY_FONT_CYCLE = ["0", "1", "-1"]; // 标准 → 大 → 小 → 标准
 const STUDY_FONT_MAP = { "-1": "sm", "0": "md", "1": "lg" };
+const STUDY_FONT_LABEL = { "-1": "小", "0": "标准", "1": "大" };
 
 function study_font_level() {
   try {
@@ -10794,16 +10796,26 @@ function study_font_level() {
 }
 
 function study_apply_font(level) {
-  document.querySelectorAll("#studyPage [data-study-font]").forEach(b => {
-    b.classList.toggle("active", b.dataset.studyFont === level);
+  const label = STUDY_FONT_LABEL[level] || "标准";
+  ["studyFontBtn", "studyMobFontBtn"].forEach(id => {
+    const b = study_el(id);
+    if (!b) return;
+    b.title = "切换字号（当前：" + label + "）";
+    b.setAttribute("aria-label", "切换字号，当前" + label);
   });
-  if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
 }
 
 function study_set_font(level) {
   try { localStorage.setItem(STUDY_FONT_KEY, level); } catch (e) {}
   study_apply_font(level);
   study_cmd("size", STUDY_FONT_MAP[level] || "md");
+}
+
+function study_cycle_font() {
+  const cur = study_font_level();
+  const next = STUDY_FONT_CYCLE[(STUDY_FONT_CYCLE.indexOf(cur) + 1) % STUDY_FONT_CYCLE.length];
+  study_set_font(next);
+  return next;
 }
 
 function study_open() {
@@ -10877,26 +10889,46 @@ window.addEventListener("message", ev => {
     study_set_viewport(!!d.open);
   } else if (d.type === "sd-scroll-to") {
     study_scroll_to(d.y);
+  } else if (d.type === "sd-wheel") {
+    study_wheel(d);
   }
 });
+
+/* iframe 内滚轮转发：宿主统一滚动（iframe 自身 overflow:hidden 不可滚动）。
+   注意：宿主 html/body 是 overflow-x: clip，此时 window.scrollBy/scrollTo 会被浏览器忽略，
+   必须直接写 documentElement.scrollTop 才能生效。 */
+function study_wheel(d) {
+  if (study_overlay) return; // 浮层打开时宿主已锁滚动
+  let dy = Number(d.dy) || 0;
+  if (d.mode === 1) dy *= 40;                     // 行
+  else if (d.mode === 2) dy *= window.innerHeight; // 页
+  const de = document.documentElement;
+  const max = de.scrollHeight - de.clientHeight;
+  if (max <= 0) return;
+  const next = Math.min(max, Math.max(0, de.scrollTop + dy));
+  if (next === de.scrollTop) return;
+  de.scrollTop = next;
+}
 
 /* iframe 文档坐标 → 宿主文档坐标（避开吸顶工具条） */
 function study_scroll_to(y) {
   const f = study_el("studyFrame");
   if (!f) return;
   const bar = study_el("studyBar");
-  const base = f.getBoundingClientRect().top + window.scrollY;
+  const de = document.documentElement;
+  const base = f.getBoundingClientRect().top + de.scrollTop;
   const barH = bar ? bar.getBoundingClientRect().height + 16 : 0;
   const target = Math.max(0, base + (Number(y) || 0) - barH);
-  window.scrollTo({ top: target, behavior: "instant" });
+  de.scrollTop = target; // overflow-x:clip 下 scrollTo 无效，直接写 scrollTop
 }
 
 /* 把宿主滚动位置换算成 iframe 文档坐标回传，iframe 内的滚动记忆才准确 */
 function study_report_scroll() {
   const f = study_el("studyFrame");
   if (!f || !study_ready) return;
-  const base = f.getBoundingClientRect().top + window.scrollY;
-  const y = Math.max(0, Math.round(window.scrollY - base));
+  const de = document.documentElement;
+  const base = f.getBoundingClientRect().top + de.scrollTop;
+  const y = Math.max(0, Math.round(de.scrollTop - base));
   study_post({ type: "xz-scroll", y: y });
 }
 let study_scroll_raf = 0;
@@ -10918,24 +10950,13 @@ function study_close_more() {
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
 
-/* 复用主站的滑动玻璃胶囊引擎（与侧边栏 / 底栏 / AI 模式切换同一套）
-   字号组是 A- / A / A+ 三段拼接结构，不套胶囊（否则上下双层胶囊、接缝突出）。
-   绑定前先移除可能残留的胶囊节点（切换主题 / 重载后重新进入时）。 */
+/* 复用主站的滑动玻璃胶囊引擎（与侧边栏 / 底栏 / AI 模式切换同一套） */
 function study_bind_sliders() {
   const bind = window.bind_nav_slider;
   if (typeof bind !== "function") return;
   bind(study_el("studyViews"), ".pill-btn", ".pill-btn.active", "is-blue");
   bind(study_el("studyModeSeg"), ".ai-seg-btn", ".ai-seg-btn.active", "is-blue");
   bind(study_el("studyKbSeg"), ".ai-seg-btn", ".ai-seg-btn.active", "is-blue");
-  ["studyFontGroup", "studyMobFontSeg"].forEach(id => {
-    const host = study_el(id);
-    if (!host) return;
-    host.querySelectorAll(":scope > .lg-slide-pill").forEach(p => p.remove());
-    host.querySelectorAll(".lg-slide-item, .lg-slide-active-clean").forEach(el => {
-      el.classList.remove("lg-slide-item", "lg-slide-active-clean", "is-pressing");
-    });
-    delete host.dataset.lgSlideBound;
-  });
 }
 
 function study_init_toolbar() {
@@ -10993,12 +11014,13 @@ function study_init_toolbar() {
     study_close_more();
     study_cmd(cmd);
   });
-  // 阅读字号（A- / A / A+，与制度库同一套控件）
-  study_el("studyPage")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-study-font]");
-    if (!btn) return;
-    e.stopPropagation();
-    study_set_font(btn.dataset.studyFont);
+  // 阅读字号：原版「Aa」椭圆胶囊，点一下循环切换
+  ["studyFontBtn", "studyMobFontBtn"].forEach(id => {
+    study_el(id)?.addEventListener("click", e => {
+      e.stopPropagation();
+      const next = study_cycle_font();
+      if (typeof toast === "function") toast("字号：" + (STUDY_FONT_LABEL[next] || "标准"));
+    });
   });
   // 手机端「更多」浮层（复用主站 .doc-m-pop 外观）
   study_el("studyMoreBtn")?.addEventListener("click", e => {
