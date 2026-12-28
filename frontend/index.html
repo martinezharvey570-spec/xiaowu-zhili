@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 
 <head>
@@ -688,7 +688,7 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="style.css?v=1.175" fetchpriority="high">
+  <link rel="stylesheet" href="style.css?v=1.177" fetchpriority="high">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" media="print" onload="this.media='all'">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 </head>
@@ -912,6 +912,7 @@
     <button class="nav" data-page="tasks" title="我的待办"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg>我的待办 <em id="navTaskBadge" class="nav-badge hide">0</em></button>
     <button class="nav" data-page="notices" title="通知公告"><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg>通知公告</button>
     <button class="nav" data-page="knowledge" title="校规制度库"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg>校规制度库</button>
+    <button class="nav" data-page="study" title="学业自习室（讲义 / 分章练习 / 综合练习卷 / 错题本）"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg>学业自习室</button>
     <div class="nav-divider" aria-hidden="true"></div>
     <small class="navcaption navcaption-sub">智能助手</small>
     <button class="nav" data-page="ai" title="校务指南 AI"><svg class="ico ico-star" aria-hidden="true"><use href="#i-ai-brand"/></svg>校务指南 AI</button>
@@ -1706,6 +1707,66 @@
         </article>
       </section>
 
+      <section id="studyPage" class="page hide">
+        <div class="pagehead">
+          <div>
+            <h1>学业自习室</h1>
+            <p class="muted">按学科整理知识点讲义、分章练习与综合练习卷，支持错题回顾与学习进度云同步。</p>
+          </div>
+          <div class="notice-actions">
+            <span class="study-sync-pill" id="studySyncPill" data-state="idle" title="做题进度云同步状态">同步：本地</span>
+            <button type="button" class="outline" id="studyExportBtn" title="导出当前练习卷"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>导出</button>
+            <button type="button" class="outline" id="studyBackupBtn" title="进度备份与恢复"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg>备份</button>
+            <button type="button" class="outline" id="studyReloadBtn" title="重新加载自习室"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg>重载</button>
+            <button type="button" class="outline" id="studyFullscreenBtn" title="全屏显示"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg><span>全屏</span></button>
+          </div>
+        </div>
+        <div class="study-shell" id="studyShell">
+          <div class="study-toolbar" id="studyToolbar">
+            <div class="study-toolbar-row study-toolbar-main">
+              <select class="study-subject hide" id="studySubject" aria-label="选择学科"></select>
+              <div class="study-views" id="studyViews" role="tablist" aria-label="自习视图">
+                <button type="button" class="pill-btn active" data-view="overview" role="tab">总览</button>
+                <button type="button" class="pill-btn" data-view="kb" role="tab">讲义</button>
+                <button type="button" class="pill-btn" data-view="bank" role="tab">练习</button>
+                <button type="button" class="pill-btn" data-view="papers" role="tab">整卷</button>
+                <button type="button" class="pill-btn" data-view="wrong" role="tab">错题本</button>
+              </div>
+              <div class="study-search">
+                <input id="studySearch" type="search" placeholder="搜题干、知识点或题号…" autocomplete="off" aria-label="搜索知识点或题目">
+                <button type="button" id="studySearchClear" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+              </div>
+            </div>
+            <div class="study-toolbar-row study-toolbar-sub hide" id="studySubbar">
+              <div class="study-seg hide" id="studyModeSeg" role="group" aria-label="练习模式">
+                <button type="button" class="pill-btn" data-mode="quiz">列表</button>
+                <button type="button" class="pill-btn" data-mode="study">精读</button>
+                <button type="button" class="pill-btn" data-mode="focus">单题</button>
+              </div>
+              <div class="study-seg hide" id="studyKbSeg" role="group" aria-label="讲义展开">
+                <button type="button" class="pill-btn" data-kbm="compact">单节</button>
+                <button type="button" class="pill-btn" data-kbm="all">全章</button>
+              </div>
+              <div class="study-toolbar-actions">
+                <button type="button" class="outline hide" id="studyFilterBtn">筛选</button>
+                <button type="button" class="outline hide" id="studySheetBtn">答题卡</button>
+                <button type="button" class="outline hide" id="studyResultBtn">结算</button>
+                <button type="button" class="outline hide" id="studyResetBtn">重置</button>
+                <button type="button" class="outline" id="studyAppearBtn" title="字号与排版">Aa</button>
+              </div>
+            </div>
+          </div>
+          <div class="study-frame-wrap" id="studyFrameWrap">
+            <div class="study-loading" id="studyLoading">
+              <span class="study-spinner" aria-hidden="true"></span>
+              <span>正在载入学科讲义与练习…</span>
+            </div>
+            <iframe id="studyFrame" title="学业自习室" data-src="studydesk/index.html" loading="lazy"
+                    allow="clipboard-write; fullscreen" referrerpolicy="same-origin"></iframe>
+          </div>
+        </div>
+      </section>
+
       <footer id="appFooter">
         <span>校务智理 · 校园事务服务平台</span>
         <span>正式规定请以学校相关部门最新公布文件为准</span>
@@ -2106,7 +2167,7 @@
 
 <script src="android-bridge.js?v=1.175"></script>
 <script src="config.js?v=1.104"></script>
-<script src="app.js?v=1.177"></script>
+<script src="app.js?v=1.179"></script>
 
 
 </body>

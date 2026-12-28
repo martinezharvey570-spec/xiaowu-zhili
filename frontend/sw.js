@@ -1,14 +1,21 @@
-﻿const CACHE_NAME = "xiaowu-zhili-v1178";
+const CACHE_NAME = "xiaowu-zhili-v1180";
 const ASSETS = [
   "/",
   "/index.html",
-  "/style.css?v=1.175",
-  "/app.js?v=1.177",
+  "/style.css?v=1.177",
+  "/app.js?v=1.179",
   "/config.js?v=1.104",
   "/android-bridge.js?v=1.175",
   "/manifest.json",
   "/icon-192.png",
-  "/icon-512.png"
+  "/icon-512.png",
+  // 自学讲义外壳（体积小，随主站预缓存）；题库 data/subjects.js 约 6.7MB 不预缓存，首次进入按需下载后自动进缓存
+  "/studydesk/index.html",
+  "/studydesk/sd-core.css",
+  "/studydesk/sd-theme-bridge.css",
+  "/studydesk/sd-app.js",
+  "/studydesk/sd-host.js",
+  "/studydesk/data/index.json"
 ];
 
 self.addEventListener("install", e => {
@@ -33,8 +40,10 @@ self.addEventListener("fetch", e => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) return;
 
-  // 导航请求：Stale-While-Revalidate —— 有缓存先用缓存秒开，同时在后台拉取最新 HTML 更新缓存
-  if (req.mode === "navigate") {
+  // 主站外壳：Stale-While-Revalidate —— 有缓存先用缓存秒开，同时后台拉最新 HTML
+  // 注意：必须限定路径，否则 iframe 里的 /studydesk/index.html 也会被当成主站外壳返回
+  const isAppShell = req.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html");
+  if (isAppShell) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match("/index.html");

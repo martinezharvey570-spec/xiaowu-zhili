@@ -1,0 +1,137 @@
+[
+  {
+    "id": "phys_c2",
+    "name": "大学物理",
+    "shortName": "物理",
+    "edition": "马文蔚《物理学》第七版",
+    "chapters": 13,
+    "questions": 423,
+    "kbSections": 57
+  },
+  {
+    "id": "gs",
+    "name": "高数",
+    "shortName": "高数",
+    "edition": "",
+    "chapters": 8,
+    "questions": 175,
+    "kbSections": 0
+  },
+  {
+    "id": "xd",
+    "name": "线代",
+    "shortName": "线代",
+    "edition": "",
+    "chapters": 5,
+    "questions": 107,
+    "kbSections": 0
+  },
+  {
+    "id": "gl",
+    "name": "概率论",
+    "shortName": "概率论",
+    "edition": "",
+    "chapters": 2,
+    "questions": 38,
+    "kbSections": 0
+  },
+  {
+    "id": "java",
+    "name": "Java",
+    "shortName": "Java",
+    "edition": "《Java 基础入门》第 4 版",
+    "chapters": 20,
+    "questions": 826,
+    "kbSections": 163
+  },
+  {
+    "id": "db",
+    "name": "数据库",
+    "shortName": "数据库",
+    "edition": "王珊 / 萨师煊《数据库系统概论》第五版",
+    "chapters": 11,
+    "questions": 505,
+    "kbSections": 60
+  },
+  {
+    "id": "xdhy",
+    "name": "现代汉语",
+    "shortName": "现汉",
+    "edition": "",
+    "chapters": 3,
+    "questions": 41,
+    "kbSections": 0
+  },
+  {
+    "id": "xlx",
+    "name": "心理学",
+    "shortName": "心理学",
+    "edition": "",
+    "chapters": 3,
+    "questions": 36,
+    "kbSections": 0
+  },
+  {
+    "id": "kg",
+    "name": "考古",
+    "shortName": "考古",
+    "edition": "",
+    "chapters": 1,
+    "questions": 56,
+    "kbSections": 0
+  },
+  {
+    "id": "wl",
+    "name": "文旅",
+    "shortName": "文旅",
+    "edition": "",
+    "chapters": 2,
+    "questions": 11,
+    "kbSections": 0
+  },
+  {
+    "id": "my",
+    "name": "马原",
+    "shortName": "马原",
+    "edition": "",
+    "chapters": 4,
+    "questions": 28,
+    "kbSections": 0
+  },
+  {
+    "id": "mg",
+    "name": "毛概",
+    "shortName": "毛概",
+    "edition": "",
+    "chapters": 2,
+    "questions": 353,
+    "kbSections": 0
+  },
+  {
+    "id": "sxdd",
+    "name": "思政",
+    "shortName": "思政",
+    "edition": "",
+    "chapters": 2,
+    "questions": 547,
+    "kbSections": 0
+  },
+  {
+    "id": "jds",
+    "name": "近代史",
+    "shortName": "近代史",
+    "edition": "",
+    "chapters": 16,
+    "questions": 425,
+    "kbSections": 0
+  },
+  {
+    "id": "kx",
+    "name": "跨学科",
+    "shortName": "跨学科",
+    "edition": "",
+    "chapters": 4,
+    "questions": 28,
+    "kbSections": 0
+  }
+]

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper" data-size="md" data-density="balanced">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>学业自习室</title>
+<script>
+  // 嵌入宿主页面时：提前打标，由 sd-theme-bridge.css 去掉自带的侧栏与顶栏
+  try {
+    if (window.parent !== window) document.documentElement.classList.add("sd-embedded");
+  } catch (e) {}
+  // 同源 iframe：直接读宿主主题，避免首屏闪烁
+  try {
+    var t = localStorage.getItem("xz_theme");
+    if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
+  } catch (e) {}
+</script>
+<link rel="stylesheet" href="sd-core.css" />
+<link rel="stylesheet" href="sd-theme-bridge.css" />
+</head>
+<body>
+<div class="app-frame" id="appFrame">
+  <aside class="app-rail" id="sidebar">
+    <div class="rail-head">
+      <button class="brand-mark" onclick="setView('overview')">
+        <svg viewBox="0 0 30 30" fill="none" width="29" height="29"><rect x="0" width="30" height="30" rx="8" fill="#2455c3"/><path d="M6 8l9 4 9-4v13l-9 3-9-3zM15 12v12" stroke="white" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        学业自习室
+      </button>
+      <button class="icon-btn mob-close-rail" onclick="closeMobSidebar()" title="收起">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="3" x2="13" y2="13"/><line x1="13" y1="3" x2="3" y2="13"/></svg>
+      </button>
+    </div>
+
+    <div class="subj-bar" id="railSubjBar"></div>
+
+    <nav class="rail-nav" id="railNav">
+      <button class="rail-link active" data-view="overview" onclick="setView('overview')">
+        <span class="rail-link-main"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M2.5 7.2L8 2.5l5.5 4.7V13.5a1 1 0 0 1-1 1h-3V10H6.5v4.5h-3a1 1 0 0 1-1-1z"/></svg><span>主页</span></span>
+      </button>
+      <button class="rail-link" data-view="kb" onclick="setView('kb')">
+        <span class="rail-link-main"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3h4.3c.7 0 1.2.5 1.2 1.2V13c0-.5-.5-.9-1.2-.9H2.5V3zM13.5 3H9.2C8.5 3 8 3.5 8 4.2V13c0-.5.5-.9 1.2-.9h4.3V3z"/></svg><span>知识库</span></span>
+        <span class="rail-badge" id="kbNavCount">0</span>
+      </button>
+      <button class="rail-link" data-view="bank" onclick="setView('bank')">
+        <span class="rail-link-main"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 6.5h5M5.5 9.5h3.5"/></svg><span>分章练习</span></span>
+      </button>
+      <button class="rail-link" data-view="papers" onclick="setView('papers')">
+        <span class="rail-link-main"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5h6l3 3v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1z"/><path d="M9.5 2.5V6H13M5.5 8.5h5M5.5 11h3.5"/></svg><span>整卷练习</span></span>
+        <span class="rail-badge" id="paperCount">0</span>
+      </button>
+      <button class="rail-link" data-view="wrong" onclick="setView('wrong')">
+        <span class="rail-link-main"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5.2v3.3M8 10.8h.01"/></svg><span>错题本</span></span>
+        <span class="rail-badge warn ctrl-hidden" id="wrongCount">0</span>
+      </button>
+    </nav>
+
+    <div class="rail-tree" id="railTree"></div>
+
+    <div class="rail-foot">
+      <button class="pill-btn" style="justify-content:center;height:32px;font-size:12px;" onclick="openSubjectModal()">进度备份</button>
+      <button class="pill-btn" style="justify-content:center;height:32px;font-size:12px;" onclick="openExportModal()">导出</button>
+    </div>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" onclick="toggleSidebar()" title="展开/收起导航" aria-label="导航">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <line x1="2.5" y1="5" x2="15.5" y2="5"/><line x1="2.5" y1="9" x2="15.5" y2="9"/><line x1="2.5" y1="13" x2="15.5" y2="13"/>
+          </svg>
+        </button>
+        <span class="top-crumb" id="topCrumb">学业自习室</span>
+      </div>
+
+      <div class="topbar-center" id="topSearchWrap">
+        <div class="search-pill-wrap" style="max-width:none;width:100%;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="search" id="globalSearchBox" placeholder="搜题号、关键词..." oninput="onUnifiedSearch(this.value)" />
+          <button class="search-clear-btn" id="globalSearchClear" onclick="clearUnifiedSearch()" title="清空">×</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="mode-switch ctrl-hidden" id="modeSwitch">
+          <button class="mode-btn" id="modeListBtn" data-mode="quiz" onclick="setStudyMode('quiz')">列表</button>
+          <button class="mode-btn" data-mode="study" onclick="setStudyMode('study')">精读</button>
+          <button class="mode-btn" data-mode="focus" onclick="setStudyMode('focus')">单题</button>
+        </div>
+        <div class="mode-switch ctrl-hidden" id="kbExpandSwitch">
+          <button class="mode-btn active" data-kbm="compact" onclick="setKbExpandMode('compact')">单节</button>
+          <button class="mode-btn" data-kbm="all" onclick="setKbExpandMode('all')">全章</button>
+        </div>
+        <button class="pill-btn ctrl-hidden" id="filterPopBtn" onclick="openFilterModal()">筛选</button>
+        <button class="pill-btn ctrl-hidden" id="sheetBtn" onclick="openAnswerSheet()">答题卡</button>
+        <button class="pill-btn ctrl-hidden" id="practiceResultBtn" onclick="openPracticeResult()" title="结算本次练习">结算</button>
+        <button class="pill-btn ctrl-hidden" id="resetCurrentPractice" onclick="confirmPracticeReset(false)" title="重置当前学科已做题目">重置</button>
+        <button class="icon-btn" id="themeToggleBtn" onclick="toggleQuickTheme()" title="切换浅色/深色模式" aria-label="切换主题"></button>
+        <button class="pill-btn" id="appearBtn" onclick="toggleAppearPopover(event)" title="字体与排版">Aa</button>
+      </div>
+    </header>
+
+    <div class="top-progress"><div class="top-progress-fill" id="topProgFill"></div></div>
+
+    <div class="mob-search-strip" id="mobSearchStrip">
+      <div class="search-pill-wrap" style="max-width:none;width:100%;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="mobSearchBox" placeholder="搜知识点或题目..." oninput="onUnifiedSearch(this.value)" />
+        <button class="search-clear-btn" id="mobSearchClear" onclick="clearUnifiedSearch()" title="清空">×</button>
+      </div>
+      <div class="mob-mode-row" id="mobModeRow">
+        <div class="mode-switch" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);">
+          <button class="mode-btn" data-mode="quiz" id="mobModeListBtn" onclick="setStudyMode('quiz')">列表</button>
+          <button class="mode-btn" data-mode="study" onclick="setStudyMode('study')">精读</button>
+          <button class="mode-btn" data-mode="focus" onclick="setStudyMode('focus')">单题</button>
+        </div>
+      </div>
+    </div>
+
+    <main class="main-stage" id="mainStage">
+      <section class="view-sec show" id="overviewView"></section>
+      <section class="view-sec" id="kbView"><div class="kb-doc" id="kbContainer"></div></section>
+      <section class="view-sec" id="bankView">
+        <div class="filter-bar" id="filterBar">
+          <span class="result-info" id="resultInfo">共 0 题</span>
+          <span id="activeChipsWrap" class="chips-wrap"></span>
+        </div>
+        <div id="qContainer"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<nav class="mobile-dock" id="mobileDock"></nav>
+<div class="global-hud" id="globalHud"></div>
+<div class="backdrop" id="backdrop" onclick="closeAllOverlays()"></div>
+
+<div class="appear-pop" id="appearPop" onclick="event.stopPropagation()">
+  <div class="sheet-head">
+    <span class="sheet-title">排版与阅读</span>
+    <button class="pill-btn" onclick="closeAppearPopover()" style="height:30px;padding:0 12px;">完成</button>
+  </div>
+  <div class="modal-body" id="appearBody" style="gap:12px;padding:14px 16px;"></div>
+</div>
+
+<div class="side-drawer" id="answerSheet">
+  <div class="sheet-head">
+    <span class="sheet-title">答题卡</span>
+    <button class="pill-btn" onclick="closeAnswerSheet()" style="height:32px;padding:0 12px;">关闭</button>
+  </div>
+  <div class="sheet-stats">
+    <div><div class="sheet-stat-val" id="shDone">0</div><div class="sheet-stat-lbl">已掌握</div></div>
+    <div><div class="sheet-stat-val" id="shAcc">-</div><div class="sheet-stat-lbl">正确率</div></div>
+    <div><div class="sheet-stat-val" id="shFav">0</div><div class="sheet-stat-lbl">收藏</div></div>
+  </div>
+  <div class="sheet-legend">
+    <span><i class="legend-dot" style="background:var(--ok-soft);border:1px solid var(--ok);"></i>正确/已会</span>
+    <span><i class="legend-dot" style="background:var(--err-soft);border:1px solid var(--err);"></i>错题</span>
+    <span><i class="legend-dot" style="background:var(--accent-soft);border:1px solid var(--accent);"></i>已填待批</span>
+    <span><i class="legend-dot" style="background:var(--warn);"></i>收藏</span>
+  </div>
+  <div class="sheet-grid-wrap" id="sheetGridWrap"></div>
+</div>
+
+<div class="side-drawer kb-quick-drawer" id="kbQuickDrawer">
+  <div class="sheet-head">
+    <span class="sheet-title" id="kbQuickTitle">关联考点</span>
+    <button class="pill-btn" onclick="closeKbQuickDrawer()" style="height:32px;padding:0 12px;">关闭</button>
+  </div>
+  <div class="sheet-grid-wrap" id="kbQuickBody"></div>
+</div>
+
+<!-- 通用居中/底部弹窗（筛选 / 学科 / 试卷导出 / 提问模板 / 示意图放大 / 二次确认） -->
+<div class="modal-sheet" id="prefsModal">
+  <div class="sheet-head">
+    <span class="sheet-title" id="modalTitle">弹窗</span>
+    <button class="pill-btn" onclick="closePrefsModal()" style="height:32px;padding:0 14px;">关闭</button>
+  </div>
+  <div class="modal-body" id="modalBody"></div>
+</div>
+
+<input type="file" id="importFileInput" accept="application/json" style="display:none;" onchange="handleImportProgress(event)" />
+<button class="back-top" id="backTop" onclick="window.scrollTo({top:0,behavior:'smooth'})">回到顶部</button>
+<div class="toast" id="toast">已复制</div>
+<div id="printRoot" aria-hidden="true"></div>
+<script src="data/subjects.js"></script>
+<script src="sd-app.js"></script>
+<script src="sd-host.js"></script>
+</body>
+</html>

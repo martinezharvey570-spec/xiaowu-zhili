@@ -378,6 +378,13 @@ async function ensureSchema(env) {
         count INTEGER NOT NULL,
         reset_at INTEGER NOT NULL,
         PRIMARY KEY (bucket, key)
+      )`),
+            env.DB.prepare(`CREATE TABLE IF NOT EXISTS study_sync (
+        user_id INTEGER PRIMARY KEY,
+        records TEXT NOT NULL DEFAULT '{}',
+        rev INTEGER NOT NULL DEFAULT 0,
+        bytes INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL
       )`)
         ]);
         schemaInitialized = true;
@@ -2193,6 +2200,13 @@ const AUTH_LIMIT_WINDOW_MS = 60000;
 const AI_TOOL_LIMIT_MAP = new Map();
 const AI_TOOL_LIMIT_MAX = 25;
 const AI_TOOL_LIMIT_WINDOW_MS = 60000;
+
+const STUDY_SYNC_MAP = new Map();
+const STUDY_SYNC_MAX = 60;
+const STUDY_SYNC_WINDOW_MS = 60000;
+const STUDY_SYNC_MAX_BYTES = 480 * 1024;
+const STUDY_SYNC_MAX_SUBJECTS = 60;
+const STUDY_SYNC_MAX_DEPTH = 6;
 
 function evictRateLimitMap(map, nowMs, maxEntries = 5000) {
     if (map.size <= maxEntries) return;
@@ -5445,6 +5459,108 @@ async function handleHealth(env, headers) {
 
 // 并行聚合启动接口：单次 HTTP 往返内用 Promise.all 并行扇出 me/notices/tasks/schedule 四项查询
 // （Workers 为单线程隔离体，服务端「并行路由」= 并发子请求扇出），复用既有路由处理函数保证行为一致
+/* ---- 学业自习室（StudyDesk）做题进度云同步 ----
+ * GET  /api/study/sync  -> { rev, records, updated_at }
+ * PUT  /api/study/sync  -> { rev, records, updated_at } | { conflict: true, rev, records }
+ * 语义：整包替换 + rev 单调递增；base_rev 落后则返回 conflict 与服务端数据，由前端合并后重推。
+ * 体积上限 480KB（免费版 D1 单行安全范围），超限 413。
+ */
+function sanitizeStudyRecords(input, depth = 0) {
+    if (depth > STUDY_SYNC_MAX_DEPTH) return null;
+    if (input === null || typeof input !== "object") return null;
+    if (Array.isArray(input)) {
+        // 数组：只接受原始值或对象，超长截断
+        if (input.length > 20000) return null;
+        const arr = [];
+        for (const item of input) {
+            if (item === null || typeof item !== "object") {
+                if (typeof item === "string") { if (item.length > 4000) return null; arr.push(item); }
+                else if (typeof item === "number" || typeof item === "boolean" || item === null) arr.push(item);
+                else return null;
+            } else {
+                const v = sanitizeStudyRecords(item, depth + 1);
+                if (v === null) return null;
+                arr.push(v);
+            }
+        }
+        return arr;
+    }
+    const out = {};
+    let keys = 0;
+    for (const k of Object.keys(input)) {
+        if (++keys > 5000) return null;
+        if (k === "__proto__" || k === "constructor" || k === "prototype") return null;
+        const v = input[k];
+        if (typeof v === "string") { if (v.length > 20000) return null; out[k] = v; }
+        else if (typeof v === "number" || typeof v === "boolean" || v === null) out[k] = v;
+        else if (typeof v === "object") {
+            const sv = sanitizeStudyRecords(v, depth + 1);
+            if (sv === null) return null;
+            out[k] = sv;
+        } else return null;
+    }
+    return out;
+}
+
+async function handleStudyRoutes(reqCtx) {
+    const { request, env, path, headers, clientIp } = reqCtx;
+    if (path !== "/api/study/sync") return null;
+    if (request.method !== "GET" && request.method !== "PUT") {
+        throw err("仅支持 GET / PUT", 405);
+    }
+
+    await checkRateLimitGlobal(env, "study_sync", STUDY_SYNC_MAP, clientIp, STUDY_SYNC_MAX, STUDY_SYNC_WINDOW_MS, "同步过于频繁，请稍后再试");
+    const u = await getUser(request, env);
+
+    if (request.method === "GET") {
+        const row = await env.DB.prepare(
+            "SELECT records, rev, updated_at FROM study_sync WHERE user_id=?"
+        ).bind(u.id).first();
+        if (!row) return json({ rev: 0, records: {}, updated_at: "" }, 200, headers);
+        let records = {};
+        try { records = JSON.parse(row.records || "{}") || {}; } catch { records = {}; }
+        return json({ rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }, 200, headers);
+    }
+
+    // PUT
+    const x = await body(request);
+    const raw = x.records;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw err("records 须为对象", 400);
+    const subjects = Object.keys(raw);
+    if (!subjects.length) throw err("records 不能为空", 400);
+    if (subjects.length > STUDY_SYNC_MAX_SUBJECTS) throw err("学科数量超出上限", 400);
+
+    const clean = sanitizeStudyRecords(raw);
+    if (clean === null) throw err("records 结构不合法", 400);
+    const text = JSON.stringify(clean);
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes > STUDY_SYNC_MAX_BYTES) {
+        throw err("同步数据超出 480KB 上限，请先导出进度备份", 413);
+    }
+
+    const baseRev = Number(x.base_rev) || 0;
+    const now = new Date().toISOString();
+
+    const cur = await env.DB.prepare("SELECT rev FROM study_sync WHERE user_id=?").bind(u.id).first();
+    const serverRev = cur ? Number(cur.rev) || 0 : 0;
+
+    // 冲突：客户端基线落后于服务端
+    if (cur && serverRev > baseRev) {
+        const row = await env.DB.prepare("SELECT records, rev, updated_at FROM study_sync WHERE user_id=?").bind(u.id).first();
+        let records = {};
+        try { records = JSON.parse(row.records || "{}") || {}; } catch { records = {}; }
+        return json({ conflict: true, rev: serverRev, records, updated_at: row.updated_at || "" }, 200, headers);
+    }
+
+    const nextRev = serverRev + 1;
+    await env.DB.prepare(
+        `INSERT INTO study_sync(user_id, records, rev, bytes, updated_at) VALUES(?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET records=excluded.records, rev=excluded.rev, bytes=excluded.bytes, updated_at=excluded.updated_at`
+    ).bind(u.id, text, nextRev, bytes, now).run();
+
+    return json({ ok: true, rev: nextRev, bytes, updated_at: now }, 200, headers);
+}
+
 async function handleSyncRoutes(reqCtx) {
     const { request, env, ctx, path, headers, clientIp, jwtSecret } = reqCtx;
     if (path !== "/api/sync/boot" || request.method !== "POST") return null;
@@ -8393,7 +8509,7 @@ export default {
             // 仅知识库/AI 相关路由在入口等待 R2 知识库就绪；登录、通知、待办、课表、聚合同步等高频路由不再被冷启动加载阻塞
             const kbFastPath = path.startsWith("/api/auth") || path === "/api/me"
                 || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule")
-                || path.startsWith("/api/sync");
+                || path.startsWith("/api/sync") || path.startsWith("/api/study");
             if (!kbFastPath) await ensureKnowledgeBase(env);
             if (path === "/api/health" && request.method === "GET") return await withConditionalCache(request, await handleHealth(env, headers));
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
@@ -8403,7 +8519,7 @@ export default {
             const clientIp = request.headers.get("CF-Connecting-IP")
                 || (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() || "unknown";
             const reqCtx = { request, env, ctx, url, path, headers, clientIp, jwtSecret };
-            for (const handle of [handleSyncRoutes, handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes,
+            for (const handle of [handleStudyRoutes, handleSyncRoutes, handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes,
                 handleKnowledgeRoutes, handleAdminAnalyticsRoutes, handleScheduleRoutes, handleAiRoutes]) {
                 const response = await handle(reqCtx);
                 if (response !== null) return await withConditionalCache(request, response);

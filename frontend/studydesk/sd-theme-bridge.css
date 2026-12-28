@@ -1,0 +1,247 @@
+/* sd-theme-bridge.css
+ * 把 StudyDesk 的变量体系对齐到「校务智理」Pearl 液态玻璃视觉语言。
+ * 原则：不改 sd-core.css 一行；本文件在它之后加载，用同等特异性覆盖变量，
+ * 再对少数关键容器做「玻璃化」补丁，使两侧观感一致。
+ * 色值来源：宿主 frontend/style.css 的 :root 与 html.dark。
+ */
+
+/* ---------- 浅色：宿主 :root ---------- */
+:root,
+[data-theme="paper"],
+[data-theme="sepia"] {
+  color-scheme: light;
+
+  /* 主色：StudyDesk #1a73e8 → 宿主 --blue #155eef */
+  --accent: #155eef;
+  --accent-soft: #eff4ff;
+  --accent-border: #c2d6ff;
+
+  /* 画布与表面：宿主 --bg / --card / --surface */
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-tonal: #f8fafc;
+  --surface-sub: #f8fafc;
+  --surface-hover: #eef2f8;
+
+  /* 文字层级：宿主 --ink / --ink-secondary / --subtle */
+  --text: #0b1220;
+  --text-sec: #344054;
+  --muted: #667085;
+
+  /* 描边：向 Pearl 外边框靠拢 */
+  --border: rgba(15, 23, 42, 0.07);
+  --border-strong: rgba(15, 23, 42, 0.14);
+
+  /* 语义色：宿主 --status-* */
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.10);
+  --ok-border: rgba(5, 150, 105, 0.28);
+  --err: #dc2626;
+  --err-soft: rgba(220, 38, 38, 0.09);
+  --err-border: rgba(220, 38, 38, 0.26);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.11);
+  --warn-border: rgba(217, 119, 6, 0.28);
+
+  /* 圆角：宿主 --radius-sm/md/lg 与 --r-* */
+  --r-sm: 10px;
+  --r-md: 16px;
+  --r-lg: 22px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+
+  /* 阴影：宿主 --shadow-sm / --shadow-md / --shadow-lg */
+  --shadow-card: 0 2px 10px -2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.03);
+  --shadow-float: 0 24px 52px -12px rgba(16, 24, 40, 0.14);
+
+  /* 代码块与行内代码：跟随宿主中性板 */
+  --code-bg: #0f172a;
+  --code-head-bg: #0b1220;
+  --code-fg: #e6edf5;
+  --inline-code-bg: #eef2f8;
+  --inline-code-fg: #0b1220;
+
+  --header-bg: rgba(255, 255, 255, 0.82);
+  --backdrop: rgba(15, 23, 42, 0.36);
+  --hero-bg: linear-gradient(135deg, #ffffff 0%, #f3f7fe 100%);
+  --scroll-thumb: rgba(15, 23, 42, 0.18);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.32);
+
+  /* 动效曲线与宿主 --lg-spring 对齐 */
+  --ease: cubic-bezier(0.32, 0.72, 0.3, 1);
+
+  /* Pearl 玻璃四层（本文件下方补丁用） */
+  --xz-pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.88) 0%, rgba(255, 255, 255, 0.62) 30%, rgba(255, 255, 255, 0.84) 54%, rgba(255, 255, 255, 0.60) 78%, rgba(255, 255, 255, 0.78) 100%);
+  --xz-pearl-l2-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset -1px 0 0 rgba(255, 255, 255, 0.68), inset 0 -1px 0 rgba(15, 23, 42, 0.045), 0 0 0 1px rgba(255, 255, 255, 0.86), 0 0 0 1.5px rgba(15, 23, 42, 0.058), 0 4px 12px -2px rgba(15, 23, 42, 0.042), 0 14px 32px -10px rgba(15, 23, 42, 0.082);
+  --xz-pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(255, 255, 255, 0.74) 40%, rgba(255, 255, 255, 0.90) 72%, rgba(248, 250, 253, 0.80) 100%);
+  --xz-pearl-l3-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), inset 1px 0 0 rgba(255, 255, 255, 0.92), inset 0 -1.5px 2px rgba(15, 23, 42, 0.055), 0 0 0 1px rgba(255, 255, 255, 0.90), 0 0 0 1.5px rgba(15, 23, 42, 0.068), 0 3px 7px rgba(15, 23, 42, 0.045), 0 8px 18px -6px rgba(15, 23, 42, 0.09);
+  --xz-pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(255, 255, 255, 0.74) 38%, rgba(255, 255, 255, 0.88) 70%, rgba(250, 252, 255, 0.80) 100%);
+  --xz-pearl-l4-shadow: inset 0 2px 1px rgba(255, 255, 255, 1), inset 1.5px 0 1px rgba(255, 255, 255, 0.94), inset 0 -1.5px 2px rgba(15, 23, 42, 0.05), 0 0 0 1.5px rgba(255, 255, 255, 0.90), 0 0 0 2px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.08), 0 28px 60px -12px rgba(15, 23, 42, 0.18);
+  --xz-glass-blur: 20px;
+}
+
+/* ---------- 深色：宿主 html.dark ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --accent: #3b82f6;
+  --accent-soft: rgba(59, 130, 246, 0.15);
+  --accent-border: rgba(59, 130, 246, 0.35);
+
+  --bg: #04060b;
+  --surface: #0b0f18;
+  --surface-tonal: #1e293b;
+  --surface-sub: #141a24;
+  --surface-hover: #1e293b;
+
+  --text: #f1f5f9;
+  --text-sec: #cbd5e1;
+  --muted: #94a3b8;
+
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --ok-border: rgba(52, 211, 153, 0.32);
+  --err: #f87171;
+  --err-soft: rgba(248, 113, 113, 0.14);
+  --err-border: rgba(248, 113, 113, 0.34);
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.14);
+  --warn-border: rgba(251, 191, 36, 0.34);
+
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 24px 48px rgba(0, 0, 0, 0.55);
+
+  --code-bg: #0b0e14;
+  --code-head-bg: #131722;
+  --code-fg: #e2e8f0;
+  --inline-code-bg: #1e293b;
+  --inline-code-fg: #f1f5f9;
+
+  --header-bg: rgba(17, 24, 39, 0.82);
+  --backdrop: rgba(2, 4, 8, 0.6);
+  --hero-bg: linear-gradient(135deg, #0b0f18 0%, #141a24 100%);
+  --scroll-thumb: rgba(255, 255, 255, 0.16);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.28);
+
+  --xz-pearl-l2-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.01) 36%, rgba(255, 255, 255, 0.032) 64%, rgba(255, 255, 255, 0.008) 100%), linear-gradient(166deg, rgba(16, 21, 32, 0.84) 0%, rgba(9, 13, 21, 0.78) 100%);
+  --xz-pearl-l2-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -1px 0 rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 14px 36px -10px rgba(0, 0, 0, 0.78);
+  --xz-pearl-l3-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.018) 50%, rgba(255, 255, 255, 0.045) 100%), linear-gradient(180deg, rgba(22, 28, 40, 0.90) 0%, rgba(13, 17, 25, 0.86) 100%);
+  --xz-pearl-l3-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -1.5px 2px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 22px -6px rgba(0, 0, 0, 0.68);
+  --xz-pearl-l4-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 54%, rgba(255, 255, 255, 0.04) 100%), linear-gradient(166deg, rgba(13, 17, 26, 0.94) 0%, rgba(7, 10, 16, 0.90) 100%);
+  --xz-pearl-l4-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(255, 255, 255, 0.12), 0 26px 60px -12px rgba(0, 0, 0, 0.84);
+  --xz-glass-blur: 20px;
+}
+
+/* ---------- 字体：与宿主完全一致的字体栈 ---------- */
+body {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+/* =========================================================
+ * 玻璃化补丁：让 StudyDesk 的关键容器使用宿主 Pearl 规格
+ * 仅覆盖背景/阴影/模糊，不动布局、尺寸、交互
+ * ========================================================= */
+
+/* 顶栏 → 宿主 header 毛玻璃（选择器特异性需高于 sd-core 的 header.topbar） */
+html body header.topbar {
+  background: var(--header-bg);
+  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 侧边导航 → Pearl L3 卡片玻璃（高于 sd-core 的 aside.app-rail） */
+html body aside.app-rail {
+  background: var(--xz-pearl-l3-bg);
+  box-shadow: var(--xz-pearl-l3-shadow);
+  -webkit-backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+  backdrop-filter: blur(var(--xz-glass-blur)) saturate(160%);
+}
+
+/* 导航项激活态 → 宿主 .nav.active 观感 */
+html body .rail-nav .rail-link.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
+/* 主内容卡片类容器 → Pearl L2 */
+.kb-card,
+.q-card,
+.bookHero,
+.overview-card,
+.miniQ,
+.stat-card {
+  background: var(--xz-pearl-l2-bg);
+  box-shadow: var(--xz-pearl-l2-shadow);
+  border-radius: var(--r-lg);
+}
+
+/* 浮层（抽屉 / 弹窗 / 气泡）→ Pearl L4 */
+.modal-sheet,
+.side-drawer,
+.appear-pop,
+.sheet {
+  background: var(--xz-pearl-l4-bg);
+  box-shadow: var(--xz-pearl-l4-shadow);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+}
+
+/* 控件圆角统一 */
+.pill-btn,
+.icon-btn,
+.mode-btn,
+.search-pill-wrap {
+  border-radius: var(--r-ctrl, 12px);
+}
+
+/* 焦点环与宿主一致 */
+.pill-btn:focus-visible,
+.icon-btn:focus-visible,
+.mode-btn:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.22);
+}
+
+/* =========================================================
+ * 嵌入宿主（学业自习室）· 去框化
+ * 宿主页面已提供原生页头、学科切换、视图页签、搜索与模式按钮；
+ * iframe 内只保留内容区（.main-stage），隐藏自带的侧栏 / 顶栏 / 移动底栏。
+ * 独立打开 studydesk/index.html 时不受影响。
+ * ========================================================= */
+html.sd-embedded { background: transparent; }
+html.sd-embedded body { background: transparent; }
+html.sd-embedded .app-frame { display: block; min-height: 0; }
+html.sd-embedded aside.app-rail,
+html.sd-embedded header.topbar,
+html.sd-embedded .top-progress,
+html.sd-embedded .mob-search-strip,
+html.sd-embedded .mobile-dock {
+  display: none !important;
+}
+html.sd-embedded .workspace { min-height: 0; display: block; }
+html.sd-embedded main.main-stage {
+  width: 100%;
+  max-width: var(--doc-max);
+  margin: 0 auto;
+  padding: 18px 22px 40px;
+}
+html.sd-embedded body.focus-narrow main.main-stage { max-width: 920px; }
+html.sd-embedded[data-kbwidth="wide"] main.main-stage { max-width: 1320px; }
+html.sd-embedded[data-kbwidth="full"] main.main-stage { max-width: 100%; }
+html.sd-embedded .toast { top: 14px; }
+html.sd-embedded .back-top { bottom: 18px; right: 18px; }
+
+@media (max-width: 900px) {
+  html.sd-embedded main.main-stage { padding: 14px 12px 28px; }
+  html.sd-embedded .toast { top: 10px; }
+}
+@media (max-width: 600px) {
+  html.sd-embedded main.main-stage { padding: 12px 10px 24px; }
+}

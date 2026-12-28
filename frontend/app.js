@@ -443,6 +443,7 @@ function handle_toggle_theme() {
     localStorage.setItem("xz_theme", is_dark ? "dark" : "light");
   } catch {}
   sync_theme_icon(is_dark);
+  study_post({ type: "xz-theme", dark: is_dark });
   toast(is_dark ? "已切换至深色模式" : "已切换至浅色模式");
 }
 $("themeToggle")?.addEventListener("click", handle_toggle_theme);
@@ -600,6 +601,7 @@ $("quickDemoStudent")?.addEventListener("click", () => {
 });
 
 $("logout").onclick = () => {
+  study_post({ type: "xz-logout" });
   handle_session_expired(true);
   if ($("username")) $("username").value = "";
   if ($("password")) $("password").value = "";
@@ -909,7 +911,7 @@ function go(p) {
   const isToolbox = TOOLBOX_PAGES.has(p);
   if (isToolbox) last_toolbox_page = p;
   cur_page = p;
-  ["home", "notices", "tasks", "ai", "knowledge", "schedule", "parser", "academic", "guide", "schedtools", "users", "analytics"].forEach(x =>
+  ["home", "notices", "tasks", "ai", "knowledge", "schedule", "study", "parser", "academic", "guide", "schedtools", "users", "analytics"].forEach(x =>
     $(`${x}Page`)?.classList.toggle("hide", x !== p)
   );
   $("toolboxTopbar")?.classList.toggle("hide", !isToolbox);
@@ -938,6 +940,7 @@ function go(p) {
     ai: "校务指南 AI",
     knowledge: "校规制度库",
     schedule: "超级课表",
+    study: "学业自习室",
     parser: "群通知拆解",
     academic: "学业与奖助",
     guide: "校园办事向导",
@@ -975,6 +978,7 @@ function go(p) {
   }
   if (p === "users") load_users();
   if (p === "analytics") load_stats();
+  if (p === "study") study_open();
 }
 
 let boot_gate_done = false;
@@ -10643,3 +10647,232 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
     if (menuEl && !menuEl.classList.contains("hide")) closeSlash();
   }, { passive: true });
 })();
+
+/* =========================================================
+   学业自习室（StudyDesk）宿主桥接
+   - 懒加载 iframe（首次进入才下载 6.7MB 题库，不拖慢主站首屏）
+   - postMessage：主题 / token / 登出 / 强制落盘
+   - 原生工具条（学科 / 视图 / 搜索 / 模式 / 筛选 / 答题卡 / 结算 / 重置 / Aa）
+     通过 xz-cmd 驱动 iframe 内部函数，iframe 用 sd-state 回传当前状态
+   - 离开页面不销毁 iframe，切回秒开
+   ========================================================= */
+let study_loaded = false;
+let study_ready = false;
+let study_state = null;
+let study_search_timer = null;
+
+const STUDY_SYNC_TEXT = {
+  idle: "同步：本地",
+  syncing: "同步中…",
+  synced: "已同步",
+  offline: "同步失败（已存本地）",
+  "local-only": "同步：本地",
+  "too-large": "数据过大，仅本地"
+};
+
+function study_el(id) { return document.getElementById(id); }
+
+function study_escape(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function study_post(msg) {
+  const f = study_el("studyFrame");
+  if (!f || !f.contentWindow) return;
+  try { f.contentWindow.postMessage(Object.assign({ source: "xz-host" }, msg), "*"); } catch (e) {}
+}
+
+function study_cmd(cmd, value) { study_post({ type: "xz-cmd", cmd: cmd, value: value }); }
+
+function study_set_sync(state, detail) {
+  const pill = study_el("studySyncPill");
+  if (!pill) return;
+  pill.dataset.state = state;
+  pill.textContent = STUDY_SYNC_TEXT[state] || state;
+  if (detail) pill.title = "同步状态：" + detail;
+}
+
+function study_show(el, on) { if (el) el.classList.toggle("hide", !on); }
+
+function study_apply_state(st) {
+  if (!st || typeof st !== "object") return;
+  study_state = st;
+  const sel = study_el("studySubject");
+  if (sel) {
+    if (!sel.dataset.ready) {
+      sel.innerHTML = (st.subjects || []).map(s => `<option value="${study_escape(s.id)}">${study_escape(s.name)}</option>`).join("");
+      sel.dataset.ready = "1";
+      sel.classList.remove("hide");
+    }
+    if (st.subjectId && sel.value !== st.subjectId) sel.value = st.subjectId;
+  }
+  document.querySelectorAll("#studyViews [data-view]").forEach(btn => {
+    const v = btn.dataset.view;
+    const avail = (v !== "kb" || !!st.hasKb) && (v !== "papers" || st.paperCount > 0);
+    btn.classList.toggle("hide", !avail);
+    const on = v === st.view;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const quiz = !!st.quiz;
+  const kbMode = st.view === "kb" && !!st.hasKb;
+  study_show(study_el("studyModeSeg"), quiz);
+  study_show(study_el("studyKbSeg"), kbMode);
+  study_show(study_el("studyFilterBtn"), quiz);
+  study_show(study_el("studySheetBtn"), quiz);
+  study_show(study_el("studyResultBtn"), !!st.canResult);
+  study_show(study_el("studyResetBtn"), !!st.canResult);
+  study_show(study_el("studySubbar"), quiz || kbMode);
+  document.querySelectorAll("#studyModeSeg [data-mode]").forEach(btn => btn.classList.toggle("active", btn.dataset.mode === st.studyMode));
+  document.querySelectorAll("#studyKbSeg [data-kbm]").forEach(btn => btn.classList.toggle("active", btn.dataset.kbm === st.kbExpandMode));
+  const input = study_el("studySearch");
+  if (input) {
+    const ph = st.searchKind === "kb" ? "搜索知识点、公式或考点…" : "搜题干、知识点或题号…";
+    if (input.placeholder !== ph) input.placeholder = ph;
+    if (document.activeElement !== input && input.value !== (st.search || "")) input.value = st.search || "";
+    study_show(study_el("studySearchClear"), !!input.value);
+  }
+}
+
+function study_open() {
+  const f = study_el("studyFrame");
+  if (!f) return;
+  if (!study_loaded) {
+    const src = f.dataset.src || "studydesk/index.html";
+    f.addEventListener("load", () => {
+      const loading = study_el("studyLoading");
+      if (loading) loading.classList.add("is-done");
+    }, { once: true });
+    f.src = src;
+    study_loaded = true;
+  }
+  // 每次进入都重新下发会话（token 可能已刷新）
+  if (study_ready) study_send_init();
+}
+
+function study_send_init() {
+  study_post({
+    type: "xz-init",
+    token: token || "",
+    apiBase: api_base || "/api",
+    dark: document.body.classList.contains("dark")
+  });
+}
+
+function study_reload() {
+  const f = study_el("studyFrame");
+  if (!f) return;
+  study_ready = false;
+  study_state = null;
+  f.classList.remove("is-ready");
+  const loading = study_el("studyLoading");
+  if (loading) loading.classList.remove("is-done");
+  f.src = (f.dataset.src || "studydesk/index.html") + "?t=" + Date.now();
+  study_loaded = true;
+}
+
+function study_toggle_fullscreen() {
+  const shell = study_el("studyShell");
+  if (!shell) return;
+  const on = shell.classList.toggle("is-fullscreen");
+  const btn = study_el("studyFullscreenBtn");
+  if (btn) btn.querySelector("span")?.replaceChildren(document.createTextNode(on ? "退出全屏" : "全屏"));
+  document.body.style.overflow = on ? "hidden" : "";
+}
+
+window.addEventListener("message", ev => {
+  const d = ev && ev.data;
+  if (!d || typeof d !== "object" || d.source !== "studydesk") return;
+  if (d.type === "sd-ready") {
+    study_ready = true;
+    study_el("studyFrame")?.classList.add("is-ready");
+    study_el("studyLoading")?.classList.add("is-done");
+    study_send_init();
+    study_set_sync(d.cloud ? "syncing" : "local-only");
+  } else if (d.type === "sd-state") {
+    study_apply_state(d);
+  } else if (d.type === "sd-sync-status") {
+    study_set_sync(d.state, d.detail);
+  }
+});
+
+// 离开页面时让 iframe 尽量把未同步改动推上去
+window.addEventListener("pagehide", () => study_post({ type: "xz-flush" }));
+document.addEventListener("visibilitychange", () => { if (document.hidden) study_post({ type: "xz-flush" }); });
+
+function study_init_toolbar() {
+  if (!study_el("studyShell")) return;
+  // 学科切换
+  study_el("studySubject")?.addEventListener("change", e => study_cmd("subject", e.target.value));
+  // 视图页签
+  study_el("studyViews")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-view]");
+    if (!btn || btn.classList.contains("hide")) return;
+    study_cmd("view", btn.dataset.view);
+  });
+  // 练习模式
+  study_el("studyModeSeg")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-mode]");
+    if (btn) study_cmd("mode", btn.dataset.mode);
+  });
+  // 讲义展开
+  study_el("studyKbSeg")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-kbm]");
+    if (btn) study_cmd("kbMode", btn.dataset.kbm);
+  });
+  // 搜索（防抖）
+  const input = study_el("studySearch");
+  if (input) {
+    input.addEventListener("input", () => {
+      study_show(study_el("studySearchClear"), !!input.value);
+      clearTimeout(study_search_timer);
+      const val = input.value;
+      study_search_timer = setTimeout(() => study_cmd("search", val), 200);
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "Escape" && input.value) {
+        input.value = "";
+        study_show(study_el("studySearchClear"), false);
+        clearTimeout(study_search_timer);
+        study_cmd("clearSearch");
+      }
+    });
+  }
+  study_el("studySearchClear")?.addEventListener("click", () => {
+    if (input) input.value = "";
+    study_show(study_el("studySearchClear"), false);
+    clearTimeout(study_search_timer);
+    study_cmd("clearSearch");
+    input?.focus();
+  });
+  // 次级操作
+  const cmds = {
+    studyFilterBtn: "filter",
+    studySheetBtn: "sheet",
+    studyResultBtn: "result",
+    studyResetBtn: "reset",
+    studyAppearBtn: "appear",
+    studyExportBtn: "export",
+    studyBackupBtn: "backup"
+  };
+  Object.keys(cmds).forEach(id => {
+    study_el(id)?.addEventListener("click", () => study_cmd(cmds[id]));
+  });
+  study_el("studyReloadBtn")?.addEventListener("click", study_reload);
+  study_el("studyFullscreenBtn")?.addEventListener("click", study_toggle_fullscreen);
+}
+study_init_toolbar();
+
+// 切换到其他页面时关闭全屏，避免浮层遮挡
+if (typeof go === "function" && !go.__studyPatched) {
+  const study_orig_go = go;
+  // eslint-disable-next-line no-func-assign
+  go = function (p) {
+    if (p !== "study") {
+      const shell = study_el("studyShell");
+      if (shell && shell.classList.contains("is-fullscreen")) study_toggle_fullscreen();
+    }
+    return study_orig_go(p);
+  };
+  go.__studyPatched = true;
+}
