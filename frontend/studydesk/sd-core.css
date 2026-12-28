@@ -1146,9 +1146,9 @@ button:disabled{opacity:.48;cursor:default}
 .kb-layout-ctrls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .reading-grid{display:block}
 .reading-main,.reading-side{min-width:0}
-.reading-side-card{background:var(--surface-sub);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.reading-side-card{background:transparent;border:0;border-top:1px solid var(--border);border-radius:0;padding:14px 0;margin-bottom:14px}
 .reading-side-card h4{margin:0 0 10px!important;font-size:14.5px;color:var(--accent)}
-.reading-side-card.is-warn{background:var(--warn-soft);border-color:var(--warn-border)}
+.reading-side-card.is-warn{background:transparent;border-color:var(--border)}
 .reading-side-card.is-warn h4{color:var(--warn)}
 @media(min-width:1060px){
   [data-kblayout="dual"][data-kbwidth="normal"] .kb-doc,[data-kblayout="dual"][data-kbwidth="normal"] .reading,[data-kblayout="dual"][data-kbwidth="normal"] .bookNav,[data-kblayout="dual"][data-kbwidth="normal"] .intro,[data-kblayout="dual"][data-kbwidth="normal"] .nextrow{max-width:1080px}
@@ -1204,7 +1204,7 @@ button.go:hover{background:#183f98}.softLink:hover,.goPractice:hover{text-decora
 .reading .lead{font-size:var(--fs-stem);font-weight:500;margin:0 0 16px}.reading .kb-body{color:var(--text-sec)}
 .reading h4{font-size:var(--fs-h3);margin:0 0 12px;color:var(--text)}
 .teach{padding-left:24px;margin:14px 0}.teach li{margin:10px 0;padding-left:5px}.teach li::marker{color:var(--accent);font-weight:bold}
-.worked,.lab,.walk{margin:var(--sec-gap) 0;background:var(--surface-sub);padding:var(--card-pad);border:1px solid var(--border);border-radius:12px}
+.worked,.lab,.walk{margin:var(--sec-gap) 0;background:transparent;padding:14px 0;border:0;border-top:1px solid var(--border);border-radius:0}
 .worked p,.walk p{margin:10px 0 0}.worked h4{color:var(--accent)}.worked b{font-weight:600}.walkout{white-space:pre-wrap;margin-bottom:12px}
 .miniQ{margin:24px 0 16px}.miniChoices{margin:14px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .miniChoices button{padding:12px;border:1px solid var(--border-strong);border-radius:9px;font-size:var(--fs-opt);overflow-wrap:anywhere;line-height:1.55}

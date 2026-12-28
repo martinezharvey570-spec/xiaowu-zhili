@@ -338,8 +338,23 @@ function setPref(key, val) {
   const storeKey = key === 'splitLayout' ? 'sd_split' : (key === 'pageSize' ? 'sd_pagesize' : (key === 'kbWidth' ? 'sd_kb_width' : (key === 'kbLayout' ? 'sd_kb_layout' : `sd_${key}`)));
   deskStorage.setItem(storeKey, realVal);
   if (key === 'pageSize') state.page = 0;
+  if (key === 'kbWidth') {
+    /* 只切宽度：不重建内容 —— data-kbwidth 由 applyPrefs 设置，CSS 立即生效；
+       原地更新分段选中态与滑块，焦点/锚点/输入/滑块全部保留（返修 2） */
+    applyPrefs();
+    if (state.view === 'kb') updateKbLayoutSegs();
+    if (document.getElementById('appearPop').classList.contains('open')) buildAppearBody();
+    return;
+  }
+  if (key === 'kbLayout') {
+    /* 切栏需要重排：保留焦点、最近可见锚点与未提交输入 */
+    const snap = state.view === 'kb' ? captureKbFocusAndAnchor() : null;
+    applyPrefs();
+    if (state.view === 'kb') { renderKB(); restoreKbFocusAndAnchor(snap); }
+    if (document.getElementById('appearPop').classList.contains('open')) buildAppearBody();
+    return;
+  }
   applyPrefs();
-  if ((key === 'kbWidth' || key === 'kbLayout') && state.view === 'kb') renderKB();
   if ((key === 'splitLayout' || key === 'pageSize') && (state.view === 'bank' || state.view === 'papers' || state.view === 'wrong')) renderBank();
   if (document.getElementById('appearPop').classList.contains('open')) buildAppearBody();
   if (document.getElementById('prefsModal').classList.contains('open') && currentModalTab === 'filter') buildFilterModalBody();
@@ -1317,6 +1332,92 @@ function bind_mode_switch_sliders(root) {
   if (!window.XZSlider) return;
   (root || document).querySelectorAll('.mode-switch').forEach(sw => window.XZSlider.bind(sw, '.mode-btn', '.mode-btn.active', 'is-blue'));
 }
+/* ===== 宽度/栏数快捷分段：按实际可用空间决定可见档位（返修 1：B05/B06） =====
+   - 三档生效宽度全相同（窄屏/手机）：隐藏快捷段，只留「排版」入口并提示偏好将在更宽视窗生效；
+   - 只有两档不同（如 1176px 下加宽=铺满）：隐藏冗余档，只显示有效档；
+   - 空间充分（≥1320 / 全屏）：三档全显示。 */
+function kbEffectiveWidth(level, layout) {
+  const A = Math.max(0, window.innerWidth - 8);
+  const dual = layout === 'dual';
+  const cap = level === 'normal' ? (dual ? 1080 : 860) : (level === 'wide' ? (dual ? 1320 : 1180) : Infinity);
+  return Math.min(cap, A);
+}
+function kbWidthLevelsVisible() {
+  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const levels = ['normal', 'wide', 'full'];
+  const effs = levels.map(l => Math.round(kbEffectiveWidth(l, layout)));
+  const kept = [];
+  levels.forEach((l, i) => { if (!kept.length || effs[i] > effs[levels.indexOf(kept[kept.length - 1])]) kept.push(l); });
+  return { kept, effs, narrowAllSame: kept.length <= 1 };
+}
+function kbActiveWidthLevel(kept) {
+  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const effPref = Math.round(kbEffectiveWidth(state.kbWidth || 'wide', layout));
+  return kept.find(l => Math.round(kbEffectiveWidth(l, layout)) === effPref) || kept[kept.length - 1];
+}
+function buildKbLayoutBarHtml() {
+  const { kept, narrowAllSame } = kbWidthLevelsVisible();
+  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const labels = { normal: '标准', wide: '加宽', full: '铺满' };
+  const activeLevel = kbActiveWidthLevel(kept);
+  let widthSeg = '';
+  if (!narrowAllSame && kept.length > 1) {
+    widthSeg = '<div class="ai-seg kb-seg" data-glass="1" title="调节知识库阅读宽度">' +
+      kept.map(l => `<button class="ai-seg-btn ${l === activeLevel ? 'active' : ''}" aria-pressed="${l === activeLevel}" onclick="setPref('kbWidth','${l}')">${labels[l]}</button>`).join('') +
+      '</div>';
+  }
+  const dualActive = layout === 'dual';
+  const dualSeg = `<div class="ai-seg kb-seg kb-dual-only" data-glass="1" title="切换单栏或双栏对照排版"><button class="ai-seg-btn ${!dualActive ? 'active' : ''}" aria-pressed="${!dualActive}" onclick="setPref('kbLayout','single')">单栏</button><button class="ai-seg-btn ${dualActive ? 'active' : ''}" aria-pressed="${dualActive}" onclick="setPref('kbLayout','dual')">双栏</button></div>`;
+  return `<div class="kb-layout-ctrls">${widthSeg}${dualSeg}</div>`;
+}
+/* 只切宽度时原地更新选中态与 aria-pressed（不重建 DOM，焦点与滑块保留） */
+function updateKbLayoutSegs() {
+  const box = el('kbContainer');
+  if (!box) return;
+  const { kept } = kbWidthLevelsVisible();
+  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const activeLevel = kbActiveWidthLevel(kept);
+  box.querySelectorAll('.kb-seg button').forEach(b => {
+    const oc = b.getAttribute('onclick') || '';
+    const mW = oc.match(/setPref\('kbWidth','(\w+)'\)/);
+    const mL = oc.match(/setPref\('kbLayout','(\w+)'\)/);
+    let on = false;
+    if (mW) on = (mW[1] === activeLevel);
+    else if (mL) on = (mL[1] === layout);
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  if (window.XZSlider) window.XZSlider.syncAll();
+}
+/* 切栏需要重排时：记录焦点 + 最近可见锚点 + 输入值，重绘后恢复（返修 2：B07/B09） */
+function captureKbFocusAndAnchor() {
+  const ae = document.activeElement;
+  const out = {
+    focusOnclick: ae && ae.getAttribute ? ae.getAttribute('onclick') : null,
+    focusText: ae && ae.textContent ? ae.textContent.trim() : null,
+    anchorId: null, anchorTop: 0,
+    inputs: [...document.querySelectorAll('#kbContainer textarea[id], #kbContainer input[id]')].map(i => ({ id: i.id, v: i.value }))
+  };
+  const secs = [...document.querySelectorAll('#kbContainer [id^="kbsec-"]')];
+  const vis = secs.find(s => s.getBoundingClientRect().bottom > 80);
+  if (vis) { out.anchorId = vis.id; out.anchorTop = vis.getBoundingClientRect().top; }
+  return out;
+}
+function restoreKbFocusAndAnchor(snap) {
+  if (!snap) return;
+  requestAnimationFrame(() => {
+    (snap.inputs || []).forEach(({ id, v }) => { const i = document.getElementById(id); if (i && !i.value) i.value = v; });
+    if (snap.anchorId) {
+      const a = document.getElementById(snap.anchorId);
+      if (a) { const delta = a.getBoundingClientRect().top - snap.anchorTop; if (Math.abs(delta) > 1) window.scrollBy(0, delta); }
+    }
+    if (snap.focusText) {
+      const all = [...document.querySelectorAll('#kbContainer button')];
+      const t = (snap.focusOnclick && all.find(b => b.getAttribute('onclick') === snap.focusOnclick)) || all.find(b => b.textContent.trim() === snap.focusText && b.offsetParent);
+      if (t) t.focus({ preventScroll: true });
+    }
+  });
+}
 function bind_kb_seg_sliders(root){
   if (!window.XZSlider) return;
   root.querySelectorAll('.kb-seg').forEach(seg => window.XZSlider.bind(seg, '.ai-seg-btn', '.ai-seg-btn.active', 'is-blue'));
@@ -1330,7 +1431,7 @@ function reader(){
  box.innerHTML=`<div class="home"><h2>找到 ${results.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2><div class="rows" data-glass="2">${results.map(z=>`<button class="sHit" onclick="goLesson('${z.k}')"><b>${esc(z.title)}</b><p>${esc(z.summary)}</p></button>`).join('')||'<p class="note">试试搜索更短的词，或输入小节编号。</p>'}</div></div>`;renderRailTree();updateTopCrumb(results.length);return}
  const filt=z=>state.kbScopeFilter==='all'||z.scope===state.kbScopeFilter;
  let list=c.sections.filter(filt),now=list.find(z=>z.k===state.lesson)||list[0],all=lessons().filter(filt),index=all.indexOf(now);
- const kbLayoutBar=`<div class="kb-layout-ctrls"><div class="ai-seg kb-seg" data-glass="1" title="调节知识库阅读宽度"><button class="ai-seg-btn ${state.kbWidth==='normal'?'active':''}" onclick="setPref('kbWidth','normal')">标准</button><button class="ai-seg-btn ${state.kbWidth==='wide'?'active':''}" onclick="setPref('kbWidth','wide')">加宽</button><button class="ai-seg-btn ${state.kbWidth==='full'?'active':''}" onclick="setPref('kbWidth','full')">铺满</button></div><div class="ai-seg kb-seg kb-dual-only" data-glass="1" title="切换单栏或双栏对照排版"><button class="ai-seg-btn ${state.kbLayout==='single'?'active':''}" onclick="setPref('kbLayout','single')">单栏</button><button class="ai-seg-btn ${state.kbLayout==='dual'?'active':''}" onclick="setPref('kbLayout','dual')">双栏</button></div></div>`;
+ const kbLayoutBar=buildKbLayoutBarHtml();
  const nav=`<div class="bookNav"><button onclick="shortRead()" class="pill-btn">${concise?"展开精讲":"切换速记"}</button><button class="softLink" onclick="openKbOutlineSheet()">☰　${esc(c.title)}</button>${kbLayoutBar}<select aria-label="小节范围" onchange="setKbScopeFilter(this.value)">${[['all','全部小节'],['teacher','核心重点'],['extra','其他小节']].map(([v,l])=>`<option value="${v}" ${v===state.kbScopeFilter?'selected':''}>${l}</option>`).join('')}</select><button class="softLink" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">本章练习 →</button></div>`;
  if(!now){box.innerHTML=nav+`<div class="reading">本章没有符合条件的小节。<button class="softLink" onclick="setKbScopeFilter('all')">显示全章</button> ${all.length?`<button class="softLink" onclick="moveLesson('${all[0].k}')">前往符合条件的章节</button>`:''}</div>`;renderRailTree();updateTopCrumb();return}
  state.lesson=now.k;r.lastLesson=now.k;saveRecords();
@@ -2799,6 +2900,7 @@ function closeAppearPopover() {
 }
 function buildAppearBody() {
   const normDen = normalizeDensity(state.density);
+  const narrowAllSame = kbWidthLevelsVisible().narrowAllSame;
   const canGlobal = state.view !== 'overview';
   document.getElementById('appearBody').innerHTML = `
     <div class="pref-row pref-theme">
@@ -2833,6 +2935,7 @@ function buildAppearBody() {
         <button class="${state.kbWidth==='wide'?'active':''}" onclick="setPref('kbWidth','wide')">加宽</button>
         <button class="${state.kbWidth==='full'?'active':''}" onclick="setPref('kbWidth','full')">铺满</button>
       </div>
+      <small class="pref-hint"${narrowAllSame ? '' : ' hidden'}>当前可用宽度较窄，三档视觉一致；偏好将在更宽视窗生效</small>
     </div>
     ${window.innerWidth >= 1060 ? `
     <div class="pref-row">

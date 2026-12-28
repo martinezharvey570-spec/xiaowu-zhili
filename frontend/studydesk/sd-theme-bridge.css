@@ -249,24 +249,8 @@ input[type="search"]:focus,
   color: var(--accent);
 }
 
-/* 正文分节不绘制独立框：primer / 例题 / 演算 / 随堂题 / 侧栏卡全部平面，
-   靠留白、字重与分隔线表达层次（B01：正文只可见主卡一圈边缘） */
-.reading .primer,
-.reading .worked,
-.reading .lab,
-.reading .walk,
-.reading .miniQ,
-.reading .sec-block,
-.reading .reading-side-card {
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  padding-left: 0 !important;
-  padding-right: 0 !important;
-}
-.reading .reading-side-card { border-top: 1px solid var(--xz-divider) !important; padding-top: 14px !important; }
-.reading .reading-side-card.is-warn { background: transparent !important; border-color: var(--xz-divider) !important; }
+/* 正文分节（primer / 例题 / 演算 / 随堂题 / 侧栏卡）的平面样式已写进 sd-core 默认值，
+   本层不再用整组 !important 反向清除（返修 3：从源头收敛） */
 .reading .reading-side-card.is-warn h4 { color: var(--warn); }
 
 /* L3 浮起：条与控件 */
@@ -642,3 +626,13 @@ html.sd-embedded .toast { top: 14px; }
 @media (max-width: 600px) {
   html.sd-embedded main.main-stage { padding: 2px 0 16px !important; }
 }
+
+
+/* 排版面板：宽度档位在窄视窗下的提示行 */
+.pref-row .pref-hint { flex-basis: 100%; font-size: 11px; color: var(--muted); line-height: 1.5; margin-top: 2px; }
+.pref-row .pref-hint[hidden] { display: none; }
+
+/* 课导航（B06）：章节名保持单行省略、不折成两行；各按钮留出可点击高度 */
+.bookNav .softLink { white-space: nowrap; min-height: 36px; display: inline-flex; align-items: center; }
+.bookNav .softLink:nth-child(2) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 36px; height: 36px; padding-top: 0; padding-bottom: 0; }
+.bookNav select { min-height: 36px; }

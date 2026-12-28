@@ -12998,27 +12998,7 @@ html.dark #sidebar:not(.lg-slide-host) .nav.active, html.dark .mobile-tabbar:not
 }
 #sidebar .nav.active, .mobile-tabbar .tab-item.active { color: #1d4ed8 !important; }
 html.dark #sidebar .nav.active, html.dark .mobile-tabbar .tab-item.active { color: #bfdbfe !important; }
-.search-box, .school-search-wrap, #schoolDialog .school-search-wrap, #taskSearch.mini-input, .task-controls .mini-input {
-  border-radius: var(--r-pill) !important;
-  border: 0 !important;
-  background: var(--pearl-l1-bg) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  color: var(--ink) !important;
-  transition: background 0.22s ease, box-shadow 0.22s cubic-bezier(0.32, 0.72, 0.25, 1) !important;
-}
-.search-box:focus-within, .school-search-wrap:focus-within, #schoolDialog .school-search-wrap:focus-within, #taskSearch.mini-input:focus, .task-controls .mini-input:focus {
-  background: var(--pearl-l1-focus-bg) !important;
-  box-shadow: var(--pearl-l1-focus-shadow) !important;
-}
-.search-box input, .search-box input:focus, .school-search-wrap input, .school-search-wrap input:focus, #schoolDialog .school-search-wrap input, #schoolDialog .school-search-wrap input:focus, html.dark .search-box input, html.dark .search-box input:focus, html.dark .school-search-wrap input, html.dark .school-search-wrap input:focus {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
-  outline: none !important;
-}
+/* 搜索外壳 L1 与内部输入透明的最终决定在共享 controls.css（含 16px 毛玻璃）；旧重复覆盖已删除（返修 3） */
 #globalSearchDialog #globalSearchInput, #globalSearchDialog #globalSearchInput:hover {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
@@ -16348,7 +16328,7 @@ html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
    固定侧栏/底栏、弹层、toast。
    ========================================================= */
 .pill-btn, .pill-btn.active, .outline, .secondary, .xz-select-trigger, .xz-select-menu,
-.search-box, .school-search-wrap, .ai-seg, .seg, .doc-font-group, .doc-m-font-seg,
+.ai-seg, .seg, .doc-font-group, .doc-m-font-seg,
 .toolbar select, .toolbar input[type="search"], .toolbar input[type="text"], textarea,
 .study-aa-btn, .desktop-rail-toggle, .sched-date-chip, .sched-week-chip,
 .sched-link-btn, .doc-m-btn.is-ai, .ai-btn, .sched-ai-wb-add,

@@ -688,9 +688,9 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="pearl.css?v=1.208" fetchpriority="high">
-<link rel="stylesheet" href="controls.css?v=1.208">
-<link rel="stylesheet" href="style.css?v=1.208" fetchpriority="high">
+  <link rel="stylesheet" href="pearl.css?v=1.211" fetchpriority="high">
+<link rel="stylesheet" href="controls.css?v=1.211">
+<link rel="stylesheet" href="style.css?v=1.211" fetchpriority="high">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" media="print" onload="this.media='all'">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 </head>
@@ -1718,48 +1718,48 @@
           </div>
           <div class="notice-actions">
             <span class="study-sync-pill" id="studySyncPill" data-state="idle" title="做题进度云同步状态">同步：本地</span>
-            <button type="button" class="outline" data-study-cmd="export" title="导出当前练习卷"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>导出</span></button>
-            <button type="button" class="outline" data-study-cmd="backup" title="进度备份与恢复"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg><span>备份</span></button>
-            <button type="button" class="outline" id="studyReloadBtn" title="重新加载自习室"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span>重载</span></button>
-            <button type="button" class="outline" id="studyFullscreenBtn" title="全屏显示"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg><span>全屏</span></button>
+            <button type="button" class="outline" data-glass="3" data-study-cmd="export" title="导出当前练习卷"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>导出</span></button>
+            <button type="button" class="outline" data-glass="3" data-study-cmd="backup" title="进度备份与恢复"><svg class="ico" aria-hidden="true"><use href="#i-file-text"/></svg><span>备份</span></button>
+            <button type="button" class="outline" data-glass="3" id="studyReloadBtn" title="重新加载自习室"><svg class="ico" aria-hidden="true"><use href="#i-refresh"/></svg><span>重载</span></button>
+            <button type="button" class="outline" data-glass="3" id="studyFullscreenBtn" title="全屏显示"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg><span>全屏</span></button>
           </div>
         </div>
 
         <div class="study-bar" id="studyBar">
           <div class="toolbar">
             <select id="studySubject" class="hide" aria-label="选择学科"></select>
-            <div class="search-box">
+            <div class="search-box" data-glass="1">
               <input id="studySearch" type="search" placeholder="搜题干、知识点或题号…" autocomplete="off" aria-label="搜索知识点或题目">
               <button type="button" id="studySearchClear" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
             </div>
           </div>
           <div class="cat-pills" id="studyViews" role="tablist" aria-label="自习视图">
-            <button type="button" class="pill-btn active" data-view="overview" role="tab">总览</button>
-            <button type="button" class="pill-btn" data-view="kb" role="tab">讲义</button>
-            <button type="button" class="pill-btn" data-view="bank" role="tab">练习</button>
-            <button type="button" class="pill-btn" data-view="papers" role="tab">整卷</button>
-            <button type="button" class="pill-btn" data-view="wrong" role="tab">错题本</button>
+            <button type="button" class="pill-btn active" data-glass="3" data-view="overview" role="tab">总览</button>
+            <button type="button" class="pill-btn" data-glass="3" data-view="kb" role="tab">讲义</button>
+            <button type="button" class="pill-btn" data-glass="3" data-view="bank" role="tab">练习</button>
+            <button type="button" class="pill-btn" data-glass="3" data-view="papers" role="tab">整卷</button>
+            <button type="button" class="pill-btn" data-glass="3" data-view="wrong" role="tab">错题本</button>
           </div>
           <div class="study-sub hide" id="studySubbar">
-            <div class="ai-seg hide" id="studyModeSeg" role="group" aria-label="练习模式">
+            <div class="ai-seg hide" data-glass="1" id="studyModeSeg" role="group" aria-label="练习模式">
               <button type="button" class="ai-seg-btn" data-mode="quiz">列表</button>
               <button type="button" class="ai-seg-btn" data-mode="study">精读</button>
               <button type="button" class="ai-seg-btn" data-mode="focus">单题</button>
             </div>
-            <div class="ai-seg hide" id="studyKbSeg" role="group" aria-label="讲义展开">
+            <div class="ai-seg hide" data-glass="1" id="studyKbSeg" role="group" aria-label="讲义展开">
               <button type="button" class="ai-seg-btn" data-kbm="compact">单节</button>
               <button type="button" class="ai-seg-btn" data-kbm="all">全章</button>
             </div>
             <div class="study-actions" id="studyActions">
-              <button type="button" class="outline hide" data-study-cmd="filter">筛选</button>
-              <button type="button" class="outline hide" data-study-cmd="sheet">答题卡</button>
-              <button type="button" class="outline hide" data-study-cmd="result">结算</button>
-              <button type="button" class="outline hide" data-study-cmd="reset">重置</button>
-              <button type="button" class="outline" data-study-cmd="appear" title="排版与密度"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>排版</span></button>
-              <button type="button" class="study-aa-btn" id="studyFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">Aa</button>
+              <button type="button" class="outline hide" data-glass="3" data-study-cmd="filter">筛选</button>
+              <button type="button" class="outline hide" data-glass="3" data-study-cmd="sheet">答题卡</button>
+              <button type="button" class="outline hide" data-glass="3" data-study-cmd="result">结算</button>
+              <button type="button" class="outline hide" data-glass="3" data-study-cmd="reset">重置</button>
+              <button type="button" class="outline" data-glass="3" data-study-cmd="appear" title="排版与密度"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>排版</span></button>
+              <button type="button" class="study-aa-btn" data-glass="3" id="studyFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">Aa</button>
             </div>
             <div class="study-more hide" id="studyMore">
-              <button type="button" class="outline" id="studyMoreBtn" aria-haspopup="true" aria-expanded="false" title="更多操作"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+              <button type="button" class="outline" data-glass="3" id="studyMoreBtn" aria-haspopup="true" aria-expanded="false" title="更多操作"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
               <div class="doc-m-pop study-more-pop" id="studyMorePop" role="menu">
                 <button type="button" role="menuitem" class="doc-m-pop-item hide" data-study-cmd="filter">筛选</button>
                 <button type="button" role="menuitem" class="doc-m-pop-item hide" data-study-cmd="sheet">答题卡</button>
@@ -1768,7 +1768,7 @@
                 <button type="button" role="menuitem" class="doc-m-pop-item" data-study-cmd="appear">
                   <svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>排版与密度</span>
                 </button>
-                <button type="button" role="menuitem" class="doc-m-pop-item study-aa-btn" id="studyMobFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">Aa</button>
+                <button type="button" role="menuitem" class="doc-m-pop-item study-aa-btn" data-glass="3" id="studyMobFontBtn" title="切换字号（当前：标准）" aria-label="切换字号">Aa</button>
               </div>
             </div>
           </div>
@@ -2182,10 +2182,10 @@
   <img id="imgLightboxImg" src="" alt="放大预览图片">
 </div>
 
-<script src="slider.js?v=1.208"></script>
+<script src="slider.js?v=1.211"></script>
 <script src="android-bridge.js?v=1.175"></script>
 <script src="config.js?v=1.104"></script>
-<script src="app.js?v=1.208"></script>
+<script src="app.js?v=1.211"></script>
 
 
 </body>

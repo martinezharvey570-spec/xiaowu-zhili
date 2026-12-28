@@ -12,6 +12,17 @@ if (!srcArg || !outArg) {
 }
 const srcPath = path.resolve(srcArg);
 const outDir = path.resolve(outArg);
+
+// 资源版本号来源：与正式主入口 index.html 保持同一版本（返修 4：模板不再写死版本号）
+function readAssetVersion() {
+  try {
+    const mainHtml = fs.readFileSync(path.join(outDir, "..", "index.html"), "utf8");
+    const m = mainHtml.match(/(?:pearl\.css|style\.css)\?v=([\d.]+)/);
+    if (m) return m[1];
+  } catch (e) {}
+  throw new Error("无法从 " + path.join(outDir, "..", "index.html") + " 读取资源版本号（需与正式入口同目录）");
+}
+const ASSET_V = readAssetVersion();
 const html = fs.readFileSync(srcPath, "utf8");
 
 // 顺序定位：从 from 之后找最近的 to，避免匹配到 JS 模板字符串里的同名标签
@@ -95,21 +106,23 @@ const shell = `<!DOCTYPE html>
   } catch (e) {}
 </script>
 <!-- 共享材质源 pearl.css / controls.css 与宿主同一版本（T06：版本号随发布递增） -->
-<link rel="stylesheet" href="../pearl.css?v=1.200" />
-<link rel="stylesheet" href="sd-core.css?v=1.200" />
-<link rel="stylesheet" href="../controls.css?v=1.200" />
-<link rel="stylesheet" href="sd-theme-bridge.css?v=1.200" />
+<link rel="stylesheet" href="../pearl.css?v=${ASSET_V}" />
+<link rel="stylesheet" href="sd-core.css?v=${ASSET_V}" />
+<link rel="stylesheet" href="../controls.css?v=${ASSET_V}" />
+<link rel="stylesheet" href="sd-theme-bridge.css?v=${ASSET_V}" />
 </head>
 <body>
 ${bodyHtml.trim()}
 <script src="data/subjects.js"></script>
-<script src="../slider.js?v=1.200"></script>
-<script src="sd-app.js?v=1.200"></script>
-<script src="sd-host.js?v=1.200"></script>
+<script src="../slider.js?v=${ASSET_V}"></script>
+<script src="sd-app.js?v=${ASSET_V}"></script>
+<script src="sd-host.js?v=${ASSET_V}"></script>
 </body>
 </html>
 `;
+if (!shell.includes("?v=" + ASSET_V)) throw new Error("模板版本与主入口不一致");
 fs.writeFileSync(path.join(outDir, "index.html"), shell);
+console.log("[split] 资源版本:", ASSET_V);
 
 // ---- 校验输出 ----
 const kb = (s) => (s.knowledgeBase || []).reduce((n, c) => n + (c.sections || []).length, 0);

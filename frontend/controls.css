@@ -105,6 +105,23 @@ textarea.xz-field:focus-visible {
   outline: none;
 }
 
+/* 待办工具条搜索（独立输入，无外层 shell）：与全站 L1 录入域同配方 */
+#taskSearch.mini-input,
+.task-controls .mini-input {
+  border-radius: var(--r-field);
+  background: var(--pearl-l1-bg);
+  box-shadow: var(--pearl-l1-shadow);
+  border: 0;
+  -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
+  backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
+}
+#taskSearch.mini-input:focus,
+.task-controls .mini-input:focus {
+  background: var(--pearl-l1-focus-bg);
+  box-shadow: var(--pearl-l1-focus-shadow);
+  outline: none;
+}
+
 /* ============ 分段控制器：轨道 L1 + 唯一 L3 滑块 ============ */
 .ai-seg,
 .seg,

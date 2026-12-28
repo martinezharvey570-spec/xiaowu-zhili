@@ -2,16 +2,28 @@
    slider.js · 分段滑块引擎（唯一实现）
    主站 app.js 与自习室 sd-app.js 都通过 window.XZSlider.bind 绑定；
    滑块是唯一的选中表面，负责测量、落位、按压与动画。
-   生命周期：绑定一次（dataset 防重）、隐藏恢复时瞬时落位、
-   resize 仅在尺寸变化时写值、组件销毁由节点回收自然结束。
+   生命周期（返修 2）：
+   - bind() 返回 { destroy, sync, container }，并挂在 container.__xzSlider；
+   - destroy() 解除全部监听、断开 MutationObserver / ResizeObserver、
+     取消待执行动画帧、从同步表移除；
+   - 全局只注册一个 window resize；syncAll() 先回收已脱离文档的容器（防泄漏）；
+   - 同一个容器重复 bind 返回既有句柄（dataset 防重保持兼容）。
    ========================================================= */
 (function init_xz_slider_engine() {
   if (window.XZSlider) return;
-  const sliderSyncers = [];
-  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const handles = new Set();
+  const reduceMotion = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  let resizeBound = false;
+  function ensureResize() {
+    if (resizeBound) return;
+    resizeBound = true;
+    window.addEventListener('resize', () => { syncAll(true); }, { passive: true });
+  }
 
   function bindSlider(container, itemSel, activeSel, pillVariant) {
-    if (!container || container.dataset.lgSlideBound) return;
+    if (!container) return null;
+    if (container.__xzSlider) return container.__xzSlider;
     container.dataset.lgSlideBound = "1";
     container.classList.add("lg-slide-host");
 
@@ -88,6 +100,7 @@
           wasHidden = false;
           snapPill(pill, prevX, prevY, prevW, prevH);
           requestAnimationFrame(() => {
+            if (!container.isConnected) return;
             pill.style.width = w + "px";
             pill.style.height = h + "px";
             applyTransform(pill, x, y, false);
@@ -115,11 +128,12 @@
     };
 
     const sync = (instant, immediate) => {
+      if (!container.isConnected) return;
       cancelAnimationFrame(rafId);
       if (immediate) {
         syncNow(instant);
       } else {
-        rafId = requestAnimationFrame(() => syncNow(instant));
+        rafId = requestAnimationFrame(() => { if (container.isConnected) syncNow(instant); });
       }
     };
 
@@ -136,7 +150,7 @@
       }
     };
 
-    container.addEventListener("pointerdown", (e) => {
+    const onPointerDown = (e) => {
       const item = e.target && e.target.closest ? e.target.closest(itemSel) : null;
       if (!item || !container.contains(item)) return;
       lastClickAt = Date.now();
@@ -148,41 +162,83 @@
         pill.classList.add("is-pressing");
         applyTransform(pill, Number(container.dataset.lgPrevX || 0), Number(container.dataset.lgPrevY || 0), true);
       }
-    }, { passive: true });
-
-    container.addEventListener("pointerup", clearPress, { passive: true });
-    container.addEventListener("pointercancel", clearPress, { passive: true });
-    container.addEventListener("pointerleave", clearPress, { passive: true });
-
-    container.addEventListener("click", () => {
+    };
+    const onClick = () => {
       lastClickAt = Date.now();
       clearPress();
       queueMicrotask(() => sync(false, true));
-    }, { passive: true });
+    };
+
+    container.addEventListener("pointerdown", onPointerDown, { passive: true });
+    container.addEventListener("pointerup", clearPress, { passive: true });
+    container.addEventListener("pointercancel", clearPress, { passive: true });
+    container.addEventListener("pointerleave", clearPress, { passive: true });
+    container.addEventListener("click", onClick, { passive: true });
 
     const mo = new MutationObserver(() => {
       if (!isInternal) sync(false, false);
     });
     mo.observe(container, { attributes: true, childList: true, subtree: true, attributeFilter: ["class"] });
-    window.addEventListener("resize", () => sync(true, false), { passive: true });
+
+    let ro = null;
     if (window.ResizeObserver) {
       let lastCW = container.clientWidth, lastCH = container.clientHeight;
-      new ResizeObserver(() => {
+      ro = new ResizeObserver(() => {
         const cw = container.clientWidth, ch = container.clientHeight;
         if (cw !== lastCW || ch !== lastCH) {
           lastCW = cw;
           lastCH = ch;
           sync(true, false);
         }
-      }).observe(container);
+      });
+      ro.observe(container);
     }
+
+    const handle = {
+      container,
+      sync,
+      destroy() {
+        if (!handles.has(handle)) return;
+        handles.delete(handle);
+        cancelAnimationFrame(rafId);
+        mo.disconnect();
+        if (ro) ro.disconnect();
+        container.removeEventListener("pointerdown", onPointerDown);
+        container.removeEventListener("pointerup", clearPress);
+        container.removeEventListener("pointercancel", clearPress);
+        container.removeEventListener("pointerleave", clearPress);
+        container.removeEventListener("click", onClick);
+        delete container.dataset.lgSlideBound;
+        delete container.__xzSlider;
+        container.classList.remove("lg-slide-host");
+      }
+    };
+    handles.add(handle);
+    container.__xzSlider = handle;
+    ensureResize();
+
     sync(true, true);
-    sliderSyncers.push(() => sync(false, false));
+    return handle;
+  }
+
+  function prune() {
+    for (const h of [...handles]) {
+      if (!h.container.isConnected) h.destroy();
+    }
+  }
+
+  function syncAll(instant) {
+    prune();
+    for (const h of [...handles]) {
+      try { h.sync(instant === true, false); } catch (e) {}
+    }
   }
 
   window.XZSlider = {
     bind: bindSlider,
-    syncAll: () => sliderSyncers.forEach(fn => { try { fn(); } catch {} })
+    syncAll: () => syncAll(false),
+    prune,
+    _handles: handles
   };
   // 旧调用入口：主站既有代码与自习室沿用
   window.sync_nav_sliders = window.XZSlider.syncAll;
