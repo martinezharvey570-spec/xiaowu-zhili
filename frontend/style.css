@@ -16366,3 +16366,15 @@ dialog, dialog:not(#docDialog), dialog.wide-dialog, dialog.doc-dialog, dialog#do
 dialog.task-dialog, dialog.spotlight-dialog, dialog.ui-modal-dialog, dialog.campus-tool-dialog, dialog.school-dialog {
   border-radius: var(--r-modal) !important;
 }
+
+/* =========================================================
+   性能/手感守则（续）：
+   1) 自习室滚轮由 JS 转发（写 scrollTop 属于 CSSOM 滚动，会被全局
+      html{scroll-behavior:smooth} 变成每 tick 一次平滑动画，连续滚轮互相打断发肉；
+      实测事件期间跟手 222px → 1680px）。本页强制即时滚动。
+   2) 固定侧栏是全高 backdrop 模糊层：滚动时每帧重采样（停稳 931→614ms）；
+      其背景只是静止画布，去模糊几乎无视觉差。
+   ========================================================= */
+html:has(#studyPage:not(.hide)),
+html:has(#studyPage:not(.hide)) body { scroll-behavior: auto !important; }
+#sidebar, #sidebar * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

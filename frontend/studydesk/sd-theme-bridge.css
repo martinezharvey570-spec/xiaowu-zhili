@@ -346,6 +346,38 @@ button.go:hover { filter: brightness(1.04); }
 .bookNav select:hover,
 .self-grade-bar select:hover { box-shadow: var(--pearl-l3-shadow-hover) !important; }
 
+/* 键盘快捷键提示：轻量 keycap 胶囊组，贴合珍珠白 L3 语言 */
+.kbd-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 18px;
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.kbd-hint .kbd-g { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.kbd-hint kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--text-sec);
+  background: var(--pearl-l3-bg) !important;
+  border: 0 !important;
+  border-radius: 7px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+html[data-theme="dark"] .kbd-hint kbd {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+}
+
 /* 整卷模式切换（闭卷自测/核对精读）：与全站分段同款 —— L1 轨道 + 唯一蓝色滑块 */
 .mode-switch {
   display: inline-flex;

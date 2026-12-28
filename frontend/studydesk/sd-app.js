@@ -2203,7 +2203,7 @@ function renderBank() {
           <button class="pill-btn split-toggle-btn" onclick="toggleSplitLayout()">${state.splitLayout === 'split' ? '左题右解' : '居中单栏'}</button>
         </div>
       </div>
-      <div class="kbd-hint"><kbd>←</kbd>/<kbd>→</kbd> 或 <kbd>J</kbd>/<kbd>K</kbd> 切题 · <kbd>Space</kbd> 解析 · <kbd>A</kbd>-<kbd>D</kbd> / <kbd>1</kbd>-<kbd>4</kbd> 选答 · <kbd>M</kbd> 掌握 · <kbd>R</kbd> 重做 · <kbd>F</kbd> 收藏</div>
+      <div class="kbd-hint"><span class="kbd-g"><kbd>← →</kbd>切题</span><span class="kbd-g"><kbd>Space</kbd>解析</span><span class="kbd-g"><kbd>A–D</kbd>选答</span><span class="kbd-g"><kbd>M</kbd>掌握</span><span class="kbd-g"><kbd>R</kbd>重做</span><span class="kbd-g"><kbd>F</kbd>收藏</span></div>
     `;
     /* 整卷单题：与列表/精读同构 —— 卷头 + 题目区都装进同一张 exam-paper-sheet 卷子卡，
        浮动 dock（上一题/下一题）留在卡外 */
