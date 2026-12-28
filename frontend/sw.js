@@ -1,13 +1,13 @@
-const CACHE_NAME = "xiaowu-zhili-v1225";
+const CACHE_NAME = "xiaowu-zhili-v1227";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
   "/pearl.css?v=1b363cd3",
-  "/controls.css?v=0eea73bd",
+  "/controls.css?v=ab27b8b4",
   "/slider.js?v=22f4d107",
-  "/style.css?v=5a76977a",
+  "/style.css?v=484e50bd",
   "/page-misc.css?v=01a5323d",
   "/app.js?v=9ef535e7",
   "/config.js?v=2a246464",

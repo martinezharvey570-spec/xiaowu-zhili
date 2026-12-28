@@ -6987,7 +6987,7 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
 .school-search-wrap input, .school-search-wrap input:focus {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  padding: 10px 4px !important;
+  padding: 6px 4px !important;
   flex: 1 !important;
   min-width: 0 !important;
   width: 100% !important;
@@ -7002,7 +7002,7 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 0 !important;
-  padding: 10px 4px !important;
+  padding: 6px 4px !important;
   flex: 1 !important;
   min-width: 0 !important;
   width: 100% !important;
@@ -7021,7 +7021,7 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
 .search-box input:focus {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  padding: 10px 4px !important;
+  padding: 6px 4px !important;
   flex: 1 !important;
   min-width: 0 !important;
   width: 100% !important;
@@ -7036,7 +7036,7 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   border-radius: 0 !important;
-  padding: 10px 4px !important;
+  padding: 6px 4px !important;
   flex: 1 !important;
   min-width: 0 !important;
   width: 100% !important;
