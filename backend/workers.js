@@ -8256,7 +8256,10 @@ export default {
             const url = new URL(request.url);
             let path = url.pathname.replace(/\/+$/, "") || "/";
             if (!path.startsWith("/api")) path = "/api" + path;
-            await ensureKnowledgeBase(env);
+            // 仅知识库/AI 相关路由在入口等待 R2 知识库就绪；登录、通知、待办、课表等高频路由不再被冷启动加载阻塞
+            const kbFastPath = path.startsWith("/api/auth") || path === "/api/me"
+                || path.startsWith("/api/notices") || path.startsWith("/api/tasks") || path.startsWith("/api/schedule");
+            if (!kbFastPath) await ensureKnowledgeBase(env);
             if (path === "/api/health" && request.method === "GET") return await handleHealth(env, headers);
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
             const jwtSecret = secret(env, "JWT_SECRET", "");
