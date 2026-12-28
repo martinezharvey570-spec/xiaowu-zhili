@@ -94,7 +94,8 @@ xiaowu-zhili/
 │   ├── _headers          # Cloudflare Pages 静态资源长缓存与安全响应头规则
 │   ├── version.json      # Android 客户端在线检查更新清单
 │   ├── icon-192.png      # PWA / 桌面图标（192×192）
-│   └── icon-512.png      # PWA / 桌面图标（512×512）
+│   ├── icon-512.png      # PWA / 桌面图标（512×512）
+│   └── xiaowu-zhili.apk  # Android 伴侣应用安装包（托管于站点根目录，供 App 在线更新与官网下载）
 ├── backend/
 │   ├── workers.js        # Cloudflare Worker 后端（含 127 份内置校规库、AI 代理与 D1 接口）
 │   ├── wrangler.json     # 生产环境 Worker 配置（D1 绑定与运行变量）

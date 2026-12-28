@@ -8,8 +8,8 @@ node_modules/
 .wrangler/
 .dev.vars
 
-# 构建产物（APK 实际托管于站点根目录用于在线更新，不进源码仓库）
-*.apk
+# 构建产物（android/ 下 build_apk 产出的 APK 不入库；frontend/ 的 APK 是站点根目录的正式内容，正常入库）
+android/*.apk
 
 # Android 签名密钥与本地构建文件（仅本地保留，绝不入库）
 android/keystore.properties
