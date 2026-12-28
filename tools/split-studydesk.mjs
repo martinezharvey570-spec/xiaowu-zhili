@@ -82,22 +82,30 @@ const shell = `<!DOCTYPE html>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 <meta name="robots" content="noindex" />
-<title>自学讲义</title>
+<title>学业自习室</title>
 <script>
+  // 嵌入宿主页面时：提前打标，由 sd-theme-bridge.css 去掉自带的侧栏与顶栏
+  try {
+    if (window.parent !== window) document.documentElement.classList.add("sd-embedded");
+  } catch (e) {}
   // 同源 iframe：直接读宿主主题，避免首屏闪烁
   try {
     var t = localStorage.getItem("xz_theme");
     if (t === "dark") document.documentElement.setAttribute("data-theme", "dark");
   } catch (e) {}
 </script>
-<link rel="stylesheet" href="sd-core.css" />
-<link rel="stylesheet" href="sd-theme-bridge.css" />
+<!-- 共享材质源 pearl.css / controls.css 与宿主同一版本（T06：版本号随发布递增） -->
+<link rel="stylesheet" href="../pearl.css?v=1.200" />
+<link rel="stylesheet" href="sd-core.css?v=1.200" />
+<link rel="stylesheet" href="../controls.css?v=1.200" />
+<link rel="stylesheet" href="sd-theme-bridge.css?v=1.200" />
 </head>
 <body>
 ${bodyHtml.trim()}
 <script src="data/subjects.js"></script>
-<script src="sd-app.js"></script>
-<script src="sd-host.js"></script>
+<script src="../slider.js?v=1.200"></script>
+<script src="sd-app.js?v=1.200"></script>
+<script src="sd-host.js?v=1.200"></script>
 </body>
 </html>
 `;

@@ -78,6 +78,14 @@
 4. **可点击入口禁用凹陷阴影**：
    - 首页快捷入口 `.quick`、2×2 工具磁贴 `.home-tool-tile`、AI 欢迎项 `.welcome-item` 均使用 **Layer 3 轻凸珍珠玻璃**。
 
+### 6. 共享材质源与维护约定（玻璃重构 T01–T06）
+
+- **单一材质源**：`frontend/pearl.css`（L0–L4 变量与 `data-glass="1..4"` 组件 API）、`frontend/controls.css`（搜索/输入域/分段/滑块/胶囊/下拉/弹窗配方，零 `!important`）、`frontend/slider.js`（分段滑块引擎）。主站与自习室两份 HTML 引用**同一版本**的三件套，改动时三处版本号 + `sw.js` 缓存名一起递增。
+- **性能守则**：`backdrop-filter` 只允许出现在悬浮于滚动内容之上的表面（吸顶 header、固定侧栏/底栏、弹层、toast）。静态控件与长内容面（讲义/题卡/列表）一律不逐面模糊 —— 实测整卷滚动 17→60fps。
+- **嵌入自习室**：`sd-theme-bridge.css` 只做主题别名、材质映射（引用 `--pearl-*`）与嵌入布局/滚动协调，不自创色号、不重复定义 token。
+- **静态校验**：`node docs/glass/check.mjs gate out.json`（要求：共享样式零 `!important`、`!important` 总数 < 4971、双入口三件套同版本、`data-glass` 标记存在、缓存名已更新、无 `kb-mini-seg` / `#studyPage .search-box` 旧覆盖）。
+- **拆分脚本**：`tools/split-studydesk.mjs` 的入口模板已同步共享三件套与版本号；禁止对拆分后的源码直接重拆。
+
 ---
 
 ## 三、项目文件清单

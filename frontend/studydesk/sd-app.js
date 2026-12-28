@@ -2205,7 +2205,12 @@ function renderBank() {
       </div>
       <div class="kbd-hint"><kbd>←</kbd>/<kbd>→</kbd> 或 <kbd>J</kbd>/<kbd>K</kbd> 切题 · <kbd>Space</kbd> 解析 · <kbd>A</kbd>-<kbd>D</kbd> / <kbd>1</kbd>-<kbd>4</kbd> 选答 · <kbd>M</kbd> 掌握 · <kbd>R</kbd> 重做 · <kbd>F</kbd> 收藏</div>
     `;
-    container.innerHTML = `${inPaper?buildPaperMastheadHtml():''}${bankScopeBarHtml}<div class="focus-stage ${splitOn ? 'is-split-viewport' : ''}">${qBody}${dockHtml}</div>`;
+    /* 整卷单题：与列表/精读同构 —— 卷头 + 题目区都装进同一张 exam-paper-sheet 卷子卡，
+       浮动 dock（上一题/下一题）留在卡外 */
+    const focusStageHtml = `<div class="focus-stage ${splitOn ? 'is-split-viewport' : ''}">${qBody}</div>`;
+    container.innerHTML = inPaper
+      ? `<div class="exam-paper-sheet"><div class="exam-sheet-main">${buildPaperMastheadHtml()}${focusStageHtml}</div></div>${dockHtml}`
+      : `${bankScopeBarHtml}<div class="focus-stage ${splitOn ? 'is-split-viewport' : ''}">${qBody}${dockHtml}</div>`;
   } else if (inPaper) {
     const ps = getPaperState(state.chapter);
     const inExamUnsubmitted = ps.mode === 'exam' && !ps.submitted;

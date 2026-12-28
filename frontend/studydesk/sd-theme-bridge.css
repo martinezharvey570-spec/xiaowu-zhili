@@ -155,7 +155,6 @@ input[type="search"]:focus,
 .ov-stat-card,
 .ov-chap-card,
 .q-card,
-.split-pane,
 .exam-paper-sheet,
 .kb-sec-card,
 .bookHero,
@@ -188,16 +187,27 @@ input[type="search"]:focus,
 /* 单题/分栏对照（split-board）：整块是一张 L2 主卡，左右两栏为卡内平面分栏，
    修复「中间缺一大块卡片」（此前左右各自成卡、中缝露画布） */
 .focus-stage .split-board {
-  background: var(--pearl-l2-bg) !important;
-  box-shadow: var(--pearl-l2-shadow) !important;
-  border-radius: var(--r-card) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  background: var(--pearl-l2-bg);
+  box-shadow: var(--pearl-l2-shadow);
+  border-radius: var(--r-card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .focus-stage .split-board > .split-pane {
-  background: transparent !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+/* 整卷单题：卷头+题目区已装进 exam-paper-sheet 同一张卷子卡，
+   卡内 focus-stage / split-board 全部平面、高度随内容（与列表/精读观感一致） */
+.exam-paper-sheet .focus-stage.is-split-viewport {
+  height: auto;
+  min-height: 0;
+}
+.exam-paper-sheet .focus-stage .split-board {
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
 }
 
 /* 行式列表：底板一张 L2，条目全平，只用横线分隔。
