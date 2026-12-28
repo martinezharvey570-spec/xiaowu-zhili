@@ -126,6 +126,7 @@ xiaowu-zhili/
 |---|---|---|---|
 | 前端静态站点 | `frontend/` | Cloudflare Pages（Git 集成，构建输出目录 `/frontend`，无需构建命令） | push 到 `main` |
 | 后端 Worker | `backend/` | GitHub Actions 运行 `wrangler deploy` | push 涉及 `backend/**` |
+| 预发布 staging | `backend/staging/` | GitHub Actions 手动触发（`Deploy Staging Worker`）：`X-Staging-Key` 网关 + 独立 D1 库 `xiaowu-staging` + 复用 R2 知识库；需在 Actions Secrets 外由 Cloudflare 侧配置 `STAGING_ACCESS_KEY` / `JWT_SECRET` / `DEEPSEEK_API_KEY` | `workflow_dispatch` |
 
 ### 1. 前端（Cloudflare Pages）
 
