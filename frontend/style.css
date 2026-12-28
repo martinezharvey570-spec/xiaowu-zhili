@@ -16360,3 +16360,9 @@ html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
+
+/* 圆角宪章：L4 弹窗统一 26px（旧规则 14/20px 偏差） */
+dialog, dialog:not(#docDialog), dialog.wide-dialog, dialog.doc-dialog, dialog#docDialog.doc-dialog,
+dialog.task-dialog, dialog.spotlight-dialog, dialog.ui-modal-dialog, dialog.campus-tool-dialog, dialog.school-dialog {
+  border-radius: var(--r-modal) !important;
+}
