@@ -16,6 +16,12 @@
       "database_id": "0fe17a85-ccda-4d81-aafd-8496e7b42a95"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "KNOWLEDGE_R2",
+      "bucket_name": "xiaowu-knowledge"
+    }
+  ],
   "vars": {
     "ADMIN_DISPLAY_NAME": "管理员",
     "ADMIN_USERNAME": "admin",
