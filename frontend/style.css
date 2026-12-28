@@ -7046,8 +7046,8 @@ button.secondary:hover, button.outline:hover, .sched-btn-ghost:hover {
 .tag { backdrop-filter: blur(12px) saturate(180%); -webkit-backdrop-filter: blur(12px) saturate(180%); }
 .toolbar input, .xz-select { border-radius: 999px !important; }
 #schedulePage .sched-week-stepper {
-  backdrop-filter: blur(18px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(180%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.dark #schedulePage .sched-week-stepper {
   background: rgba(15, 23, 42, 0.56) !important;
@@ -7495,8 +7495,8 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
 @media (max-width: 960px) {
   .notice-card, .taskrow, .user-row, #knowledgeGrid .knowledge-card, .sched-lesson, .sched-clist-item, .welcome-item, .school-item {
     background: rgba(255, 255, 255, 0.72) !important;
-    backdrop-filter: blur(22px) saturate(200%) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(200%) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     border: 1px solid rgba(255, 255, 255, 0.90) !important;
     box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.04), 0 6px 20px -6px rgba(15, 23, 42, 0.08) !important;
   }
@@ -7694,15 +7694,15 @@ button.secondary, button.outline {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
   background: var(--pearl-l3-bg) !important;
-  backdrop-filter: blur(18px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
 }
 .sched-btn-ghost {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .pill:not(.active) {
   border: 0 !important;
@@ -7716,8 +7716,8 @@ button.secondary, button.outline {
 .pill-btn:not(.active) {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .quick, .bubble-tools button, .todo-action-btn, .icon-btn, .chat-top-actions button, .sched-m-ibtn:not(.is-primary), .sched-step-btn, .dialoghead button, .doc-tool-btn, .doc-m-btn:not(.is-ai), #schedulePage .sched-week-chip:not(.on), #schedulePage .sched-date-chip:not(.on):not(.today) {
   border: 0 !important;
@@ -7737,15 +7737,15 @@ html.dark button.secondary, html.dark button.outline {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
   background: var(--pearl-l3-bg) !important;
-  backdrop-filter: blur(18px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
 }
 html.dark .sched-btn-ghost {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.dark .pill:not(.active) {
   border: 0 !important;
@@ -7759,8 +7759,8 @@ html.dark .pill:not(.active) {
 html.dark .pill-btn:not(.active) {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, html.dark .icon-btn, html.dark .chat-top-actions button, html.dark .sched-m-ibtn:not(.is-primary), html.dark .sched-step-btn, html.dark .dialoghead button, html.dark .doc-tool-btn, html.dark .doc-m-btn:not(.is-ai), html.dark #schedulePage .sched-week-chip:not(.on), html.dark #schedulePage .sched-date-chip:not(.on):not(.today) {
   border: 0 !important;
@@ -7776,15 +7776,15 @@ html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, ht
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
   background: rgba(226, 232, 240, 0.46) !important;
-  backdrop-filter: blur(18px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.88), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
 }
 .sched-d-seg, .sched-m-seg, .ai-seg {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.dark .sched-week-stepper {
   background: rgba(15, 23, 42, 0.52) !important;
@@ -7944,8 +7944,8 @@ html.dark .bubble, html.dark .bubble.msg-ai, html.dark .welcome-bubble {
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.70) 0%, rgba(241, 245, 249, 0.52) 100%) !important;
-  backdrop-filter: blur(18px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 html.dark .welcome-item {
   background: linear-gradient(155deg, rgba(30, 41, 59, 0.68) 0%, rgba(15, 23, 42, 0.56) 100%) !important;
@@ -7975,13 +7975,13 @@ html.dark .ask .ask-input-wrap {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 14px 38px -8px rgba(0, 0, 0, 0.50) !important;
 }
 .sched-clist-item {
-  backdrop-filter: blur(26px) saturate(210%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(210%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .school-item {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(243, 247, 255, 0.56) 100%) !important;
-  backdrop-filter: blur(26px) saturate(210%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(210%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.03), 0 0 0 1px rgba(255, 255, 255, 0.72), 0 12px 30px -8px rgba(15, 23, 42, 0.09) !important;
 }
 html.dark .school-item {
@@ -7992,8 +7992,8 @@ html.dark .school-item {
   border-radius: 999px !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(195%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(195%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(15, 23, 42, 0.08), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
 }
 .xz-select.open .xz-select-btn, .xz-select.open .xz-select-trigger {
@@ -8544,8 +8544,8 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .welcome-bubble .welcome-bubble-
   background: linear-gradient(180deg,rgba(255,255,255,.94),rgba(237,243,253,.82)) !important;
   border: 1px solid rgba(59,130,246,.16) !important;
   box-shadow: inset 0 1px 0 rgba(255,255,255,.96), 0 3px 9px rgba(15,23,42,.045) !important;
-  backdrop-filter: blur(16px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 .mini-chips button:hover, .quick-tags button:hover, .filter-chip:hover, .filter-chips button:hover {
   border-color: rgba(37,99,235,.34) !important;
@@ -8688,8 +8688,8 @@ body.on-ai-page #messages .welcome-item {
   border: 0 !important;
   background-clip: padding-box !important;
   -webkit-background-clip: padding-box !important;
-  backdrop-filter: blur(18px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(190%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(15, 23, 42, 0.05), 0 6px 16px -4px rgba(15, 23, 42, 0.06) !important;
   transition: transform 0.18s var(--lg-spring, ease), box-shadow 0.18s ease !important;
   overflow: visible;
@@ -12857,8 +12857,8 @@ main > header #globalSearchBtn.global-search-trigger {
   transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease !important;
 }
 #desktopSidebarToggle.desktop-rail-toggle, #docDialog #closeDocDialog, #docDialog .doc-m-btn:not(.is-ai) {
-  backdrop-filter: blur(20px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(185%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease !important;
 }
 dialog .dialoghead button {
@@ -13006,8 +13006,8 @@ html.dark #sidebar .nav.active, html.dark .mobile-tabbar .tab-item.active { colo
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
-  backdrop-filter: blur(16px) saturate(140%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(140%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   box-shadow: var(--pearl-l1-shadow) !important;
   color: var(--ink) !important;
   transition: background 0.22s ease, box-shadow 0.22s cubic-bezier(0.32, 0.72, 0.25, 1) !important;
@@ -13209,16 +13209,16 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
 .welcome, .home-sched-strip, .panel, .stats article, .notice-card, #knowledgeGrid .knowledge-card, #knowledgeGrid .knowledge-card:last-child, .sched-d-header, .sched-d-right-panel, .sched-today-card, .sched-matrix-card, .sched-manage-card, .sched-tt-card, #schedulePage .sched-hero, #schedulePage .sched-hero.empty, #messages .bubble.msg-ai, body.on-ai-page #messages > .bubble-wrap.msg-ai > .bubble.msg-ai, body.on-ai-page #messages > .bubble-wrap.msg-ai > .welcome-bubble, #analyticsPage .panel, #analyticsPage .stats article, .campus-tool-page .panel, .campus-tool-page .ct-card, html.dark .welcome, html.dark .home-sched-strip, html.dark .panel, html.dark .stats article, html.dark .notice-card, html.dark .knowledge-card, html.dark .sched-d-header, html.dark .sched-d-right-panel, html.dark .sched-today-card, html.dark .sched-matrix-card, html.dark .sched-manage-card, html.dark .sched-tt-card, html.dark #schedulePage .sched-hero, html.dark #schedulePage .sched-hero.empty, html.dark #messages .bubble.msg-ai, html.dark body.on-ai-page #messages > .bubble-wrap.msg-ai > .bubble.msg-ai, html.dark body.on-ai-page #messages > .bubble-wrap.msg-ai > .welcome-bubble, html.dark #analyticsPage .panel, html.dark #analyticsPage .stats article, html.dark .campus-tool-page .panel, html.dark .campus-tool-page .ct-card, html.dark #knowledgeGrid .knowledge-card, html.dark #knowledgeGrid .knowledge-card:last-child {
   border-radius: var(--r-card) !important;
   background: var(--pearl-l2-bg) !important;
-  backdrop-filter: blur(26px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(165%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 0 !important;
   box-shadow: var(--pearl-l2-shadow) !important;
 }
 .taskrow, .user-row, .sched-lesson, .sched-sub-card.is-accent, html.dark .taskrow, html.dark .user-row, html.dark .sched-lesson, html.dark .sched-sub-card.is-accent {
   border-radius: 20px !important;
   background: var(--pearl-l2-bg) !important;
-  backdrop-filter: blur(24px) saturate(165%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(165%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 0 !important;
   box-shadow: var(--pearl-l2-shadow) !important;
 }
@@ -16160,8 +16160,8 @@ dialog .dialoghead > button:last-child:hover,
   border-radius: var(--r-card);
   background: var(--pearl-l3-bg);
   box-shadow: var(--pearl-l3-shadow);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }.study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
 .study-bar .cat-pills { margin-bottom: 0; }
 .study-bar .search-box { flex: 1 1 auto; min-width: 0; }
@@ -16343,4 +16343,20 @@ html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
 @media (prefers-reduced-motion: reduce) {
   .study-spinner { animation: none; }
   #studyFrame { transition: none; }
+}
+
+/* =========================================================
+   性能守则：静态（非吸顶/非固定）控件的背景是静止画布，
+   backdrop-filter 没有视觉增益却让滚动每帧重采样 —— 全部关闭。
+   保留模糊的只有悬浮在滚动内容之上的表面：吸顶 header、
+   固定侧栏/底栏、弹层、toast。
+   ========================================================= */
+.pill-btn, .pill-btn.active, .outline, .secondary, .xz-select-trigger, .xz-select-menu,
+.search-box, .school-search-wrap, .ai-seg, .seg, .doc-font-group, .doc-m-font-seg,
+.toolbar select, .toolbar input[type="search"], .toolbar input[type="text"], textarea,
+.study-aa-btn, .desktop-rail-toggle, .sched-date-chip, .sched-week-chip,
+.sched-link-btn, .doc-m-btn.is-ai, .ai-btn, .sched-ai-wb-add,
+.exam-mode-bar, .self-grade-bar, .sched-m-sticky, .top-progress {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }

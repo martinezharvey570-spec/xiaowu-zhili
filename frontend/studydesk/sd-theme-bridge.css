@@ -479,6 +479,9 @@ html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); pad
 /* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 html.sd-embedded .toast { top: 14px; }
 
+/* 整卷模式条随内容滚动（非吸顶），背景是静止画布 —— 不加模糊（滚动性能） */
+.exam-mode-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
 /* 筛选与排序浮层不加灰色遮罩（需要看着题列表调整条件）；答题卡等其他浮层仍正常压暗 */
 #backdrop.no-dim { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
