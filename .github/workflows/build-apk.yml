@@ -78,6 +78,7 @@ jobs:
           "
 
       - name: Commit & push APK update
+        # 注意：机器人提交消息里不要带任何 CI 跳过指令，否则 Cloudflare Pages 会跳过构建，新 APK 不会部署到站点
         run: |
           cd ..
           git config user.name "github-actions[bot]"
