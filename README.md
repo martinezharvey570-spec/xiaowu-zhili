@@ -142,7 +142,8 @@ xiaowu-zhili/
 ### 1. 前端（Cloudflare Pages）
 
 - Pages 项目 `frontend-code-for-the-school-administration` 已绑定本仓库，生产分支 `main`，构建输出目录 `/frontend`，自定义域名 `messageweb.xyz`
-- 发版提醒：每次改前端记得同步更新 `index.html` 的 `?v=x.xxx` 与 `sw.js` 的 `CACHE_NAME` / `ASSETS`，确保浏览器与 PWA 立即拉取最新资源
+- 发版提醒：每次改前端记得同步更新 `index.html` 的 `?v=x.xxx` 与 `sw.js` 的 `CACHE_NAME` / `CORE_ASSETS` / `OPTIONAL_ASSETS`，确保浏览器与 PWA 立即拉取最新资源；按需加载分包（`app-tools.js` / `app-sched-ui.js` / `app-schools.js`）在 `app.js` 内以 `?v=` 引用，同时列入 `sw.js` 的 `OPTIONAL_ASSETS` 与 `_headers` 长缓存
+- 首页摘要开关（T2c 试用，默认关闭）：访问 `/?home_summary=1` 或在控制台执行 `localStorage.setItem("xz_home_summary","1")` 后刷新启用（`=0` 或 URL `?home_summary=0` 关闭）；旧后端 404/405/501 时本会话自动回退一次 `/api/sync/boot`
 - `config.js` 中 `API_BASE` 指向后端：`https://api.messageweb.xyz/api`
 
 ### 2. 后端（Cloudflare Workers + D1）
@@ -165,6 +166,7 @@ Worker 运行变量说明：
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` / `ADMIN_DISPLAY_NAME` | 变量 / Secret | 否 | 初始管理员账号（默认 `admin` / `系统管理员`） |
 | `AI_BASE_URL` / `AI_MODEL` / `AI_API_KEY` | 变量 / Secret | 否 | 自定义模型网关地址、默认模型及备用 Key |
 | `DEMO_SEED` / `DEMO_USERNAME` / `DEMO_PASSWORD` | 变量 / Secret | 否 | 演示数据开关与演示学生账号 |
+| `SCHEMA_MIGRATED` | 变量 | 否 | 设为 `1` 时请求路径不再建表/补写管理员与演示数据，仅读取 `schema_meta.version` 做诊断（默认未开启，行为与旧版一致）。启用前须先在目标库执行 `backend/migrations/0001_init.sql`（`wrangler d1 migrations apply DB --remote`）与 `node backend/scripts/seed-initial.mjs …` 生成的初始数据 SQL（`wrangler d1 execute DB --remote --file …`）；生产启用需独立授权与 D1 备份 |
 
 ### 3. 部署自检
 
@@ -181,14 +183,17 @@ Worker 运行变量说明：
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| `GET` | `/api/health` | 公开 | 部署健康检查 |
+| `GET` | `/api/health` | 公开 | 部署健康检查（完整诊断，首次会加载知识库） |
+| `GET` | `/api/status` | 公开 | 轻量运行状态（`ai_configured` / `ai_name` / `database_configured` / `jwt_configured`；不初始化知识库、不查 D1） |
+| `POST` | `/api/sync/boot` | 登录 | 旧版首屏聚合（一次鉴权并行读 me / notices / tasks / schedule；旧客户端继续使用） |
+| `POST` | `/api/sync/home` | 登录 | 首页摘要（`me` / `stats` / `recentNotices` 最新 3 条短摘要 / `schedule` / `partial`；统计口径与旧列表一致：通知 LIMIT 200、待办 LIMIT 500） |
 | `POST` | `/api/auth/register` / `/api/auth/login` | 公开 | 注册 / 登录并签发 JWT |
 | `GET` / `PATCH` | `/api/me` | 登录 | 获取个人信息 / 修改显示姓名与密码 |
-| `GET` / `POST` / `PATCH` / `DELETE` | `/api/notices` | 登录 / 管理员 | 通知公告查询、发布、编辑与删除 |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/notices` | 登录 / 管理员 | 通知公告查询、发布、编辑与删除；`GET /api/notices/:id` 按 id 取通知原文（首页摘要 AI 解读前按需补取） |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/tasks`（含 `/batch`、`/complete-all`、`/completed`） | 登录 | 个人待办增删改、批量导入与状态清理 |
 | `GET` / `POST` / `DELETE` | `/api/knowledge` | 登录 / 管理员 | 校规制度库检索与自定义补充制度管理 |
 | `GET` / `PUT` | `/api/schedule` | 登录 | 个人超级课表同步读写 |
-| `GET` / `PUT` | `/api/study/sync` | 登录 | 学业自习室做题进度整包同步（`rev` 单调递增；`base_rev` 落后返回 `{conflict:true, rev, records}`；上限 480KB） |
+| `GET` / `PUT` | `/api/study/sync` | 登录 | 学业自习室做题进度整包同步（`rev` 单调递增；`base_rev` 落后返回 `{conflict:true, rev, records}`；上限 480KB；GET 返回 `ETag: "sd-<rev>"`，客户端确认本地有该账号该 rev 完整副本时带 `If-None-Match` 可得 304 且不读取 records） |
 | `POST` | `/api/ai/ask` | 登录 | AI 校务指南 SSE 流式问答（支持图片/联网/续写） |
 | `GET` / `PATCH` | `/api/users` | 管理员 | 用户列表与角色权限管理 |
 | `GET` | `/api/stats` | 管理员 | 平台运行概览与校务治理统计洞察 |

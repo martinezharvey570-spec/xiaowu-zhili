@@ -43,7 +43,8 @@ async function withConditionalCache(request, response) {
     const ct = response.headers.get("content-type") || "";
     if (!ct.includes("application/json")) return response;
     const text = await response.text();
-    const etag = etagOf(text);
+    /* T2d：处理器已给出显式 ETag（如 /api/study/sync 的 "sd-<rev>"）时保留，避免整包哈希覆盖 */
+    const etag = response.headers.get("ETag") || etagOf(text);
     const h = new Headers(response.headers);
     h.set("ETag", etag);
     h.set("Cache-Control", "private, no-cache"); // 浏览器可缓存但每次回源校验（带 If-None-Match）
@@ -296,6 +297,8 @@ async function ensureAdmin(env) {
 let bootSeeded = false;
 let bootPromise = null;
 let schemaInitialized = false;
+/* T2d：部署迁移版本（backend/migrations/0001_init.sql 写入 schema_meta.version） */
+const SCHEMA_VERSION = 1;
 
 // 通知列表短 TTL 内存缓存（隔离实例级，20 秒）：/api/sync/boot 与 /api/notices 高频读取不再每次打 D1；通知写操作即时失效
 let __noticesListCache = null;
@@ -399,6 +402,20 @@ async function seed(env) {
     if (bootSeeded) return;
     if (bootPromise) return bootPromise;
     bootPromise = (async () => {
+    if (String(env.SCHEMA_MIGRATED || "") === "1") {
+        /* T2d：表结构/管理员/演示数据由部署迁移负责（backend/migrations + scripts/seed-initial.mjs）。
+           请求路径不再建表、不再补写演示数据，仅做一次轻量版本诊断；版本不匹配只告警不阻断读请求。 */
+        try {
+            const meta = await env.DB.prepare("SELECT value FROM schema_meta WHERE key='version'").first();
+            const ver = Number(meta && meta.value);
+            if (!Number.isFinite(ver) || ver < SCHEMA_VERSION) {
+                console.warn("[schema] migration version mismatch: expected >= " + SCHEMA_VERSION + ", got " + (meta ? meta.value : "none") + "; apply backend/migrations before enabling SCHEMA_MIGRATED");
+            }
+        } catch (e) {
+            console.warn("[schema] schema_meta missing (apply backend/migrations): " + (e && e.message ? e.message : e));
+        }
+        return;
+    }
     await ensureSchema(env);
     await ensureAdmin(env);
 
@@ -5513,13 +5530,28 @@ async function handleStudyRoutes(reqCtx) {
     const u = await getUser(request, env);
 
     if (request.method === "GET") {
+        /* T2d：按账号 rev 的条件 GET —— 客户端在确认本地确有该账号该 rev 的完整副本时带 If-None-Match: "sd-<rev>"；
+           rev 未变化时只查 rev 列即返回 304，不读取/不解析完整 records，也不传输正文。 */
+        const inm = request.headers.get("If-None-Match") || "";
+        const head = await env.DB.prepare("SELECT rev FROM study_sync WHERE user_id=?").bind(u.id).first();
+        if (!head) return json({ rev: 0, records: {}, updated_at: "" }, 200, headers);
+        const rev = Number(head.rev) || 0;
+        const etag = '"sd-' + rev + '"';
+        if (inm && inm.split(",").some(t => t.trim() === etag)) {
+            const h304 = new Headers(headers);
+            h304.set("ETag", etag);
+            h304.set("Cache-Control", "private, no-cache");
+            return new Response(null, { status: 304, headers: h304 });
+        }
         const row = await env.DB.prepare(
             "SELECT records, rev, updated_at FROM study_sync WHERE user_id=?"
         ).bind(u.id).first();
         if (!row) return json({ rev: 0, records: {}, updated_at: "" }, 200, headers);
         let records = {};
         try { records = JSON.parse(row.records || "{}") || {}; } catch { records = {}; }
-        return json({ rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }, 200, headers);
+        const h = new Headers(headers);
+        h.set("ETag", '"sd-' + (Number(row.rev) || 0) + '"');
+        return new Response(JSON.stringify({ rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }), { status: 200, headers: h });
     }
 
     // PUT
@@ -5625,7 +5657,8 @@ async function handleSyncRoutes(reqCtx) {
         const u = await getUser(request, env);
         const partial = [];
         const [recentP, statsP, schedP] = await Promise.allSettled([
-            env.DB.prepare("SELECT n.*, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
+            /* recentNotices 只带短摘要（前 120 字）；正文通过 GET /api/notices/:id 按需补取 */
+            env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
             (async () => {
                 const nRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first();
                 const tRows = await env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id).all();
@@ -5845,6 +5878,17 @@ async function handleNoticeRoutes(reqCtx) {
             }
 
             const noticeMatch = path.match(/^\/api\/notices\/(\d+)$/);
+
+            if (noticeMatch && request.method === "GET") {
+                /* T2c：按 id 取通知原文（首页摘要只带短内容；AI 解读/编辑前按需补取完整正文） */
+                await getUser(request, env);
+                const id = parsePositiveInt(noticeMatch[1]);
+                const row = await env.DB.prepare(
+                    "SELECT n.*, COALESCE(u.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users u ON u.id=n.publisher_id WHERE n.id=?"
+                ).bind(id).first();
+                if (!row) throw err("通知不存在", 404);
+                return json(row, 200, headers);
+            }
 
             if (noticeMatch && request.method === "PATCH") {
                 const u = await getUser(request, env);

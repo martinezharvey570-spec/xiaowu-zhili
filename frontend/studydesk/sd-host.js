@@ -41,6 +41,34 @@
   function setRev(v) {
     try { localStorage.setItem(SYNC_KEY, String(v | 0)); } catch (e) {}
   }
+  /* T2d：条件 GET 仅在“本地确有当前账号该 rev 的完整副本”时启用；切账号必须全量恢复 */
+  var OWNER_KEY = "sd_cloud_owner";
+  var VERIFIED_KEY = "sd_cloud_verified";
+  function tokenSub(token) {
+    try {
+      var part = String(token || "").split(".")[1] || "";
+      part = part.replace(/-/g, "+").replace(/_/g, "/");
+      while (part.length % 4) part += "=";
+      var payload = JSON.parse(atob(part));
+      return payload && payload.sub !== undefined ? String(payload.sub) : "";
+    } catch (e) { return ""; }
+  }
+  function getOwner() { try { return localStorage.getItem(OWNER_KEY) || ""; } catch (e) { return ""; } }
+  function setOwner(v) { try { if (v) localStorage.setItem(OWNER_KEY, v); else localStorage.removeItem(OWNER_KEY); } catch (e) {} }
+  function getVerifiedRev() { try { return parseInt(localStorage.getItem(VERIFIED_KEY) || "-1", 10); } catch (e) { return -1; } }
+  function setVerifiedRev(v) { try { localStorage.setItem(VERIFIED_KEY, String(v | 0)); } catch (e) {} }
+  function clearVerified() { try { localStorage.removeItem(VERIFIED_KEY); } catch (e) {} }
+  function resetLocalStudyForAccountSwitch() {
+    /* 切账号：清掉上一账号留在本机的学习记录与同步 rev，随后从新账号服务端全量恢复 */
+    try { localStorage.removeItem(window.STORAGE_KEY); } catch (e) {}
+    window.allRecords = {};
+    setRev(0);
+    clearVerified();
+    lastPushedJSON = "";
+    if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
+    if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
+    log("account switched: local study records cleared for full restore");
+  }
 
   /* ---------- 主题 ---------- */
   function applyTheme(dark) {
@@ -60,6 +88,7 @@
   function apiFetch(path, opt) {
     opt = opt || {};
     var headers = { "Content-Type": "application/json" };
+    if (opt.headers) for (var hk in opt.headers) if (Object.prototype.hasOwnProperty.call(opt.headers, hk)) headers[hk] = opt.headers[hk];
     if (cfg.token) headers.Authorization = "Bearer " + cfg.token;
     return fetch(cfg.apiBase + path, {
       method: opt.method || "GET",
@@ -100,13 +129,19 @@
     if (!cfg.enabled || pulling) return Promise.resolve();
     pulling = true;
     status("syncing");
-    return apiFetch("/study/sync")
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)); })
+    var sub = tokenSub(cfg.token);
+    var canConditional = !!sub && getOwner() === sub && getRev() > 0 && getVerifiedRev() === getRev();
+    return apiFetch("/study/sync", canConditional ? { headers: { "If-None-Match": '"sd-' + getRev() + '"' } } : null)
+      .then(function (r) {
+        if (r.status === 304) return { __notModified: true };
+        return r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status));
+      })
       .then(function (data) {
+        if (data && data.__notModified) { status("synced"); return; }
         var serverRev = (data && data.rev) | 0;
         var localRev = getRev();
         var serverRecs = (data && data.records) || {};
-        if (!Object.keys(serverRecs).length) { setRev(serverRev); status("synced"); return; }
+        if (!Object.keys(serverRecs).length) { setRev(serverRev); setVerifiedRev(serverRev); status("synced"); return; }
         if (serverRev > localRev) {
           var merged = mergeRecords(serverRecs, window.allRecords || {});
           window.allRecords = merged;
@@ -118,6 +153,8 @@
           if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
           log("pulled rev", serverRev, "orig saveRecords kept:", !!orig);
         }
+        // 完整 GET 成功后本地必含该 rev 的全部服务端记录，后续同 rev 可走 304
+        setVerifiedRev(serverRev);
         status("synced");
       })
       .catch(function (e) { status("offline", String(e && e.message || e)); })
@@ -139,7 +176,7 @@
           window.allRecords = mergeRecords(data.records, window.allRecords || {});
           try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(window.allRecords)); } catch (e) {}
         }
-        if (data && typeof data.rev === "number") setRev(data.rev);
+        if (data && typeof data.rev === "number") { setRev(data.rev); setVerifiedRev(data.rev); }
         lastPushedJSON = json;
         status("synced");
       })
@@ -417,9 +454,17 @@
     var d = ev && ev.data;
     if (!d || typeof d !== "object") return;
     if (d.type === "xz-init") {
+      var prevToken = cfg.token;
       cfg.token = d.token || "";
       cfg.apiBase = d.apiBase || "/api";
       cfg.enabled = !!cfg.token;
+      if (prevToken !== cfg.token) lastPushedJSON = "";
+      var sub = tokenSub(cfg.token);
+      if (cfg.enabled && sub) {
+        var owner = getOwner();
+        if (owner && owner !== sub) resetLocalStudyForAccountSwitch();
+        setOwner(sub);
+      }
       if (typeof d.dark === "boolean") applyTheme(d.dark);
       hookSaveRecords();
       hookApp();
@@ -434,6 +479,7 @@
       cfg.enabled = false;
       clearTimeout(pushTimer);
       setRev(0);
+      clearVerified();
       status("local-only");
     } else if (d.type === "xz-flush") {
       clearTimeout(pushTimer);

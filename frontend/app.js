@@ -9,10 +9,11 @@ const home_snap_last_key = "xz_home_snap_last";
 
 function save_home_snap() {
   if (!me) return;
+  const __c = __summary_counts();
   const snap = JSON.stringify({
-    n: notices.length,
-    p: tasks.filter(t => t.status === "pending").length,
-    d: tasks.filter(t => t.status === "completed").length,
+    n: __c.notices,
+    p: __c.pending,
+    d: __c.done,
     uid: me?.id || 0,
     at: Date.now()
   });
@@ -52,6 +53,115 @@ let token = localStorage.getItem("xz_token") || "",
 
 /* T1.5：隐藏页延迟渲染 —— enter/refresh 只绘当前页；数据变化时把未显示的页标脏，进入该页时再绘（数据层始终完整） */
 const __lazyDirty = { notices: true, tasks: true, homeStrip: true };
+
+/* ===== T2c：首页摘要模式（开关试用，默认关闭；?home_summary=1 或 localStorage.xz_home_summary=1 开启） =====
+   摘要（homeSummary）与完整集合（notices / tasks）分开存储；只有进入通知/待办/课表/AI/搜索、或发生写入时才按需加载完整列表 */
+let homeSummary = null;
+let noticesFullLoaded = false;
+let tasksFullLoaded = false;
+let __summaryUnsupported = false; // 旧后端明确 404/405/501 时本会话只回退一次到 /sync/boot
+let __summaryListsPromise = null;
+function home_summary_enabled() {
+  try {
+    const q = new URLSearchParams(location.search).get("home_summary");
+    if (q === "1") return true;
+    if (q === "0") return false;
+    return localStorage.getItem("xz_home_summary") === "1";
+  } catch { return false; }
+}
+function summary_mode_active() { return home_summary_enabled() && !__summaryUnsupported; }
+function __summary_needs_notices() { return summary_mode_active() && !noticesFullLoaded; }
+function __summary_needs_tasks() { return summary_mode_active() && !tasksFullLoaded; }
+function __summary_counts() {
+  if (homeSummary && homeSummary.stats) {
+    const st = homeSummary.stats;
+    return { notices: Number(st.notices) || 0, pending: Number(st.pendingTasks) || 0, done: Number(st.doneTasks) || 0 };
+  }
+  const pending = tasks.filter(t => t.status === "pending").length;
+  return { notices: notices.length, pending, done: tasks.filter(t => t.status === "completed").length };
+}
+function __home_recent_list() {
+  if (noticesFullLoaded) return notices.slice(0, 3);
+  if (homeSummary && Array.isArray(homeSummary.recentNotices)) return homeSummary.recentNotices.slice(0, 3);
+  return [];
+}
+function __sync_summary_from_loaded_lists() {
+  if (!homeSummary || !homeSummary.stats) return;
+  if (noticesFullLoaded) {
+    homeSummary.recentNotices = notices.slice(0, 3);
+    homeSummary.stats.notices = Math.min(notices.length, 200);
+  }
+  if (tasksFullLoaded) {
+    const pending = tasks.filter(t => t.status === "pending").length;
+    const done = tasks.filter(t => t.status === "completed").length;
+    homeSummary.stats.tasks = pending + done;
+    homeSummary.stats.pendingTasks = pending;
+    homeSummary.stats.doneTasks = done;
+  }
+}
+function ensure_notices_full() {
+  if (noticesFullLoaded || !summary_mode_active()) return Promise.resolve(notices);
+  __summaryListsPromise = __summaryListsPromise || {};
+  if (__summaryListsPromise.notices) return __summaryListsPromise.notices;
+  const pr = api("/notices").then(arr => {
+    if (!Array.isArray(arr)) throw new Error("通知列表格式异常");
+    notices = arr; noticesFullLoaded = true; __lazyDirty.notices = true;
+    __sync_summary_from_loaded_lists();
+    return notices;
+  }).finally(() => { if (__summaryListsPromise && __summaryListsPromise.notices === pr) __summaryListsPromise.notices = null; });
+  __summaryListsPromise.notices = pr;
+  return pr;
+}
+function ensure_tasks_full() {
+  if (tasksFullLoaded || !summary_mode_active()) return Promise.resolve(tasks);
+  __summaryListsPromise = __summaryListsPromise || {};
+  if (__summaryListsPromise.tasks) return __summaryListsPromise.tasks;
+  const pr = api("/tasks").then(arr => {
+    if (!Array.isArray(arr)) throw new Error("待办列表格式异常");
+    tasks = arr; tasksFullLoaded = true; __lazyDirty.tasks = true;
+    __sync_summary_from_loaded_lists();
+    return tasks;
+  }).finally(() => { if (__summaryListsPromise && __summaryListsPromise.tasks === pr) __summaryListsPromise.tasks = null; });
+  __summaryListsPromise.tasks = pr;
+  return pr;
+}
+window.ensure_summary_lists = async () => {
+  if (!summary_mode_active()) return;
+  const jobs = [];
+  if (!noticesFullLoaded) jobs.push(ensure_notices_full().catch(() => {}));
+  if (!tasksFullLoaded) jobs.push(ensure_tasks_full().catch(() => {}));
+  if (jobs.length) await Promise.all(jobs);
+};
+function __load_notices_page() {
+  __lazyDirty.notices = false;
+  const box = $("noticeCards");
+  if (box) box.innerHTML = '<div class="panel empty">正在加载完整通知列表…</div>';
+  /* 通知页的“已在待办”按钮状态依赖 tasks，一并补齐（失败不阻塞通知显示） */
+  const jobs = [ensure_notices_full()];
+  if (summary_mode_active() && !tasksFullLoaded) jobs.push(ensure_tasks_full().catch(() => {}));
+  Promise.all(jobs).then(() => { if (cur_page === "notices") render_notices(); }).catch(err => {
+    if (cur_page === "notices" && box) box.innerHTML = `<div class="panel empty">通知列表加载失败：${esc((err && err.message) || "网络异常")} <button type="button" class="outline" onclick="window.xz_retry_notices&&window.xz_retry_notices()">重试</button></div>`;
+  });
+}
+window.xz_retry_notices = () => { if (__summary_needs_notices()) __load_notices_page(); else { __lazyDirty.notices = true; render_notices(); } };
+function __load_tasks_page() {
+  __lazyDirty.tasks = false;
+  const box = $("taskList");
+  if (box) box.innerHTML = '<div class="empty">正在加载完整待办列表…</div>';
+  ensure_tasks_full().then(() => { if (cur_page === "tasks") render_tasks(); }).catch(err => {
+    if (cur_page === "tasks" && box) box.innerHTML = `<div class="empty">待办列表加载失败：${esc((err && err.message) || "网络异常")} <button type="button" class="outline" onclick="window.xz_retry_tasks&&window.xz_retry_tasks()">重试</button></div>`;
+  });
+}
+window.xz_retry_tasks = () => { if (__summary_needs_tasks()) __load_tasks_page(); else { __lazyDirty.tasks = true; render_tasks(); } };
+window.load_tasks = async () => {
+  /* 供 AI/工具写入待办后刷新完整列表与首页摘要（原代码只检测 typeof load_tasks） */
+  if (!token) return;
+  try {
+    tasks = await api("/tasks"); tasksFullLoaded = true; __lazyDirty.tasks = true;
+    __sync_summary_from_loaded_lists();
+    render_tasks(); render_home();
+  } catch (e) {}
+};
 
 let chat_restored = false;
 
@@ -472,6 +582,10 @@ function handle_session_expired(manual = false) {
   me = null;
   notices = [];
   tasks = [];
+  homeSummary = null;
+  noticesFullLoaded = false;
+  tasksFullLoaded = false;
+  __summaryListsPromise = null;
   clear_saved_auth(manual);
   chat_history = [];
   active_chat_session_id = "";
@@ -972,9 +1086,15 @@ function go(p) {
   document.querySelectorAll(".xz-select.open").forEach(s => s.classList.remove("open"));
   if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
   window.scrollTo(0, 0);
-  /* T1.5：进入页面时补绘隐藏期间标脏的内容 */
-  if (p === "notices" && __lazyDirty.notices) render_notices();
-  if (p === "tasks" && __lazyDirty.tasks) render_tasks();
+  /* T1.5/T2c：进入页面时补绘；摘要模式下通知/待办进入页面才拉完整列表（带加载占位与重试） */
+  if (p === "notices") {
+    if (__summary_needs_notices()) __load_notices_page();
+    else if (__lazyDirty.notices) render_notices();
+  }
+  if (p === "tasks") {
+    if (__summary_needs_tasks()) __load_tasks_page();
+    else if (__lazyDirty.tasks) render_tasks();
+  }
   if (p === "home" && __lazyDirty.homeStrip && typeof render_home_schedule_strip === "function") {
     render_home_schedule_strip();
     __lazyDirty.homeStrip = false;
@@ -984,6 +1104,8 @@ function go(p) {
     ensure_chat_restored();
     check_ai();
     refresh_kb_health();
+    /* T2c：AI 页的工具舱/待办解读需要完整通知与待办，进入时按需补齐 */
+    window.ensure_summary_lists?.();
     setTimeout(() => {
       sync_hot_nav();
       sync_scroll_btn(false);
@@ -995,6 +1117,7 @@ function go(p) {
   if (p === "schedule") {
     if (typeof bind_schedule_events === "function") bind_schedule_events();
     if (typeof render_schedule_all === "function") render_schedule_all();
+    window.ensure_sched_ui?.();
   }
   if (p === "parser" && typeof window.init_parser_page === "function") window.init_parser_page();
   if (p === "academic" && typeof window.init_academic_page === "function") window.init_academic_page();
@@ -1096,23 +1219,62 @@ async function enter(isBoot = false) {
   api_prefetch.clear();
   __checkAiAt = 0;
   __checkKbAt = 0;
+  homeSummary = null;
+  notices = [];
+  tasks = [];
+  noticesFullLoaded = false;
+  tasksFullLoaded = false;
+  __summaryListsPromise = null;
   try {
-    // XW-Sync 并行聚合：一次往返拿回 me + notices + tasks + schedule（服务端 Promise.all 并行扇出）
     let boot = null;
-    try {
-      boot = await api("/sync/boot", { method: "POST" });
-    } catch (e0) {
-      if (e0 && e0.status === 401) throw e0;
-      boot = null; // 聚合接口不可用时自动回退到旧的逐项加载流程
+    let summary = null;
+    if (summary_mode_active()) {
+      /* T2c：首屏摘要接口（一次鉴权、只取首页需要的字段）；旧后端 404/405/501 时本会话只回退一次 */
+      try {
+        summary = await api("/sync/home", { method: "POST" });
+      } catch (e0) {
+        if (e0 && e0.status === 401) throw e0;
+        if (e0 && [404, 405, 501].includes(e0.status)) {
+          __summaryUnsupported = true;
+          summary = null;
+        } else {
+          throw e0; // 500/超时等：不切换接口版本，走失败重试
+        }
+      }
     }
-    if (boot && boot.me) {
-      me = boot.me;
-      api_prefetch.set("/notices", Array.isArray(boot.notices) ? boot.notices : []);
-      api_prefetch.set("/tasks", Array.isArray(boot.tasks) ? boot.tasks : []);
-      api_prefetch.set("/schedule", boot.schedule || null);
+    if (summary && summary.me) {
+      me = summary.me;
+      homeSummary = {
+        me: summary.me,
+        stats: summary.stats && typeof summary.stats === "object" ? summary.stats : {},
+        recentNotices: Array.isArray(summary.recentNotices) ? summary.recentNotices : [],
+        schedule: summary.schedule || null,
+        partial: Array.isArray(summary.partial) ? summary.partial : [],
+        at: Date.now()
+      };
+      if (homeSummary.schedule) api_prefetch.set("/schedule", homeSummary.schedule);
       setTimeout(() => api_prefetch.clear(), 8000);
+    } else if (summary_mode_active()) {
+      throw Error("首页摘要返回异常，请稍后重试");
     } else {
-      me = await api("/me");
+      // XW-Sync 并行聚合：一次往返拿回 me + notices + tasks + schedule（旧接口保留）
+      try {
+        boot = await api("/sync/boot", { method: "POST" });
+      } catch (e0) {
+        if (e0 && e0.status === 401) throw e0;
+        boot = null; // 聚合接口不可用时自动回退到旧的逐项加载流程
+      }
+      if (boot && boot.me) {
+        me = boot.me;
+        api_prefetch.set("/notices", Array.isArray(boot.notices) ? boot.notices : []);
+        api_prefetch.set("/tasks", Array.isArray(boot.tasks) ? boot.tasks : []);
+        api_prefetch.set("/schedule", boot.schedule || null);
+        noticesFullLoaded = true;
+        tasksFullLoaded = true;
+        setTimeout(() => api_prefetch.clear(), 8000);
+      } else {
+        me = await api("/me");
+      }
     }
   } catch (e) {
     if (e.status === 401) {
@@ -1151,13 +1313,19 @@ async function enter(isBoot = false) {
       ? Promise.race([Promise.resolve(load_schedule()), new Promise(r => setTimeout(r, 4500))]).catch(() => {})
       : Promise.resolve();
 
-    const data_req = Promise.allSettled([api("/notices"), api("/tasks")]);
-    /* T1：AI 探测不再阻塞首屏（首屏渲染完成后再发，同一会话共享一次请求） */
-    const [[n, t]] = await Promise.all([data_req, sched_req, wait_assets_ready()]);
-    if (!token || !me) return;
-    if (n.status === "fulfilled") notices = Array.isArray(n.value) ? n.value : [];
-    if (t.status === "fulfilled") tasks = Array.isArray(t.value) ? t.value : [];
-    if (n.status === "rejected" || t.status === "rejected") toast("部分数据暂未同步，已显示可用内容，稍后可重试。");
+    if (summary_mode_active() && homeSummary) {
+      /* T2c：首屏只用摘要（通知 3 条 + 计数 + 课表），完整通知/待办零请求，按需再取 */
+      await Promise.all([sched_req, wait_assets_ready()]);
+      if (!token || !me) return;
+    } else {
+      const data_req = Promise.allSettled([api("/notices"), api("/tasks")]);
+      /* T1：AI 探测不再阻塞首屏（首屏渲染完成后再发，同一会话共享一次请求） */
+      const [[n, t]] = await Promise.all([data_req, sched_req, wait_assets_ready()]);
+      if (!token || !me) return;
+      if (n.status === "fulfilled") { notices = Array.isArray(n.value) ? n.value : []; noticesFullLoaded = true; }
+      if (t.status === "fulfilled") { tasks = Array.isArray(t.value) ? t.value : []; tasksFullLoaded = true; }
+      if (n.status === "rejected" || t.status === "rejected") toast("部分数据暂未同步，已显示可用内容，稍后可重试。");
+    }
   } catch (e) {
     if (isBoot && !boot_gate_done) {
       set_boot_progress(60, (e && e.message ? e.message : "数据同步失败") + "，请点击重试", true);
@@ -1191,6 +1359,7 @@ async function enter(isBoot = false) {
   render_tasks();
   if (typeof render_schedule_all === "function") render_schedule_all();
   if (cur_page === "home") go("home");
+  else if (summary_mode_active()) go(cur_page);
   schedule_check_ai();
 
   if (!boot_gate_done) {
@@ -1206,11 +1375,41 @@ async function enter(isBoot = false) {
 }
 
 async function refresh() {
+  /* T2c：摘要模式下刷新摘要（首页计数/最近通知），已加载的完整列表一并刷新；完整集合未加载时保持“未加载”状态 */
+  if (summary_mode_active() && homeSummary) {
+    try {
+      const jobs = [api("/sync/home", { method: "POST" }).catch(() => null)];
+      if (noticesFullLoaded) jobs.push(api("/notices").then(v => { if (Array.isArray(v)) notices = v; }).catch(() => {}));
+      if (tasksFullLoaded) jobs.push(api("/tasks").then(v => { if (Array.isArray(v)) tasks = v; }).catch(() => {}));
+      const [sum] = await Promise.all(jobs);
+      if (!me) return;
+      if (sum && sum.me) {
+        me = sum.me;
+        homeSummary = {
+          me: sum.me,
+          stats: sum.stats && typeof sum.stats === "object" ? sum.stats : homeSummary.stats,
+          recentNotices: Array.isArray(sum.recentNotices) ? sum.recentNotices : homeSummary.recentNotices,
+          schedule: sum.schedule || homeSummary.schedule,
+          partial: Array.isArray(sum.partial) ? sum.partial : [],
+          at: Date.now()
+        };
+        __sync_summary_from_loaded_lists();
+      }
+      render_home();
+      if (noticesFullLoaded) { __lazyDirty.notices = true; if (cur_page === "notices") render_notices(); }
+      if (tasksFullLoaded) { __lazyDirty.tasks = true; if (cur_page === "tasks") render_tasks(); }
+    } catch (e) {
+      toast(e.message);
+    }
+    return;
+  }
   try {
     const [n, t] = await Promise.all([api("/notices"), api("/tasks")]);
     if (!me) return;
     notices = n;
     tasks = t;
+    noticesFullLoaded = true;
+    tasksFullLoaded = true;
     render_home();
     render_notices();
     render_tasks();
@@ -1258,14 +1457,14 @@ function set_badges(pending_count) {
 }
 
 function render_home() {
-  const pending_count = tasks.filter(t => t.status === "pending").length;
-  const done_count = tasks.filter(t => t.status === "completed").length;
-  $("statNotices").textContent = notices.length;
-  $("statPending").textContent = pending_count;
-  $("statDone").textContent = done_count;
-  set_badges(pending_count);
+  __sync_summary_from_loaded_lists();
+  const __hc = __summary_counts();
+  $("statNotices").textContent = __hc.notices;
+  $("statPending").textContent = __hc.pending;
+  $("statDone").textContent = __hc.done;
+  set_badges(__hc.pending);
 
-  const recentList = notices.slice(0, 3);
+  const recentList = __home_recent_list();
   $("recent").innerHTML =
     recentList
       .map(
@@ -1286,11 +1485,17 @@ function render_home() {
       .join("") || '<div class="empty">暂无通知公告</div>';
 
   $("recent").querySelectorAll("[data-recent-ai]").forEach(btn => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", async () => {
       const item = recentList[Number(btn.dataset.recentAi)];
       if (!item) return;
-      const bodyText = String(item.body || "").replace(/\s+/g, " ").trim().slice(0, 900);
-      const prompt = `请帮我解读校内通知《${item.title}》，提取关键时间节点、办理要求、准备材料与待办事项：\n${bodyText}`;
+      /* T2c：摘要里的通知只带短正文；发起 AI 解读前按 id 补取完整原文（取不到时回退摘要正文） */
+      let full = item;
+      if (summary_mode_active() && !noticesFullLoaded) {
+        try { const r = await api("/notices/" + item.id); if (r && r.id) full = r; } catch {}
+      }
+      const bodyText = String(full.body || item.body || "").replace(/\s+/g, " ").trim().slice(0, 900);
+      const titleText = full.title || item.title;
+      const prompt = `请帮我解读校内通知《${titleText}》，提取关键时间节点、办理要求、准备材料与待办事项：\n${bodyText}`;
       go("ai");
       const qBox = $("question");
       if (qBox) {
@@ -1306,7 +1511,7 @@ function render_home() {
 }
 
 function render_notices() {
-  if (cur_page !== "notices") { __lazyDirty.notices = true; return; }
+  if (cur_page !== "notices" || __summary_needs_notices()) { __lazyDirty.notices = true; return; }
   __lazyDirty.notices = false;
   let q = ($("search").value || "").toLowerCase(),
     cat = $("category").value;
@@ -1412,7 +1617,7 @@ $("addTaskForm")?.addEventListener("submit", async e => {
     });
     $("newTaskTitle").value = "";
     $("newTaskDue").value = "";
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks();
     render_home();
     toast("已添加个人待办事项");
@@ -1437,7 +1642,7 @@ $("markAllDone")?.addEventListener("click", async () => {
         )
       );
     }
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks();
     render_home();
     toast(`已将 ${pending_list.length} 项待办全部标为完成`);
@@ -1452,7 +1657,7 @@ $("clearCompletedTasks")?.addEventListener("click", async () => {
   if (!(await ui_confirm(`确定清理全部 ${done_list.length} 项已完成的待办事项吗？`, { title: "清理已完成待办", danger: true }))) return;
   try {
     const res = await api("/tasks/completed", { method: "DELETE" });
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks();
     render_home();
     render_notices();
@@ -1473,7 +1678,7 @@ $("editTaskForm")?.addEventListener("submit", async event => {
   btn.disabled = true;
   try {
     await api("/tasks/" + id, { method: "PATCH", body: JSON.stringify({ title, due_date: $("editTaskDue").value }) });
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks(); render_home();
     $("editTaskDialog").close();
     toast("待办内容与截止日期已更新");
@@ -1482,7 +1687,7 @@ $("editTaskForm")?.addEventListener("submit", async event => {
 });
 
 function render_tasks() {
-  if (cur_page !== "tasks") { __lazyDirty.tasks = true; return; }
+  if (cur_page !== "tasks" || __summary_needs_tasks()) { __lazyDirty.tasks = true; return; }
   __lazyDirty.tasks = false;
   let f = $("taskFilter").value,
     q = ($("taskSearch")?.value || "").toLowerCase().trim(),
@@ -2989,7 +3194,7 @@ $("confirmAiTodoImport")?.addEventListener("click", async () => {
   btn.textContent = "正在保存…";
   try {
     const res = await api("/tasks/batch", { method: "POST", body: JSON.stringify({ items: selected.map(({ title, due_date }) => ({ title, due_date })) }) });
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks(); render_home();
     $("aiTodoDialog").close();
     toast(res.message || `已保存 ${selected.length} 条待办`);
@@ -4680,7 +4885,7 @@ document.addEventListener("click", async e => {
     try {
       const res = await api("/tasks/from-notice/" + d.add, { method: "POST" });
       toast(res.message);
-      tasks = await api("/tasks");
+      tasks = await api("/tasks"); tasksFullLoaded = true;
       render_tasks();
       render_home();
       render_notices();
@@ -4775,7 +4980,7 @@ document.addEventListener("click", async e => {
     try {
       if (!(await ui_confirm(`确定删除待办“${t?.title || "此事项"}”吗？`, { title: "删除待办", danger: true }))) return;
       await api("/tasks/" + tid, { method: "DELETE" });
-      tasks = await api("/tasks");
+      tasks = await api("/tasks"); tasksFullLoaded = true;
       render_tasks();
       render_home();
       render_notices();
@@ -4798,7 +5003,7 @@ document.addEventListener("change", async e => {
       method: "PATCH",
       body: JSON.stringify({ status: c.checked ? "completed" : "pending" })
     });
-    tasks = await api("/tasks");
+    tasks = await api("/tasks"); tasksFullLoaded = true;
     render_tasks();
     render_home();
     render_notices();
@@ -4809,7 +5014,25 @@ document.addEventListener("change", async e => {
 });
 
 /* ---- 全国本科高校选择弹窗逻辑 ---- */
-const PRESET_SCHOOLS = [{"n":"西安文理学院","d":"xawl.edu.cn","p":"陕西·西安","a":"西文理 xawl xwly"},{"n":"北京大学","d":"pku.edu.cn","p":"北京","a":"北大 pku"},{"n":"中国人民大学","d":"ruc.edu.cn","p":"北京","a":"人大 ruc"},{"n":"清华大学","d":"tsinghua.edu.cn","p":"北京","a":"清华 thu"},{"n":"北京交通大学","d":"bjtu.edu.cn","p":"北京","a":"北交 bjtu"},{"n":"北京工业大学","d":"bjut.edu.cn","p":"北京","a":"北工大 bjut"},{"n":"北京航空航天大学","d":"buaa.edu.cn","p":"北京","a":"北航 buaa"},{"n":"北京理工大学","d":"bit.edu.cn","p":"北京","a":"北理 bit"},{"n":"北京科技大学","d":"ustb.edu.cn","p":"北京","a":"北科 ustb"},{"n":"北方工业大学","d":"ncut.edu.cn","p":"北京","a":""},{"n":"北京化工大学","d":"buct.edu.cn","p":"北京","a":"北化 buct"},{"n":"北京工商大学","d":"btbu.edu.cn","p":"北京","a":""},{"n":"北京服装学院","d":"bift.edu.cn","p":"北京","a":""},{"n":"北京邮电大学","d":"bupt.edu.cn","p":"北京","a":"北邮 bupt"},{"n":"北京印刷学院","d":"bigc.edu.cn","p":"北京","a":""},{"n":"北京建筑大学","d":"bucea.edu.cn","p":"北京","a":""},{"n":"北京石油化工学院","d":"bipt.edu.cn","p":"北京","a":""},{"n":"北京电子科技学院","d":"","p":"北京","a":""},{"n":"中国农业大学","d":"cau.edu.cn","p":"北京","a":"农大 cau"},{"n":"北京农学院","d":"","p":"北京","a":""},{"n":"北京林业大学","d":"bjfu.edu.cn","p":"北京","a":""},{"n":"北京协和医学院","d":"","p":"北京","a":""},{"n":"首都医科大学","d":"ccmu.edu.cn","p":"北京","a":""},{"n":"北京中医药大学","d":"bucm.edu.cn","p":"北京","a":""},{"n":"北京师范大学","d":"bnu.edu.cn","p":"北京","a":"北师大 bnu"},{"n":"首都师范大学","d":"cnu.edu.cn","p":"北京","a":"首师大 cnu"},{"n":"首都体育学院","d":"","p":"北京","a":""},{"n":"北京外国语大学","d":"bfsu.edu.cn","p":"北京","a":"北外 bfsu"},{"n":"北京第二外国语学院","d":"","p":"北京","a":""},{"n":"北京语言大学","d":"blcu.edu.cn","p":"北京","a":""},{"n":"中国传媒大学","d":"cuc.edu.cn","p":"北京","a":"中传 cuc"},{"n":"中央财经大学","d":"cufe.edu.cn","p":"北京","a":"央财 cufe"},{"n":"对外经济贸易大学","d":"uibe.edu.cn","p":"北京","a":"贸大 uibe"},{"n":"北京物资学院","d":"","p":"北京","a":""},{"n":"首都经济贸易大学","d":"","p":"北京","a":""},{"n":"中国消防救援学院","d":"","p":"北京","a":""},{"n":"外交学院","d":"","p":"北京","a":""},{"n":"中国人民公安大学","d":"","p":"北京","a":""},{"n":"国际关系学院","d":"","p":"北京","a":""},{"n":"北京体育大学","d":"bsu.edu.cn","p":"北京","a":""},{"n":"中央音乐学院","d":"","p":"北京","a":""},{"n":"中国音乐学院","d":"","p":"北京","a":""},{"n":"中央美术学院","d":"","p":"北京","a":""},{"n":"中央戏剧学院","d":"","p":"北京","a":""},{"n":"中国戏曲学院","d":"","p":"北京","a":""},{"n":"北京电影学院","d":"bfa.edu.cn","p":"北京","a":""},{"n":"北京舞蹈学院","d":"","p":"北京","a":""},{"n":"中央民族大学","d":"muc.edu.cn","p":"北京","a":"民大 muc"},{"n":"中国政法大学","d":"cupl.edu.cn","p":"北京","a":"法大 cupl"},{"n":"华北电力大学","d":"ncepu.edu.cn","p":"北京","a":"华电 ncepu"},{"n":"中华女子学院","d":"","p":"北京","a":""},{"n":"北京信息科技大学","d":"bistu.edu.cn","p":"北京","a":""},{"n":"中国矿业大学（北京）","d":"","p":"北京","a":""},{"n":"中国石油大学（北京）","d":"","p":"北京","a":""},{"n":"中国地质大学（北京）","d":"","p":"北京","a":""},{"n":"北京联合大学","d":"buu.edu.cn","p":"北京","a":""},{"n":"中国青年政治学院","d":"","p":"北京","a":""},{"n":"首钢工学院","d":"","p":"北京","a":""},{"n":"中国劳动关系学院","d":"","p":"北京","a":""},{"n":"北京警察学院","d":"","p":"北京","a":""},{"n":"中国科学院大学","d":"ucas.ac.cn","p":"北京","a":""},{"n":"中国社会科学院大学","d":"ucass.edu.cn","p":"北京","a":""},{"n":"北京科技职业大学","d":"","p":"北京","a":""},{"n":"民政职业大学","d":"","p":"北京","a":""},{"n":"南开大学","d":"nankai.edu.cn","p":"天津","a":"南开 nku"},{"n":"天津大学","d":"tju.edu.cn","p":"天津","a":"天大 tju"},{"n":"天津科技大学","d":"tust.edu.cn","p":"天津","a":""},{"n":"天津工业大学","d":"tiangong.edu.cn","p":"天津","a":"天工 tiangong"},{"n":"中国民航大学","d":"cauc.edu.cn","p":"天津","a":""},{"n":"天津理工大学","d":"tjut.edu.cn","p":"天津","a":""},{"n":"天津农学院","d":"","p":"天津","a":""},{"n":"天津医科大学","d":"tmu.edu.cn","p":"天津","a":"天医 tmu"},{"n":"天津中医药大学","d":"","p":"天津","a":""},{"n":"天津师范大学","d":"tjnu.edu.cn","p":"天津","a":"天师大 tjnu"},{"n":"天津职业技术师范大学","d":"","p":"天津","a":""},{"n":"天津外国语大学","d":"","p":"天津","a":""},{"n":"天津商业大学","d":"","p":"天津","a":""},{"n":"天津财经大学","d":"","p":"天津","a":""},{"n":"天津体育学院","d":"","p":"天津","a":""},{"n":"天津音乐学院","d":"","p":"天津","a":""},{"n":"天津美术学院","d":"","p":"天津","a":""},{"n":"天津城建大学","d":"","p":"天津","a":""},{"n":"天津中德应用技术大学","d":"","p":"天津","a":""},{"n":"天津职业大学","d":"","p":"天津","a":""},{"n":"天津警察学院","d":"","p":"天津","a":""},{"n":"河北大学","d":"hbu.edu.cn","p":"河北·保定","a":"河大 hbu"},{"n":"河北工程大学","d":"","p":"河北·邯郸","a":""},{"n":"河北地质大学","d":"","p":"河北·石家庄","a":""},{"n":"河北工业大学","d":"hebut.edu.cn","p":"天津","a":"河工大 hebut"},{"n":"华北理工大学","d":"ncst.edu.cn","p":"河北·唐山","a":""},{"n":"河北科技大学","d":"","p":"河北·石家庄","a":""},{"n":"河北建筑工程学院","d":"","p":"河北·张家口","a":""},{"n":"河北水利电力学院","d":"","p":"河北·沧州","a":""},{"n":"河北农业大学","d":"","p":"河北·保定","a":""},{"n":"河北医科大学","d":"","p":"河北·石家庄","a":""},{"n":"河北北方学院","d":"","p":"河北·张家口","a":""},{"n":"承德医学院","d":"","p":"河北·承德","a":""},{"n":"河北师范大学","d":"hebtu.edu.cn","p":"河北·石家庄","a":"河师大 hebtu"},{"n":"保定学院","d":"","p":"河北·保定","a":""},{"n":"河北民族师范学院","d":"","p":"河北·承德","a":""},{"n":"唐山师范学院","d":"","p":"河北·唐山","a":""},{"n":"廊坊师范学院","d":"","p":"河北·廊坊","a":""},{"n":"衡水学院","d":"","p":"河北·衡水","a":""},{"n":"石家庄学院","d":"","p":"河北·石家庄","a":""},{"n":"邯郸学院","d":"","p":"河北·邯郸","a":""},{"n":"邢台学院","d":"","p":"河北·邢台","a":""},{"n":"沧州师范学院","d":"","p":"河北·沧州","a":""},{"n":"石家庄铁道大学","d":"stdu.edu.cn","p":"河北·石家庄","a":""},{"n":"燕山大学","d":"ysu.edu.cn","p":"河北·秦皇岛","a":"燕大 ysu"},{"n":"河北科技师范学院","d":"","p":"河北·秦皇岛","a":""},{"n":"唐山学院","d":"","p":"河北·唐山","a":""},{"n":"应急管理大学","d":"","p":"河北·廊坊","a":""},{"n":"中国人民警察大学","d":"","p":"河北·廊坊","a":""},{"n":"河北体育学院","d":"","p":"河北·石家庄","a":""},{"n":"河北金融学院","d":"","p":"河北·保定","a":""},{"n":"北华航天工业学院","d":"","p":"河北·廊坊","a":""},{"n":"河北经贸大学","d":"","p":"河北·石家庄","a":""},{"n":"中央司法警官学院","d":"","p":"河北·保定","a":""},{"n":"河北工业职业技术大学","d":"","p":"河北·石家庄","a":""},{"n":"河北科技工程职业技术大学","d":"","p":"河北·邢台","a":""},{"n":"河北石油职业技术大学","d":"","p":"河北·承德","a":""},{"n":"河北中医药大学","d":"","p":"河北·石家庄","a":""},{"n":"张家口学院","d":"","p":"河北·张家口","a":""},{"n":"河北环境工程学院","d":"","p":"河北·秦皇岛","a":""},{"n":"唐山工业职业技术大学","d":"","p":"河北·唐山","a":""},{"n":"邢台医学院","d":"","p":"河北·邢台","a":""},{"n":"山西大学","d":"sxu.edu.cn","p":"山西·太原","a":"山大 sxu"},{"n":"太原科技大学","d":"","p":"山西·太原","a":""},{"n":"中北大学","d":"nuc.edu.cn","p":"山西·太原","a":"中北 nuc"},{"n":"太原理工大学","d":"tyut.edu.cn","p":"山西·太原","a":"太理 tyut"},{"n":"山西农业大学","d":"","p":"山西·晋中","a":""},{"n":"山西医科大学","d":"sxmu.edu.cn","p":"山西·太原","a":""},{"n":"长治医学院","d":"","p":"山西·长治","a":""},{"n":"山西师范大学","d":"","p":"山西·太原","a":""},{"n":"太原师范学院","d":"","p":"山西·太原","a":""},{"n":"山西大同大学","d":"","p":"山西·大同","a":""},{"n":"晋中学院","d":"","p":"山西·晋中","a":""},{"n":"长治学院","d":"","p":"山西·长治","a":""},{"n":"运城学院","d":"","p":"山西·运城","a":""},{"n":"忻州师范学院","d":"","p":"山西·忻州","a":""},{"n":"山西财经大学","d":"sxufe.edu.cn","p":"山西·太原","a":""},{"n":"山西中医药大学","d":"","p":"山西·太原","a":""},{"n":"吕梁学院","d":"","p":"山西·吕梁","a":""},{"n":"太原学院","d":"","p":"山西·太原","a":""},{"n":"山西警察学院","d":"","p":"山西·太原","a":""},{"n":"山西工程科技职业大学","d":"","p":"山西·太原","a":""},{"n":"山西工学院","d":"","p":"山西·朔州","a":""},{"n":"山西电子科技学院","d":"","p":"山西·临汾","a":""},{"n":"山西科技学院","d":"","p":"山西·晋城","a":""},{"n":"太原工业学院","d":"","p":"山西·太原","a":""},{"n":"山西传媒学院","d":"","p":"山西·太原","a":""},{"n":"山西工程技术学院","d":"","p":"山西·阳泉","a":""},{"n":"山西能源学院","d":"","p":"山西·晋中","a":""},{"n":"山西文化旅游职业大学","d":"","p":"山西·太原","a":""},{"n":"内蒙古大学","d":"imu.edu.cn","p":"内蒙古·呼和浩特","a":"内大 imu"},{"n":"内蒙古科技大学","d":"","p":"内蒙古·包头","a":""},{"n":"内蒙古工业大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古农业大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古医科大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古师范大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古民族大学","d":"","p":"内蒙古·通辽","a":""},{"n":"赤峰大学","d":"","p":"内蒙古·赤峰","a":""},{"n":"内蒙古财经大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"呼伦贝尔学院","d":"","p":"内蒙古·呼伦贝尔","a":""},{"n":"集宁师范学院","d":"","p":"内蒙古·乌兰察布","a":""},{"n":"河套学院","d":"","p":"内蒙古·巴彦淖尔","a":""},{"n":"呼和浩特民族学院","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古艺术学院","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"鄂尔多斯应用技术学院","d":"","p":"内蒙古·鄂尔多斯","a":""},{"n":"内蒙古建筑职业技术大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"兴安职业技术大学","d":"","p":"内蒙古·兴安","a":""},{"n":"呼和浩特职业技术大学","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"内蒙古警察学院","d":"","p":"内蒙古·呼和浩特","a":""},{"n":"辽宁大学","d":"lnu.edu.cn","p":"辽宁·沈阳","a":"辽大 lnu"},{"n":"大连理工大学","d":"dlut.edu.cn","p":"辽宁·大连","a":"大工 dlut"},{"n":"沈阳工业大学","d":"sut.edu.cn","p":"辽宁·沈阳","a":"沈工大 sut"},{"n":"沈阳航空航天大学","d":"sau.edu.cn","p":"辽宁·沈阳","a":""},{"n":"沈阳理工大学","d":"","p":"辽宁·沈阳","a":""},{"n":"东北大学","d":"neu.edu.cn","p":"辽宁·沈阳","a":"东大 neu"},{"n":"辽宁科技大学","d":"","p":"辽宁·鞍山","a":""},{"n":"辽宁工程技术大学","d":"","p":"辽宁·阜新","a":""},{"n":"辽宁石油化工大学","d":"","p":"辽宁·抚顺","a":""},{"n":"沈阳化工大学","d":"","p":"辽宁·沈阳","a":""},{"n":"大连交通大学","d":"","p":"辽宁·大连","a":""},{"n":"大连海事大学","d":"dlmu.edu.cn","p":"辽宁·大连","a":"海大 dlmu"},{"n":"大连工业大学","d":"","p":"辽宁·大连","a":""},{"n":"沈阳建筑大学","d":"","p":"辽宁·沈阳","a":""},{"n":"辽宁工业大学","d":"","p":"辽宁·锦州","a":""},{"n":"沈阳农业大学","d":"","p":"辽宁·沈阳","a":""},{"n":"大连海洋大学","d":"","p":"辽宁·大连","a":""},{"n":"中国医科大学","d":"","p":"辽宁·沈阳","a":""},{"n":"锦州医科大学","d":"","p":"辽宁·锦州","a":""},{"n":"大连医科大学","d":"","p":"辽宁·大连","a":""},{"n":"辽宁中医药大学","d":"","p":"辽宁·沈阳","a":""},{"n":"沈阳药科大学","d":"","p":"辽宁·沈阳","a":""},{"n":"沈阳医学院","d":"","p":"辽宁·沈阳","a":""},{"n":"辽宁师范大学","d":"","p":"辽宁·大连","a":""},{"n":"沈阳师范大学","d":"","p":"辽宁·沈阳","a":""},{"n":"渤海大学","d":"","p":"辽宁·锦州","a":""},{"n":"鞍山师范学院","d":"","p":"辽宁·鞍山","a":""},{"n":"大连外国语大学","d":"","p":"辽宁·大连","a":""},{"n":"东北财经大学","d":"dufe.edu.cn","p":"辽宁·大连","a":""},{"n":"中国刑事警察学院","d":"","p":"辽宁·沈阳","a":""},{"n":"沈阳体育学院","d":"","p":"辽宁·沈阳","a":""},{"n":"沈阳音乐学院","d":"","p":"辽宁·沈阳","a":""},{"n":"鲁迅美术学院","d":"","p":"辽宁·沈阳","a":""},{"n":"沈阳大学","d":"","p":"辽宁·沈阳","a":""},{"n":"大连大学","d":"","p":"辽宁·大连","a":""},{"n":"辽宁科技学院","d":"","p":"辽宁·本溪","a":""},{"n":"辽宁警察学院","d":"","p":"辽宁·大连","a":""},{"n":"沈阳工程学院","d":"","p":"辽宁·沈阳","a":""},{"n":"辽东学院","d":"","p":"辽宁·丹东","a":""},{"n":"大连民族大学","d":"","p":"辽宁·大连","a":""},{"n":"营口理工学院","d":"","p":"辽宁·营口","a":""},{"n":"朝阳师范学院","d":"","p":"辽宁·朝阳","a":""},{"n":"吉林大学","d":"jlu.edu.cn","p":"吉林·长春","a":"吉大 jlu"},{"n":"延边大学","d":"ybu.edu.cn","p":"吉林·延边","a":"延大 ybu"},{"n":"长春理工大学","d":"cust.edu.cn","p":"吉林·长春","a":""},{"n":"东北电力大学","d":"","p":"吉林·吉林市","a":""},{"n":"长春工业大学","d":"","p":"吉林·长春","a":""},{"n":"吉林建筑大学","d":"","p":"吉林·长春","a":""},{"n":"吉林化工大学","d":"","p":"吉林·吉林市","a":""},{"n":"吉林农业大学","d":"","p":"吉林·长春","a":""},{"n":"长春中医药大学","d":"","p":"吉林·长春","a":""},{"n":"东北师范大学","d":"nenu.edu.cn","p":"吉林·长春","a":"东师 nenu"},{"n":"北华大学","d":"","p":"吉林·吉林市","a":""},{"n":"通化师范学院","d":"","p":"吉林·通化","a":""},{"n":"吉林师范大学","d":"","p":"吉林·四平","a":""},{"n":"吉林工程技术师范学院","d":"","p":"吉林·长春","a":""},{"n":"长春师范大学","d":"","p":"吉林·长春","a":""},{"n":"白城师范学院","d":"","p":"吉林·白城","a":""},{"n":"吉林财经大学","d":"","p":"吉林·长春","a":""},{"n":"吉林体育学院","d":"","p":"吉林·长春","a":""},{"n":"吉林艺术学院","d":"","p":"吉林·长春","a":""},{"n":"吉林工商学院","d":"","p":"吉林·长春","a":""},{"n":"长春工程学院","d":"","p":"吉林·长春","a":""},{"n":"吉林农业科技学院","d":"","p":"吉林·吉林市","a":""},{"n":"吉林警察学院","d":"","p":"吉林·长春","a":""},{"n":"长春大学","d":"","p":"吉林·长春","a":""},{"n":"吉林医药学院","d":"","p":"吉林·吉林市","a":""},{"n":"长春汽车职业技术大学","d":"","p":"吉林·长春","a":""},{"n":"长春职业技术大学","d":"","p":"吉林·长春","a":""},{"n":"吉林铁道职业技术大学","d":"","p":"吉林·吉林市","a":""},{"n":"黑龙江大学","d":"hlju.edu.cn","p":"黑龙江·哈尔滨","a":"黑大 hlju"},{"n":"哈尔滨工业大学","d":"hit.edu.cn","p":"黑龙江·哈尔滨","a":"哈工大 hit"},{"n":"哈尔滨理工大学","d":"hrbust.edu.cn","p":"黑龙江·哈尔滨","a":""},{"n":"哈尔滨工程大学","d":"hrbeu.edu.cn","p":"黑龙江·哈尔滨","a":"哈工程 hrbeu"},{"n":"黑龙江科技大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"东北石油大学","d":"","p":"黑龙江·大庆","a":""},{"n":"佳木斯大学","d":"","p":"黑龙江·佳木斯","a":""},{"n":"黑龙江八一农垦大学","d":"","p":"黑龙江·大庆","a":""},{"n":"东北农业大学","d":"neau.edu.cn","p":"黑龙江·哈尔滨","a":"东农 neau"},{"n":"东北林业大学","d":"nefu.edu.cn","p":"黑龙江·哈尔滨","a":"东林 nefu"},{"n":"哈尔滨医科大学","d":"hrbmu.edu.cn","p":"黑龙江·哈尔滨","a":""},{"n":"黑龙江中医药大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"牡丹江医科大学","d":"","p":"黑龙江·牡丹江","a":""},{"n":"哈尔滨师范大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"齐齐哈尔大学","d":"","p":"黑龙江·齐齐哈尔","a":""},{"n":"牡丹江师范学院","d":"","p":"黑龙江·牡丹江","a":""},{"n":"哈尔滨学院","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"大庆师范学院","d":"","p":"黑龙江·大庆","a":""},{"n":"绥化学院","d":"","p":"黑龙江·绥化","a":""},{"n":"哈尔滨商业大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"哈尔滨体育学院","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"哈尔滨金融学院","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"齐齐哈尔医学院","d":"","p":"黑龙江·齐齐哈尔","a":""},{"n":"黑龙江工业学院","d":"","p":"黑龙江·鸡西","a":""},{"n":"黑龙江工程学院","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"黑河学院","d":"","p":"黑龙江·黑河","a":""},{"n":"哈尔滨音乐学院","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"哈尔滨建筑科技职业大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"黑龙江农业工程职业技术大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"哈尔滨职业技术大学","d":"","p":"黑龙江·哈尔滨","a":""},{"n":"复旦大学","d":"fudan.edu.cn","p":"上海","a":"复旦 fudan"},{"n":"同济大学","d":"tongji.edu.cn","p":"上海","a":"同济 tongji"},{"n":"上海交通大学","d":"sjtu.edu.cn","p":"上海","a":"上交 sjtu"},{"n":"华东理工大学","d":"ecust.edu.cn","p":"上海","a":"华理 ecust"},{"n":"上海理工大学","d":"usst.edu.cn","p":"上海","a":"上理 usst"},{"n":"上海海事大学","d":"shmtu.edu.cn","p":"上海","a":""},{"n":"东华大学","d":"dhu.edu.cn","p":"上海","a":"东华 dhu"},{"n":"上海电力大学","d":"shiep.edu.cn","p":"上海","a":""},{"n":"上海应用技术大学","d":"","p":"上海","a":""},{"n":"上海健康医学院","d":"","p":"上海","a":""},{"n":"上海海洋大学","d":"","p":"上海","a":""},{"n":"上海中医药大学","d":"","p":"上海","a":""},{"n":"华东师范大学","d":"ecnu.edu.cn","p":"上海","a":"华师大 ecnu"},{"n":"上海师范大学","d":"shnu.edu.cn","p":"上海","a":"上师大 shnu"},{"n":"上海外国语大学","d":"shisu.edu.cn","p":"上海","a":"上外 shisu"},{"n":"上海财经大学","d":"sufe.edu.cn","p":"上海","a":"上财 sufe"},{"n":"上海对外经贸大学","d":"","p":"上海","a":""},{"n":"上海海关学院","d":"","p":"上海","a":""},{"n":"华东政法大学","d":"","p":"上海","a":""},{"n":"上海体育大学","d":"","p":"上海","a":""},{"n":"上海音乐学院","d":"","p":"上海","a":""},{"n":"上海戏剧学院","d":"","p":"上海","a":""},{"n":"上海大学","d":"shu.edu.cn","p":"上海","a":"上大 shu"},{"n":"上海公安学院","d":"","p":"上海","a":""},{"n":"上海工程技术大学","d":"","p":"上海","a":""},{"n":"上海立信会计金融学院","d":"","p":"上海","a":""},{"n":"上海电机学院","d":"","p":"上海","a":""},{"n":"上海政法学院","d":"","p":"上海","a":""},{"n":"上海第二工业大学","d":"","p":"上海","a":""},{"n":"上海商学院","d":"","p":"上海","a":""},{"n":"上海科技大学","d":"shanghaitech.edu.cn","p":"上海","a":""},{"n":"南京大学","d":"nju.edu.cn","p":"江苏·南京","a":"南大 nju"},{"n":"苏州大学","d":"suda.edu.cn","p":"江苏·苏州","a":"苏大 suda"},{"n":"东南大学","d":"seu.edu.cn","p":"江苏·南京","a":"东大 seu"},{"n":"南京航空航天大学","d":"nuaa.edu.cn","p":"江苏·南京","a":"南航 nuaa"},{"n":"南京理工大学","d":"njust.edu.cn","p":"江苏·南京","a":"南理工 njust"},{"n":"江苏科技大学","d":"","p":"江苏·镇江","a":""},{"n":"中国矿业大学","d":"cumt.edu.cn","p":"江苏·徐州","a":"矿大 cumt"},{"n":"南京工业大学","d":"njtech.edu.cn","p":"江苏·南京","a":""},{"n":"常州大学","d":"cczu.edu.cn","p":"江苏·常州","a":""},{"n":"南京邮电大学","d":"njupt.edu.cn","p":"江苏·南京","a":"南邮 njupt"},{"n":"河海大学","d":"hhu.edu.cn","p":"江苏·南京","a":"河海 hhu"},{"n":"江南大学","d":"jiangnan.edu.cn","p":"江苏·无锡","a":"江南 jiangnan"},{"n":"南京林业大学","d":"njfu.edu.cn","p":"江苏·南京","a":""},{"n":"江苏大学","d":"ujs.edu.cn","p":"江苏·镇江","a":"江大 ujs"},{"n":"南京信息工程大学","d":"nuist.edu.cn","p":"江苏·南京","a":"南信大 nuist"},{"n":"南通大学","d":"ntu.edu.cn","p":"江苏·南通","a":""},{"n":"盐城工学院","d":"","p":"江苏·盐城","a":""},{"n":"南京农业大学","d":"njau.edu.cn","p":"江苏·南京","a":"南农 njau"},{"n":"南京医科大学","d":"njmu.edu.cn","p":"江苏·南京","a":""},{"n":"徐州医科大学","d":"","p":"江苏·徐州","a":""},{"n":"南京中医药大学","d":"","p":"江苏·南京","a":""},{"n":"中国药科大学","d":"cpu.edu.cn","p":"江苏·南京","a":"药大 cpu"},{"n":"南京师范大学","d":"njnu.edu.cn","p":"江苏·南京","a":"南师大 njnu"},{"n":"江苏师范大学","d":"","p":"江苏·徐州","a":""},{"n":"淮阴师范学院","d":"","p":"江苏·淮安","a":""},{"n":"盐城师范学院","d":"","p":"江苏·盐城","a":""},{"n":"南京财经大学","d":"","p":"江苏·南京","a":""},{"n":"江苏警官学院","d":"","p":"江苏·南京","a":""},{"n":"南京体育学院","d":"","p":"江苏·南京","a":""},{"n":"南京艺术学院","d":"","p":"江苏·南京","a":""},{"n":"苏州科技大学","d":"","p":"江苏·苏州","a":""},{"n":"苏州工学院","d":"","p":"江苏·苏州","a":""},{"n":"南京工业职业技术大学","d":"","p":"江苏·南京","a":""},{"n":"淮安大学","d":"","p":"江苏·淮安","a":""},{"n":"常州工学院","d":"","p":"江苏·常州","a":""},{"n":"扬州大学","d":"yzu.edu.cn","p":"江苏·扬州","a":"扬大 yzu"},{"n":"南京工程学院","d":"","p":"江苏·南京","a":""},{"n":"南京审计大学","d":"nau.edu.cn","p":"江苏·南京","a":""},{"n":"南京晓庄学院","d":"","p":"江苏·南京","a":""},{"n":"江苏理工学院","d":"","p":"江苏·常州","a":""},{"n":"江苏海洋大学","d":"","p":"江苏·连云港","a":""},{"n":"徐州工程学院","d":"","p":"江苏·徐州","a":""},{"n":"南京特殊教育师范学院","d":"","p":"江苏·南京","a":""},{"n":"南京警察学院","d":"","p":"江苏·南京","a":""},{"n":"泰州学院","d":"","p":"江苏·泰州","a":""},{"n":"金陵科技学院","d":"","p":"江苏·南京","a":""},{"n":"无锡学院","d":"","p":"江苏·无锡","a":""},{"n":"苏州城市学院","d":"","p":"江苏·苏州","a":""},{"n":"宿迁学院","d":"","p":"江苏·宿迁","a":""},{"n":"江苏第二师范学院","d":"","p":"江苏·南京","a":""},{"n":"无锡职业技术大学","d":"","p":"江苏·无锡","a":""},{"n":"江苏建筑职业技术大学","d":"","p":"江苏·徐州","a":""},{"n":"苏州职业技术大学","d":"","p":"江苏·苏州","a":""},{"n":"扬州职业技术大学","d":"","p":"江苏·扬州","a":""},{"n":"连云港师范学院","d":"","p":"江苏·连云港","a":""},{"n":"常州信息职业技术大学","d":"","p":"江苏·常州","a":""},{"n":"浙江大学","d":"zju.edu.cn","p":"浙江·杭州","a":"浙大 zju"},{"n":"杭州电子科技大学","d":"hdu.edu.cn","p":"浙江·杭州","a":"杭电 hdu"},{"n":"浙江工业大学","d":"zjut.edu.cn","p":"浙江·杭州","a":"浙工大 zjut"},{"n":"浙江理工大学","d":"zstu.edu.cn","p":"浙江·杭州","a":"浙理工 zstu"},{"n":"浙江海洋大学","d":"","p":"浙江·舟山","a":""},{"n":"浙江农林大学","d":"","p":"浙江·杭州","a":""},{"n":"温州医科大学","d":"","p":"浙江·温州","a":""},{"n":"浙江中医药大学","d":"","p":"浙江·杭州","a":""},{"n":"浙江师范大学","d":"zjnu.edu.cn","p":"浙江·金华","a":"浙师大 zjnu"},{"n":"杭州师范大学","d":"hznu.edu.cn","p":"浙江·杭州","a":""},{"n":"湖州师范大学","d":"","p":"浙江·湖州","a":""},{"n":"绍兴大学","d":"","p":"浙江·绍兴","a":""},{"n":"台州学院","d":"","p":"浙江·台州","a":""},{"n":"温州大学","d":"wzu.edu.cn","p":"浙江·温州","a":"温大 wzu"},{"n":"丽水学院","d":"","p":"浙江·丽水","a":""},{"n":"浙江工商大学","d":"","p":"浙江·杭州","a":""},{"n":"嘉兴大学","d":"","p":"浙江·嘉兴","a":""},{"n":"中国美术学院","d":"","p":"浙江·杭州","a":""},{"n":"中国计量大学","d":"cjlu.edu.cn","p":"浙江·杭州","a":""},{"n":"浙江万里学院","d":"","p":"浙江·宁波","a":""},{"n":"浙江科技大学","d":"","p":"浙江·杭州","a":""},{"n":"宁波工程学院","d":"","p":"浙江·宁波","a":""},{"n":"浙江水利水电学院","d":"","p":"浙江·杭州","a":""},{"n":"浙江财经大学","d":"zufe.edu.cn","p":"浙江·杭州","a":""},{"n":"浙江警察学院","d":"","p":"浙江·杭州","a":""},{"n":"衢州学院","d":"","p":"浙江·衢州","a":""},{"n":"宁波大学","d":"nbu.edu.cn","p":"浙江·宁波","a":"宁大 nbu"},{"n":"浙江传媒学院","d":"","p":"浙江·杭州","a":""},{"n":"浙大城市学院","d":"","p":"浙江·杭州","a":""},{"n":"浙大宁波理工学院","d":"","p":"浙江·宁波","a":""},{"n":"杭州医学院","d":"","p":"浙江·杭州","a":""},{"n":"湖州学院","d":"","p":"浙江·湖州","a":""},{"n":"绍兴理工学院","d":"","p":"浙江·绍兴","a":""},{"n":"温州理工学院","d":"","p":"浙江·温州","a":""},{"n":"嘉兴南湖学院","d":"","p":"浙江·嘉兴","a":""},{"n":"浙江外国语学院","d":"","p":"浙江·杭州","a":""},{"n":"浙江音乐学院","d":"","p":"浙江·杭州","a":""},{"n":"浙江药科职业大学","d":"","p":"浙江·宁波","a":""},{"n":"宁波职业技术大学","d":"","p":"浙江·宁波","a":""},{"n":"温州职业技术大学","d":"","p":"浙江·温州","a":""},{"n":"金华职业技术大学","d":"","p":"浙江·金华","a":""},{"n":"浙江机电职业技术大学","d":"","p":"浙江·杭州","a":""},{"n":"杭州职业技术大学","d":"","p":"浙江·杭州","a":""},{"n":"安徽大学","d":"ahu.edu.cn","p":"安徽·合肥","a":"安大 ahu"},{"n":"中国科学技术大学","d":"ustc.edu.cn","p":"安徽·合肥","a":"中科大 ustc"},{"n":"合肥工业大学","d":"hfut.edu.cn","p":"安徽·合肥","a":"合工大 hfut"},{"n":"安徽工业大学","d":"ahut.edu.cn","p":"安徽·马鞍山","a":""},{"n":"安徽理工大学","d":"aust.edu.cn","p":"安徽·淮南","a":""},{"n":"安徽工程大学","d":"","p":"安徽·芜湖","a":""},{"n":"安徽农业大学","d":"","p":"安徽·合肥","a":""},{"n":"安徽医科大学","d":"ahmu.edu.cn","p":"安徽·合肥","a":""},{"n":"蚌埠医科大学","d":"","p":"安徽·蚌埠","a":""},{"n":"皖南医科大学","d":"","p":"安徽·芜湖","a":""},{"n":"安徽中医药大学","d":"","p":"安徽·合肥","a":""},{"n":"安徽师范大学","d":"ahnu.edu.cn","p":"安徽·芜湖","a":"安师大 ahnu"},{"n":"阜阳师范大学","d":"","p":"安徽·阜阳","a":""},{"n":"安庆师范大学","d":"","p":"安徽·安庆","a":""},{"n":"淮北师范大学","d":"","p":"安徽·淮北","a":""},{"n":"黄山学院","d":"","p":"安徽·黄山","a":""},{"n":"皖西学院","d":"","p":"安徽·六安","a":""},{"n":"滁州学院","d":"","p":"安徽·滁州","a":""},{"n":"安徽财经大学","d":"aufe.edu.cn","p":"安徽·蚌埠","a":""},{"n":"宿州学院","d":"","p":"安徽·宿州","a":""},{"n":"巢湖学院","d":"","p":"安徽·合肥","a":""},{"n":"淮南师范学院","d":"","p":"安徽·淮南","a":""},{"n":"铜陵学院","d":"","p":"安徽·铜陵","a":""},{"n":"安徽建筑大学","d":"","p":"安徽·合肥","a":""},{"n":"安徽科技工程大学","d":"","p":"安徽·滁州","a":""},{"n":"合肥大学","d":"","p":"安徽·合肥","a":""},{"n":"蚌埠学院","d":"","p":"安徽·蚌埠","a":""},{"n":"池州学院","d":"","p":"安徽·池州","a":""},{"n":"亳州学院","d":"","p":"安徽·亳州","a":""},{"n":"合肥理工学院","d":"","p":"安徽·合肥","a":""},{"n":"合肥师范学院","d":"","p":"安徽·合肥","a":""},{"n":"安徽艺术学院","d":"","p":"安徽·合肥","a":""},{"n":"安徽职业技术大学","d":"","p":"安徽·合肥","a":""},{"n":"芜湖职业技术大学","d":"","p":"安徽·芜湖","a":""},{"n":"安徽应用技术职业大学","d":"","p":"安徽·芜湖","a":""},{"n":"安徽第二医学院","d":"","p":"安徽·合肥","a":""},{"n":"厦门大学","d":"xmu.edu.cn","p":"福建·厦门","a":"厦大 xmu"},{"n":"华侨大学","d":"hqu.edu.cn","p":"福建·泉州","a":"华大 hqu"},{"n":"福州大学","d":"fzu.edu.cn","p":"福建·福州","a":"福大 fzu"},{"n":"福建理工大学","d":"","p":"福建·福州","a":""},{"n":"福建农林大学","d":"fafu.edu.cn","p":"福建·福州","a":""},{"n":"集美大学","d":"jmu.edu.cn","p":"福建·厦门","a":""},{"n":"福建医科大学","d":"","p":"福建·福州","a":""},{"n":"福建中医药大学","d":"","p":"福建·福州","a":""},{"n":"福建师范大学","d":"fjnu.edu.cn","p":"福建·福州","a":"福师大 fjnu"},{"n":"闽江大学","d":"","p":"福建·福州","a":""},{"n":"武夷学院","d":"","p":"福建·南平","a":""},{"n":"宁德师范学院","d":"","p":"福建·宁德","a":""},{"n":"泉州师范学院","d":"","p":"福建·泉州","a":""},{"n":"闽南师范大学","d":"","p":"福建·漳州","a":""},{"n":"厦门理工学院","d":"","p":"福建·厦门","a":""},{"n":"三明学院","d":"","p":"福建·三明","a":""},{"n":"龙岩学院","d":"","p":"福建·龙岩","a":""},{"n":"福建商学院","d":"","p":"福建·福州","a":""},{"n":"福建警察学院","d":"","p":"福建·福州","a":""},{"n":"莆田学院","d":"","p":"福建·莆田","a":""},{"n":"厦门医学院","d":"","p":"福建·厦门","a":""},{"n":"福建江夏学院","d":"","p":"福建·福州","a":""},{"n":"福建技术师范学院","d":"","p":"福建·福州","a":""},{"n":"黎明职业大学","d":"","p":"福建·泉州","a":""},{"n":"福州职业技术大学","d":"","p":"福建·福州","a":""},{"n":"南昌大学","d":"ncu.edu.cn","p":"江西·南昌","a":"昌大 ncu"},{"n":"华东交通大学","d":"","p":"江西·南昌","a":""},{"n":"东华理工大学","d":"ecut.edu.cn","p":"江西·抚州","a":""},{"n":"南昌航空大学","d":"nchu.edu.cn","p":"江西·南昌","a":""},{"n":"江西理工大学","d":"jxust.edu.cn","p":"江西·赣州","a":""},{"n":"景德镇陶瓷大学","d":"","p":"江西·景德镇","a":""},{"n":"江西农业大学","d":"","p":"江西·南昌","a":""},{"n":"江西中医药大学","d":"","p":"江西·南昌","a":""},{"n":"赣南医科大学","d":"","p":"江西·赣州","a":""},{"n":"江西师范大学","d":"jxnu.edu.cn","p":"江西·南昌","a":"江师大 jxnu"},{"n":"上饶师范学院","d":"","p":"江西·上饶","a":""},{"n":"宜春学院","d":"","p":"江西·宜春","a":""},{"n":"赣南师范大学","d":"","p":"江西·赣州","a":""},{"n":"井冈山大学","d":"","p":"江西·吉安","a":""},{"n":"江西财经大学","d":"jxufe.edu.cn","p":"江西·南昌","a":"江财 jxufe"},{"n":"景德镇学院","d":"","p":"江西·景德镇","a":""},{"n":"萍乡学院","d":"","p":"江西·萍乡","a":""},{"n":"江西科技师范大学","d":"","p":"江西·南昌","a":""},{"n":"江西水利电力大学","d":"","p":"江西·南昌","a":""},{"n":"江西警察学院","d":"","p":"江西·南昌","a":""},{"n":"新余学院","d":"","p":"江西·新余","a":""},{"n":"九江学院","d":"","p":"江西·九江","a":""},{"n":"赣东学院","d":"","p":"江西·抚州","a":""},{"n":"赣南科技学院","d":"","p":"江西·赣州","a":""},{"n":"南昌医学院","d":"","p":"江西·南昌","a":""},{"n":"豫章师范学院","d":"","p":"江西·南昌","a":""},{"n":"南昌师范学院","d":"","p":"江西·南昌","a":""},{"n":"江西职业技术大学","d":"","p":"江西·九江","a":""},{"n":"江西外语外贸职业大学","d":"","p":"江西·南昌","a":""},{"n":"抚州医药学院","d":"","p":"江西·抚州","a":""},{"n":"江西飞行学院","d":"","p":"江西·南昌","a":""},{"n":"山东大学","d":"sdu.edu.cn","p":"山东·济南","a":"山大 sdu"},{"n":"中国海洋大学","d":"ouc.edu.cn","p":"山东·青岛","a":"海大 ouc"},{"n":"山东科技大学","d":"sdust.edu.cn","p":"山东·青岛","a":"山科 sdust"},{"n":"中国石油大学（华东）","d":"","p":"山东·青岛","a":""},{"n":"青岛科技大学","d":"qust.edu.cn","p":"山东·青岛","a":""},{"n":"济南大学","d":"ujn.edu.cn","p":"山东·济南","a":"济大 ujn"},{"n":"青岛理工大学","d":"qtech.edu.cn","p":"山东·青岛","a":""},{"n":"山东建筑大学","d":"","p":"山东·济南","a":""},{"n":"齐鲁工业大学","d":"qlu.edu.cn","p":"山东·济南","a":""},{"n":"山东理工大学","d":"sdut.edu.cn","p":"山东·淄博","a":""},{"n":"山东农业大学","d":"sdau.edu.cn","p":"山东·泰安","a":""},{"n":"青岛农业大学","d":"","p":"山东·青岛","a":""},{"n":"山东第二医科大学","d":"","p":"山东·潍坊","a":""},{"n":"山东第一医科大学","d":"","p":"山东·济南","a":""},{"n":"山东医药大学","d":"","p":"山东·滨州","a":""},{"n":"山东中医药大学","d":"","p":"山东·济南","a":""},{"n":"济宁医学院","d":"","p":"山东·济宁","a":""},{"n":"山东师范大学","d":"sdnu.edu.cn","p":"山东·济南","a":"山师 sdnu"},{"n":"曲阜师范大学","d":"qfnu.edu.cn","p":"山东·济宁","a":""},{"n":"聊城大学","d":"","p":"山东·聊城","a":""},{"n":"德州学院","d":"","p":"山东·德州","a":""},{"n":"山东航空学院","d":"","p":"山东·滨州","a":""},{"n":"鲁东大学","d":"ldu.edu.cn","p":"山东·烟台","a":""},{"n":"临沂大学","d":"","p":"山东·临沂","a":""},{"n":"泰山学院","d":"","p":"山东·泰安","a":""},{"n":"济宁学院","d":"","p":"山东·济宁","a":""},{"n":"菏泽学院","d":"","p":"山东·菏泽","a":""},{"n":"山东财经大学","d":"sdufe.edu.cn","p":"山东·济南","a":""},{"n":"山东体育学院","d":"","p":"山东·济南","a":""},{"n":"山东艺术学院","d":"","p":"山东·济南","a":""},{"n":"枣庄学院","d":"","p":"山东·枣庄","a":""},{"n":"山东工艺美术学院","d":"","p":"山东·济南","a":""},{"n":"青岛大学","d":"qdu.edu.cn","p":"山东·青岛","a":"青大 qdu"},{"n":"烟台大学","d":"ytu.edu.cn","p":"山东·烟台","a":""},{"n":"潍坊学院","d":"","p":"山东·潍坊","a":""},{"n":"山东警察学院","d":"","p":"山东·济南","a":""},{"n":"山东交通学院","d":"","p":"山东·济南","a":""},{"n":"山东工商学院","d":"","p":"山东·烟台","a":""},{"n":"山东女子学院","d":"","p":"山东·济南","a":""},{"n":"山东石油化工学院","d":"","p":"山东·东营","a":""},{"n":"山东政法学院","d":"","p":"山东·济南","a":""},{"n":"齐鲁师范学院","d":"","p":"山东·济南","a":""},{"n":"山东青年政治学院","d":"","p":"山东·济南","a":""},{"n":"山东管理学院","d":"","p":"山东·济南","a":""},{"n":"山东农业工程学院","d":"","p":"山东·济南","a":""},{"n":"山东商业职业技术大学","d":"","p":"山东·济南","a":""},{"n":"日照职业技术大学","d":"","p":"山东·日照","a":""},{"n":"滨州职业技术大学","d":"","p":"山东·滨州","a":""},{"n":"山东科技职业大学","d":"","p":"山东·潍坊","a":""},{"n":"淄博职业技术大学","d":"","p":"山东·淄博","a":""},{"n":"华北水利水电大学","d":"ncwu.edu.cn","p":"河南·郑州","a":""},{"n":"郑州大学","d":"zzu.edu.cn","p":"河南·郑州","a":"郑大 zzu"},{"n":"河南理工大学","d":"hpu.edu.cn","p":"河南·焦作","a":"河理工 hpu"},{"n":"郑州轻工业大学","d":"","p":"河南·郑州","a":""},{"n":"河南工业大学","d":"haut.edu.cn","p":"河南·郑州","a":""},{"n":"河南科技大学","d":"haust.edu.cn","p":"河南·洛阳","a":""},{"n":"中原工学院","d":"","p":"河南·郑州","a":""},{"n":"河南农业大学","d":"henau.edu.cn","p":"河南·郑州","a":""},{"n":"河南科技学院","d":"","p":"河南·新乡","a":""},{"n":"河南牧业经济学院","d":"","p":"河南·郑州","a":""},{"n":"河南中医药大学","d":"","p":"河南·郑州","a":""},{"n":"河南医药大学","d":"","p":"河南·新乡","a":""},{"n":"河南大学","d":"henu.edu.cn","p":"河南·开封","a":"河大 henu"},{"n":"河南师范大学","d":"htu.edu.cn","p":"河南·新乡","a":"河师大 htu"},{"n":"信阳师范大学","d":"","p":"河南·信阳","a":""},{"n":"周口师范学院","d":"","p":"河南·周口","a":""},{"n":"安阳师范学院","d":"","p":"河南·安阳","a":""},{"n":"许昌学院","d":"","p":"河南·许昌","a":""},{"n":"南阳师范学院","d":"","p":"河南·南阳","a":""},{"n":"洛阳师范学院","d":"","p":"河南·洛阳","a":""},{"n":"商丘师范学院","d":"","p":"河南·商丘","a":""},{"n":"河南财经政法大学","d":"","p":"河南·郑州","a":""},{"n":"郑州航空工业管理学院","d":"","p":"河南·郑州","a":""},{"n":"黄淮学院","d":"","p":"河南·驻马店","a":""},{"n":"平顶山学院","d":"","p":"河南·平顶山","a":""},{"n":"郑州工程技术学院","d":"","p":"河南·郑州","a":""},{"n":"洛阳理工学院","d":"","p":"河南·洛阳","a":""},{"n":"新乡学院","d":"","p":"河南·新乡","a":""},{"n":"信阳农林学院","d":"","p":"河南·信阳","a":""},{"n":"河南工学院","d":"","p":"河南·新乡","a":""},{"n":"安阳工学院","d":"","p":"河南·安阳","a":""},{"n":"河南工程学院","d":"","p":"河南·郑州","a":""},{"n":"河南财政金融学院","d":"","p":"河南·郑州","a":""},{"n":"南阳理工学院","d":"","p":"河南·南阳","a":""},{"n":"河南城建学院","d":"","p":"河南·平顶山","a":""},{"n":"河南警察学院","d":"","p":"河南·郑州","a":""},{"n":"郑州警察学院","d":"","p":"河南·郑州","a":""},{"n":"郑州师范学院","d":"","p":"河南·郑州","a":""},{"n":"郑州铁路职业技术大学","d":"","p":"河南·郑州","a":""},{"n":"黄河水利职业技术大学","d":"","p":"河南·开封","a":""},{"n":"河南工业职业技术大学","d":"","p":"河南·南阳","a":""},{"n":"武汉大学","d":"whu.edu.cn","p":"湖北·武汉","a":"武大 whu"},{"n":"华中科技大学","d":"hust.edu.cn","p":"湖北·武汉","a":"华科 hust"},{"n":"武汉科技大学","d":"wust.edu.cn","p":"湖北·武汉","a":""},{"n":"长江大学","d":"yangtzeu.edu.cn","p":"湖北·荆州","a":""},{"n":"武汉工程大学","d":"wit.edu.cn","p":"湖北·武汉","a":""},{"n":"中国地质大学（武汉）","d":"","p":"湖北·武汉","a":""},{"n":"武汉纺织大学","d":"","p":"湖北·武汉","a":""},{"n":"武汉轻工大学","d":"","p":"湖北·武汉","a":""},{"n":"武汉理工大学","d":"whut.edu.cn","p":"湖北·武汉","a":"武理工 whut"},{"n":"湖北工业大学","d":"hbut.edu.cn","p":"湖北·武汉","a":""},{"n":"华中农业大学","d":"hzau.edu.cn","p":"湖北·武汉","a":"华农 hzau"},{"n":"湖北中医药大学","d":"","p":"湖北·武汉","a":""},{"n":"华中师范大学","d":"ccnu.edu.cn","p":"湖北·武汉","a":"华师 ccnu"},{"n":"湖北大学","d":"hubu.edu.cn","p":"湖北·武汉","a":"湖大 hubu"},{"n":"湖北师范大学","d":"","p":"湖北·黄石","a":""},{"n":"黄冈师范学院","d":"","p":"湖北·黄冈","a":""},{"n":"湖北民族大学","d":"","p":"湖北·恩施","a":""},{"n":"汉江师范学院","d":"","p":"湖北·十堰","a":""},{"n":"湖北文理学院","d":"","p":"湖北·襄阳","a":""},{"n":"中南财经政法大学","d":"zuel.edu.cn","p":"湖北·武汉","a":"中南大 zuel"},{"n":"武汉体育学院","d":"","p":"湖北·武汉","a":""},{"n":"湖北美术学院","d":"","p":"湖北·武汉","a":""},{"n":"中南民族大学","d":"","p":"湖北·武汉","a":""},{"n":"湖北汽车工业学院","d":"","p":"湖北·十堰","a":""},{"n":"湖北工程学院","d":"","p":"湖北·孝感","a":""},{"n":"湖北理工学院","d":"","p":"湖北·黄石","a":""},{"n":"湖北科技学院","d":"","p":"湖北·咸宁","a":""},{"n":"湖北医药学院","d":"","p":"湖北·十堰","a":""},{"n":"江汉大学","d":"","p":"湖北·武汉","a":""},{"n":"三峡大学","d":"ctgu.edu.cn","p":"湖北·宜昌","a":""},{"n":"湖北警官学院","d":"","p":"湖北·武汉","a":""},{"n":"荆楚理工学院","d":"","p":"湖北·荆门","a":""},{"n":"武汉音乐学院","d":"","p":"湖北·武汉","a":""},{"n":"湖北经济学院","d":"","p":"湖北·武汉","a":""},{"n":"武汉商学院","d":"","p":"湖北·武汉","a":""},{"n":"湖北第二师范学院","d":"","p":"湖北·武汉","a":""},{"n":"武汉职业技术大学","d":"","p":"湖北·武汉","a":""},{"n":"黄冈职业技术大学","d":"","p":"湖北·黄冈","a":""},{"n":"襄阳职业技术大学","d":"","p":"湖北·襄阳","a":""},{"n":"湖北三峡职业技术大学","d":"","p":"湖北·宜昌","a":""},{"n":"湘潭大学","d":"xtu.edu.cn","p":"湖南·湘潭","a":"湘大 xtu"},{"n":"吉首大学","d":"","p":"湖南·湘西","a":""},{"n":"湖南大学","d":"hnu.edu.cn","p":"湖南·长沙","a":"湖大 hnu"},{"n":"中南大学","d":"csu.edu.cn","p":"湖南·长沙","a":"中南 csu"},{"n":"湖南科技大学","d":"hnust.edu.cn","p":"湖南·湘潭","a":""},{"n":"长沙理工大学","d":"csust.edu.cn","p":"湖南·长沙","a":"长理 csust"},{"n":"湖南农业大学","d":"hunau.edu.cn","p":"湖南·长沙","a":""},{"n":"中南林业科技大学","d":"","p":"湖南·长沙","a":""},{"n":"湖南中医药大学","d":"","p":"湖南·长沙","a":""},{"n":"湖南师范大学","d":"hunnu.edu.cn","p":"湖南·长沙","a":"湖师大 hunnu"},{"n":"湖南理工大学","d":"","p":"湖南·岳阳","a":""},{"n":"湘南学院","d":"","p":"湖南·郴州","a":""},{"n":"衡阳师范学院","d":"","p":"湖南·衡阳","a":""},{"n":"邵阳学院","d":"","p":"湖南·邵阳","a":""},{"n":"怀化学院","d":"","p":"湖南·怀化","a":""},{"n":"湖南文理学院","d":"","p":"湖南·常德","a":""},{"n":"湖南科技学院","d":"","p":"湖南·永州","a":""},{"n":"湖南人文科技学院","d":"","p":"湖南·娄底","a":""},{"n":"湖南工商大学","d":"","p":"湖南·长沙","a":""},{"n":"南华大学","d":"usc.edu.cn","p":"湖南·衡阳","a":""},{"n":"长沙学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南工程学院","d":"","p":"湖南·湘潭","a":""},{"n":"湖南城市学院","d":"","p":"湖南·益阳","a":""},{"n":"湖南工学院","d":"","p":"湖南·衡阳","a":""},{"n":"湖南财政经济学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南警察学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南工业大学","d":"hut.edu.cn","p":"湖南·株洲","a":""},{"n":"湖南女子学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南第一师范学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南医药学院","d":"","p":"湖南·怀化","a":""},{"n":"长沙工业学院","d":"","p":"湖南·长沙","a":""},{"n":"长沙师范学院","d":"","p":"湖南·长沙","a":""},{"n":"湖南化工职业技术大学","d":"","p":"湖南·株洲","a":""},{"n":"湖南工艺美术职业大学","d":"","p":"湖南·益阳","a":""},{"n":"湖南汽车工程职业大学","d":"","p":"湖南·株洲","a":""},{"n":"中山大学","d":"sysu.edu.cn","p":"广东·广州","a":"中大 sysu"},{"n":"暨南大学","d":"jnu.edu.cn","p":"广东·广州","a":"暨大 jnu"},{"n":"汕头大学","d":"stu.edu.cn","p":"广东·汕头","a":""},{"n":"华南理工大学","d":"scut.edu.cn","p":"广东·广州","a":"华工 scut"},{"n":"华南农业大学","d":"scau.edu.cn","p":"广东·广州","a":"华农 scau"},{"n":"广东海洋大学","d":"gdou.edu.cn","p":"广东·湛江","a":""},{"n":"广州医科大学","d":"","p":"广东·广州","a":""},{"n":"广东医科大学","d":"","p":"广东·湛江","a":""},{"n":"广州中医药大学","d":"","p":"广东·广州","a":""},{"n":"广东药科大学","d":"","p":"广东·广州","a":""},{"n":"华南师范大学","d":"scnu.edu.cn","p":"广东·广州","a":"华师 scnu"},{"n":"韶关学院","d":"","p":"广东·韶关","a":""},{"n":"惠州学院","d":"","p":"广东·惠州","a":""},{"n":"韩山师范学院","d":"","p":"广东·潮州","a":""},{"n":"岭南师范学院","d":"","p":"广东·湛江","a":""},{"n":"肇庆学院","d":"","p":"广东·肇庆","a":""},{"n":"嘉应学院","d":"","p":"广东·梅州","a":""},{"n":"广州体育学院","d":"","p":"广东·广州","a":""},{"n":"广州美术学院","d":"","p":"广东·广州","a":""},{"n":"星海音乐学院","d":"","p":"广东·广州","a":""},{"n":"广东技术师范大学","d":"","p":"广东·广州","a":""},{"n":"深圳大学","d":"szu.edu.cn","p":"广东·深圳","a":"深大 szu"},{"n":"广东财经大学","d":"gdufe.edu.cn","p":"广东·广州","a":""},{"n":"广州大学","d":"gzhu.edu.cn","p":"广东·广州","a":"广大 gzhu"},{"n":"广州航海学院","d":"","p":"广东·广州","a":""},{"n":"广东警官学院","d":"","p":"广东·广州","a":""},{"n":"仲恺农业工程学院","d":"","p":"广东·广州","a":""},{"n":"五邑大学","d":"","p":"广东·江门","a":""},{"n":"广东金融学院","d":"","p":"广东·广州","a":""},{"n":"广东石油化工学院","d":"","p":"广东·茂名","a":""},{"n":"东莞理工学院","d":"","p":"广东·东莞","a":""},{"n":"广东工业大学","d":"gdut.edu.cn","p":"广东·广州","a":"广工 gdut"},{"n":"广东外语外贸大学","d":"gdufs.edu.cn","p":"广东·广州","a":""},{"n":"佛山大学","d":"","p":"广东·佛山","a":""},{"n":"南方医科大学","d":"smu.edu.cn","p":"广东·广州","a":""},{"n":"广东第二师范学院","d":"","p":"广东·广州","a":""},{"n":"南方科技大学","d":"sustech.edu.cn","p":"广东·深圳","a":"南科大 sustech"},{"n":"深圳技术大学","d":"sztu.edu.cn","p":"广东·深圳","a":""},{"n":"顺德职业技术大学","d":"","p":"广东·佛山","a":""},{"n":"广东轻工职业技术大学","d":"","p":"广东·广州","a":""},{"n":"深圳职业技术大学","d":"","p":"广东·深圳","a":""},{"n":"广州职业技术大学","d":"","p":"广东·广州","a":""},{"n":"深圳信息职业技术大学","d":"","p":"广东·深圳","a":""},{"n":"肇庆医学院","d":"","p":"广东·肇庆","a":""},{"n":"广西大学","d":"gxu.edu.cn","p":"广西·南宁","a":"西大 gxu"},{"n":"广西科技大学","d":"","p":"广西·柳州","a":""},{"n":"桂林电子科技大学","d":"guet.edu.cn","p":"广西·桂林","a":"桂电 guet"},{"n":"桂林理工大学","d":"glut.edu.cn","p":"广西·桂林","a":""},{"n":"广西医科大学","d":"gxmu.edu.cn","p":"广西·南宁","a":""},{"n":"右江民族医学院","d":"","p":"广西·百色","a":""},{"n":"广西中医药大学","d":"","p":"广西·南宁","a":""},{"n":"桂林医科大学","d":"","p":"广西·桂林","a":""},{"n":"广西师范大学","d":"gxnu.edu.cn","p":"广西·桂林","a":"广师大 gxnu"},{"n":"南宁师范大学","d":"","p":"广西·南宁","a":""},{"n":"广西民族师范学院","d":"","p":"广西·崇左","a":""},{"n":"河池学院","d":"","p":"广西·河池","a":""},{"n":"玉林师范学院","d":"","p":"广西·玉林","a":""},{"n":"广西艺术学院","d":"","p":"广西·南宁","a":""},{"n":"广西民族大学","d":"","p":"广西·南宁","a":""},{"n":"百色学院","d":"","p":"广西·百色","a":""},{"n":"梧州学院","d":"","p":"广西·梧州","a":""},{"n":"广西科技师范学院","d":"","p":"广西·来宾","a":""},{"n":"广西财经学院","d":"","p":"广西·南宁","a":""},{"n":"北部湾大学","d":"","p":"广西·钦州","a":""},{"n":"桂林航天工业学院","d":"","p":"广西·桂林","a":""},{"n":"桂林旅游学院","d":"","p":"广西·桂林","a":""},{"n":"贺州学院","d":"","p":"广西·贺州","a":""},{"n":"广西警察学院","d":"","p":"广西·南宁","a":""},{"n":"广西农业职业技术大学","d":"","p":"广西·南宁","a":""},{"n":"广西工业学院","d":"","p":"广西·北海","a":""},{"n":"广西职业师范学院","d":"","p":"广西·南宁","a":""},{"n":"南宁职业技术大学","d":"","p":"广西·南宁","a":""},{"n":"桂林师范学院","d":"","p":"广西·桂林","a":""},{"n":"广西职业技术大学","d":"","p":"广西·南宁","a":""},{"n":"柳州职业技术大学","d":"","p":"广西·柳州","a":""},{"n":"海南大学","d":"hainanu.edu.cn","p":"海南·海口","a":"海大 hainanu"},{"n":"海南热带海洋学院","d":"","p":"海南·三亚","a":""},{"n":"海南师范大学","d":"","p":"海南·海口","a":""},{"n":"海南医科大学","d":"","p":"海南·海口","a":""},{"n":"琼台师范学院","d":"","p":"海南·海口","a":""},{"n":"海南经贸职业大学","d":"","p":"海南·海口","a":""},{"n":"重庆大学","d":"cqu.edu.cn","p":"重庆","a":"重大 cqu"},{"n":"重庆邮电大学","d":"cqupt.edu.cn","p":"重庆","a":"重邮 cqupt"},{"n":"重庆交通大学","d":"cqjtu.edu.cn","p":"重庆","a":""},{"n":"重庆医科大学","d":"cqmu.edu.cn","p":"重庆","a":"重医 cqmu"},{"n":"西南大学","d":"swu.edu.cn","p":"重庆","a":"西大 swu"},{"n":"重庆师范大学","d":"cqnu.edu.cn","p":"重庆","a":"重师 cqnu"},{"n":"重庆文理学院","d":"","p":"重庆","a":""},{"n":"重庆三峡科技大学","d":"","p":"重庆","a":""},{"n":"长江师范学院","d":"","p":"重庆","a":""},{"n":"四川外国语大学","d":"","p":"重庆","a":""},{"n":"西南政法大学","d":"swupl.edu.cn","p":"重庆","a":"西政 swupl"},{"n":"四川美术学院","d":"","p":"重庆","a":""},{"n":"重庆科技大学","d":"","p":"重庆","a":""},{"n":"重庆理工大学","d":"cqut.edu.cn","p":"重庆","a":""},{"n":"重庆工商大学","d":"ctbu.edu.cn","p":"重庆","a":""},{"n":"重庆警察学院","d":"","p":"重庆","a":""},{"n":"重庆第二师范学院","d":"","p":"重庆","a":""},{"n":"重庆工业职业技术大学","d":"","p":"重庆","a":""},{"n":"重庆电子科技职业大学","d":"","p":"重庆","a":""},{"n":"重庆城市管理职业大学","d":"","p":"重庆","a":""},{"n":"重庆工程职业技术大学","d":"","p":"重庆","a":""},{"n":"四川大学","d":"scu.edu.cn","p":"四川·成都","a":"川大 scu"},{"n":"西南交通大学","d":"swjtu.edu.cn","p":"四川·成都","a":"西南交大 swjtu"},{"n":"电子科技大学","d":"uestc.edu.cn","p":"四川·成都","a":"成电 uestc"},{"n":"西南石油大学","d":"swpu.edu.cn","p":"四川·成都","a":""},{"n":"成都理工大学","d":"cdut.edu.cn","p":"四川·成都","a":"成理 cdut"},{"n":"西南科技大学","d":"swust.edu.cn","p":"四川·绵阳","a":""},{"n":"成都信息工程大学","d":"cuit.edu.cn","p":"四川·成都","a":""},{"n":"四川轻化工大学","d":"","p":"四川·自贡","a":""},{"n":"西华大学","d":"xhu.edu.cn","p":"四川·成都","a":""},{"n":"中国民用航空飞行学院","d":"","p":"四川·德阳","a":""},{"n":"四川农业大学","d":"sicau.edu.cn","p":"四川·雅安","a":"川农 sicau"},{"n":"西昌学院","d":"","p":"四川·凉山","a":""},{"n":"西南医科大学","d":"","p":"四川·泸州","a":""},{"n":"成都中医药大学","d":"","p":"四川·成都","a":""},{"n":"川北医学院","d":"","p":"四川·南充","a":""},{"n":"四川师范大学","d":"sicnu.edu.cn","p":"四川·成都","a":"川师 sicnu"},{"n":"西华师范大学","d":"","p":"四川·南充","a":""},{"n":"绵阳师范学院","d":"","p":"四川·绵阳","a":""},{"n":"内江师范学院","d":"","p":"四川·内江","a":""},{"n":"宜宾学院","d":"","p":"四川·宜宾","a":""},{"n":"四川文理学院","d":"","p":"四川·达州","a":""},{"n":"阿坝师范学院","d":"","p":"四川·阿坝","a":""},{"n":"乐山师范学院","d":"","p":"四川·乐山","a":""},{"n":"西南财经大学","d":"swufe.edu.cn","p":"四川·成都","a":"西财 swufe"},{"n":"成都体育学院","d":"","p":"四川·成都","a":""},{"n":"四川音乐学院","d":"","p":"四川·成都","a":""},{"n":"西南民族大学","d":"","p":"四川·成都","a":""},{"n":"成都大学","d":"","p":"四川·成都","a":""},{"n":"成都工业学院","d":"","p":"四川·成都","a":""},{"n":"攀枝花学院","d":"","p":"四川·攀枝花","a":""},{"n":"四川旅游学院","d":"","p":"四川·成都","a":""},{"n":"四川民族学院","d":"","p":"四川·甘孜","a":""},{"n":"四川警察学院","d":"","p":"四川·泸州","a":""},{"n":"成都医学院","d":"","p":"四川·成都","a":""},{"n":"成都师范学院","d":"","p":"四川·成都","a":""},{"n":"成都轻工职业技术大学","d":"","p":"四川·成都","a":""},{"n":"成都航空职业技术大学","d":"","p":"四川·成都","a":""},{"n":"四川交通职业技术大学","d":"","p":"四川·成都","a":""},{"n":"四川工程职业技术大学","d":"","p":"四川·德阳","a":""},{"n":"四川建筑职业技术大学","d":"","p":"四川·德阳","a":""},{"n":"贵州大学","d":"gzu.edu.cn","p":"贵州·贵阳","a":"贵大 gzu"},{"n":"贵州医科大学","d":"","p":"贵州·贵阳","a":""},{"n":"遵义医科大学","d":"","p":"贵州·遵义","a":""},{"n":"贵州中医药大学","d":"","p":"贵州·贵阳","a":""},{"n":"贵州师范大学","d":"gznu.edu.cn","p":"贵州·贵阳","a":"贵师大 gznu"},{"n":"遵义师范学院","d":"","p":"贵州·遵义","a":""},{"n":"铜仁学院","d":"","p":"贵州·铜仁","a":""},{"n":"兴义民族师范学院","d":"","p":"贵州·黔西南","a":""},{"n":"安顺学院","d":"","p":"贵州·安顺","a":""},{"n":"贵州工程应用技术学院","d":"","p":"贵州·毕节","a":""},{"n":"凯里学院","d":"","p":"贵州·黔东南","a":""},{"n":"黔南民族师范学院","d":"","p":"贵州·黔南","a":""},{"n":"贵州财经大学","d":"","p":"贵州·贵阳","a":""},{"n":"贵州民族大学","d":"","p":"贵州·贵阳","a":""},{"n":"贵阳学院","d":"","p":"贵州·贵阳","a":""},{"n":"六盘水师范学院","d":"","p":"贵州·六盘水","a":""},{"n":"贵州商学院","d":"","p":"贵州·贵阳","a":""},{"n":"贵州警察学院","d":"","p":"贵州·贵阳","a":""},{"n":"贵阳康养职业大学","d":"","p":"贵州·贵阳","a":""},{"n":"贵州师范学院","d":"","p":"贵州·贵阳","a":""},{"n":"贵州理工学院","d":"","p":"贵州·贵阳","a":""},{"n":"贵州交通职业大学","d":"","p":"贵州·贵阳","a":""},{"n":"贵州工业职业技术大学","d":"","p":"贵州·贵阳","a":""},{"n":"铜仁职业技术大学","d":"","p":"贵州·铜仁","a":""},{"n":"贵州轻工职业大学","d":"","p":"贵州·贵阳","a":""},{"n":"云南大学","d":"ynu.edu.cn","p":"云南·昆明","a":"云大 ynu"},{"n":"昆明理工大学","d":"kust.edu.cn","p":"云南·昆明","a":"昆工 kust"},{"n":"云南农业大学","d":"","p":"云南·昆明","a":""},{"n":"西南林业大学","d":"swfu.edu.cn","p":"云南·昆明","a":""},{"n":"昆明医科大学","d":"kmmu.edu.cn","p":"云南·昆明","a":""},{"n":"大理大学","d":"","p":"云南·大理","a":""},{"n":"云南中医药大学","d":"","p":"云南·昆明","a":""},{"n":"云南师范大学","d":"ynnu.edu.cn","p":"云南·昆明","a":"云师 ynnu"},{"n":"昭通学院","d":"","p":"云南·昭通","a":""},{"n":"曲靖师范学院","d":"","p":"云南·曲靖","a":""},{"n":"普洱学院","d":"","p":"云南·普洱","a":""},{"n":"保山学院","d":"","p":"云南·保山","a":""},{"n":"红河学院","d":"","p":"云南·红河","a":""},{"n":"云南财经大学","d":"","p":"云南·昆明","a":""},{"n":"云南艺术学院","d":"","p":"云南·昆明","a":""},{"n":"云南民族大学","d":"","p":"云南·昆明","a":""},{"n":"玉溪师范学院","d":"","p":"云南·玉溪","a":""},{"n":"楚雄师范学院","d":"","p":"云南·楚雄","a":""},{"n":"云南警官学院","d":"","p":"云南·昆明","a":""},{"n":"昆明学院","d":"","p":"云南·昆明","a":""},{"n":"文山学院","d":"","p":"云南·文山","a":""},{"n":"滇西科技师范学院","d":"","p":"云南·临沧","a":""},{"n":"滇西应用技术大学","d":"","p":"云南·大理","a":""},{"n":"昆明冶金职业大学","d":"","p":"云南·昆明","a":""},{"n":"云南交通职业技术大学","d":"","p":"云南·昆明","a":""},{"n":"曲靖健康医学院","d":"","p":"云南·曲靖","a":""},{"n":"丽江师范学院","d":"","p":"云南·丽江","a":""},{"n":"德宏师范学院","d":"","p":"云南·德宏","a":""},{"n":"西藏农牧大学","d":"","p":"西藏·林芝","a":""},{"n":"西藏大学","d":"utibet.edu.cn","p":"西藏·拉萨","a":"藏大 utibet"},{"n":"西藏民族大学","d":"xzmu.edu.cn","p":"陕西·咸阳","a":"西民大 xzmu"},{"n":"西藏藏医药大学","d":"","p":"西藏·拉萨","a":""},{"n":"拉萨师范学院","d":"","p":"西藏·拉萨","a":""},{"n":"西北大学","d":"nwu.edu.cn","p":"陕西·西安","a":"西大 nwu"},{"n":"西安交通大学","d":"xjtu.edu.cn","p":"陕西·西安","a":"西交 xjtu"},{"n":"西北工业大学","d":"nwpu.edu.cn","p":"陕西·西安","a":"西工大 nwpu"},{"n":"西安理工大学","d":"xaut.edu.cn","p":"陕西·西安","a":"西理工 xaut"},{"n":"西安电子科技大学","d":"xidian.edu.cn","p":"陕西·西安","a":"西电 xidian"},{"n":"西安工业大学","d":"xatu.edu.cn","p":"陕西·西安","a":"西工院 xatu"},{"n":"西安建筑科技大学","d":"xauat.edu.cn","p":"陕西·西安","a":"西建大 xauat"},{"n":"西安科技大学","d":"xust.edu.cn","p":"陕西·西安","a":"西科大 xust"},{"n":"西安石油大学","d":"xsyu.edu.cn","p":"陕西·西安","a":"西石大 xsyu"},{"n":"陕西科技大学","d":"sust.edu.cn","p":"陕西·西安","a":"陕科大 sust"},{"n":"西安工程大学","d":"xpu.edu.cn","p":"陕西·西安","a":"西工程 xpu"},{"n":"长安大学","d":"chd.edu.cn","p":"陕西·西安","a":"长大 chd"},{"n":"西北农林科技大学","d":"nwafu.edu.cn","p":"陕西·咸阳","a":"西农 nwafu"},{"n":"陕西中医药大学","d":"sntcm.edu.cn","p":"陕西·咸阳","a":""},{"n":"陕西师范大学","d":"snnu.edu.cn","p":"陕西·西安","a":"陕师大 snnu"},{"n":"延安大学","d":"yau.edu.cn","p":"陕西·延安","a":"延大 yau"},{"n":"陕西理工大学","d":"snut.edu.cn","p":"陕西·汉中","a":"陕理工 snut"},{"n":"宝鸡文理学院","d":"bjwlxy.edu.cn","p":"陕西·宝鸡","a":"宝文理 bjwlxy"},{"n":"咸阳师范学院","d":"xync.edu.cn","p":"陕西·咸阳","a":"咸师 xync"},{"n":"渭南师范学院","d":"wnu.edu.cn","p":"陕西·渭南","a":"渭师 wnu"},{"n":"西安外国语大学","d":"xisu.edu.cn","p":"陕西·西安","a":"西外 xisu"},{"n":"西北政法大学","d":"nwupl.edu.cn","p":"陕西·西安","a":"西法大 nwupl"},{"n":"西安体育学院","d":"xaipe.edu.cn","p":"陕西·西安","a":"西体 xaipe"},{"n":"西安音乐学院","d":"xacom.edu.cn","p":"陕西·西安","a":"西音 xacom"},{"n":"西安美术学院","d":"xafa.edu.cn","p":"陕西·西安","a":"西美 xafa"},{"n":"榆林大学","d":"","p":"陕西·榆林","a":""},{"n":"商洛学院","d":"slxy.cn","p":"陕西·商洛","a":"商洛 slxy"},{"n":"安康学院","d":"aku.edu.cn","p":"陕西·安康","a":"安康 aku"},{"n":"西安财经大学","d":"xaufe.edu.cn","p":"陕西·西安","a":"西财 xaufe"},{"n":"西安邮电大学","d":"xupt.edu.cn","p":"陕西·西安","a":"西邮 xupt"},{"n":"西安航空学院","d":"xaau.edu.cn","p":"陕西·西安","a":""},{"n":"西安医学院","d":"xiyi.edu.cn","p":"陕西·西安","a":"西医 xiyi"},{"n":"陕西学前师范学院","d":"snsy.edu.cn","p":"陕西·西安","a":"陕师院 snsy"},{"n":"陕西工业职业技术大学","d":"sxpi.edu.cn","p":"陕西·咸阳","a":""},{"n":"陕西农林职业技术大学","d":"nwsuaf.edu.cn","p":"陕西·咸阳","a":""},{"n":"陕西警察学院","d":"","p":"陕西·西安","a":""},{"n":"兰州大学","d":"lzu.edu.cn","p":"甘肃·兰州","a":"兰大 lzu"},{"n":"兰州理工大学","d":"lut.edu.cn","p":"甘肃·兰州","a":"兰理工 lut"},{"n":"兰州交通大学","d":"lzjtu.edu.cn","p":"甘肃·兰州","a":"兰交大 lzjtu"},{"n":"甘肃农业大学","d":"","p":"甘肃·兰州","a":""},{"n":"甘肃中医药大学","d":"","p":"甘肃·兰州","a":""},{"n":"西北师范大学","d":"nwnu.edu.cn","p":"甘肃·兰州","a":"西北师大 nwnu"},{"n":"兰州城市学院","d":"","p":"甘肃·兰州","a":""},{"n":"陇东学院","d":"","p":"甘肃·庆阳","a":""},{"n":"天水师范大学","d":"","p":"甘肃·天水","a":""},{"n":"河西学院","d":"","p":"甘肃·张掖","a":""},{"n":"兰州财经大学","d":"","p":"甘肃·兰州","a":""},{"n":"西北民族大学","d":"","p":"甘肃·兰州","a":""},{"n":"甘肃政法大学","d":"","p":"甘肃·兰州","a":""},{"n":"甘肃民族师范学院","d":"","p":"甘肃·甘南","a":""},{"n":"兰州文理学院","d":"","p":"甘肃·兰州","a":""},{"n":"甘肃医学院","d":"","p":"甘肃·平凉","a":""},{"n":"兰州工业学院","d":"","p":"甘肃·兰州","a":""},{"n":"兰州石化职业技术大学","d":"","p":"甘肃·兰州","a":""},{"n":"兰州资源环境职业技术大学","d":"","p":"甘肃·兰州","a":""},{"n":"陇南师范学院","d":"","p":"甘肃·陇南","a":""},{"n":"酒泉职业技术大学","d":"","p":"甘肃·酒泉","a":""},{"n":"甘肃警察学院","d":"","p":"甘肃·兰州","a":""},{"n":"甘肃林业职业技术大学","d":"","p":"甘肃·天水","a":""},{"n":"甘肃工业职业技术大学","d":"","p":"甘肃·天水","a":""},{"n":"武威职业技术大学","d":"","p":"甘肃·武威","a":""},{"n":"青海大学","d":"qhu.edu.cn","p":"青海·西宁","a":"青大 qhu"},{"n":"青海师范大学","d":"","p":"青海·西宁","a":""},{"n":"青海民族大学","d":"","p":"青海·西宁","a":""},{"n":"青海职业技术大学","d":"","p":"青海·西宁","a":""},{"n":"宁夏大学","d":"nxu.edu.cn","p":"宁夏·银川","a":"宁大 nxu"},{"n":"宁夏医科大学","d":"","p":"宁夏·银川","a":""},{"n":"宁夏师范大学","d":"","p":"宁夏·固原","a":""},{"n":"北方民族大学","d":"","p":"宁夏·银川","a":""},{"n":"宁夏职业技术大学","d":"","p":"宁夏·银川","a":""},{"n":"宁夏工商职业技术大学","d":"","p":"宁夏·银川","a":""},{"n":"新疆大学","d":"xju.edu.cn","p":"新疆·乌鲁木齐","a":"新大 xju"},{"n":"塔里木大学","d":"","p":"新疆·阿拉尔","a":""},{"n":"新疆农业大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"石河子大学","d":"shzu.edu.cn","p":"新疆·石河子","a":"石大 shzu"},{"n":"新疆医科大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆师范大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"喀什大学","d":"","p":"新疆·喀什","a":""},{"n":"伊犁师范大学","d":"","p":"新疆·伊犁","a":""},{"n":"新疆财经大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆艺术学院","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆工程学院","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"昌吉学院","d":"","p":"新疆·昌吉","a":""},{"n":"新疆警察学院","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆理工学院","d":"","p":"新疆·阿克苏","a":""},{"n":"新疆第二医学院","d":"","p":"新疆·克拉玛依","a":""},{"n":"新疆科技学院","d":"","p":"新疆·巴音郭楞","a":""},{"n":"新疆政法学院","d":"","p":"新疆·图木舒克","a":""},{"n":"新疆和田学院","d":"","p":"新疆·和田","a":""},{"n":"新疆农业职业技术大学","d":"","p":"新疆·昌吉","a":""},{"n":"乌鲁木齐职业大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆工业职业技术大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"新疆交通职业技术大学","d":"","p":"新疆·乌鲁木齐","a":""},{"n":"石河子职业技术大学","d":"","p":"新疆·石河子","a":""},{"n":"新疆能源铁道职业技术大学","d":"","p":"新疆·哈密","a":""},{"n":"新疆工程职业大学","d":"","p":"新疆·铁门关","a":""},{"n":"空军军医大学","d":"","p":"陕西·西安","a":""},{"n":"重庆中医药学院","d":"","p":"重庆","a":""},{"n":"安徽公安学院","d":"","p":"安徽·合肥","a":""},{"n":"康复大学","d":"","p":"山东·青岛","a":""},{"n":"河南体育学院","d":"","p":"河南·郑州","a":""},{"n":"深圳理工大学","d":"","p":"广东·深圳","a":""},{"n":"青海理工学院","d":"","p":"青海·西宁","a":""},{"n":"新疆工业学院","d":"","p":"新疆·和田","a":""},{"n":"山西医药学院","d":"","p":"山西·吕梁","a":""},{"n":"大湾区大学","d":"","p":"广东·东莞","a":""},{"n":"海南警察学院","d":"","p":"海南·海口","a":""},{"n":"西安戏剧学院","d":"","p":"陕西·西安","a":""},{"n":"新疆理工职业大学","d":"","p":"新疆·喀什","a":""},{"n":"河南信息科技学院","d":"","p":"河南·鹤壁","a":""},{"n":"网络空间安全学院","d":"","p":"湖北·武汉","a":""},{"n":"河南能源化工学院","d":"","p":"河南·濮阳","a":""},{"n":"河南国医学院","d":"","p":"河南·南阳","a":""},{"n":"河南应用工程学院","d":"","p":"河南·三门峡","a":""},{"n":"广安理工学院","d":"","p":"四川·广安","a":""},{"n":"成都美术学院","d":"","p":"四川·资阳","a":""}];
+/* ===== T4：内置高校名录（约 44KB）移出首屏入口，打开高校选择弹窗时按需加载 app-schools.js ===== */
+let PRESET_SCHOOLS = [];
+let __schoolsLoadPromise = null;
+function ensure_schools_data() {
+  if (PRESET_SCHOOLS.length) return Promise.resolve(PRESET_SCHOOLS);
+  if (__schoolsLoadPromise) return __schoolsLoadPromise;
+  __schoolsLoadPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "app-schools.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "schools";
+    sc.onload = () => {
+      const data = Array.isArray(window.__XZ_PRESET_SCHOOLS) ? window.__XZ_PRESET_SCHOOLS : [];
+      if (data.length) { PRESET_SCHOOLS = data; resolve(PRESET_SCHOOLS); }
+      else { __schoolsLoadPromise = null; reject(new Error("高校名录加载失败")); }
+    };
+    sc.onerror = () => { __schoolsLoadPromise = null; reject(new Error("高校名录加载失败")); };
+    document.head.appendChild(sc);
+  });
+  return __schoolsLoadPromise;
+}
 
 function get_selected_school() {
   try {
@@ -4849,6 +5072,14 @@ function render_school_list(kw = "") {
   const box = $("schoolList");
   const customBox = $("schoolCustomAction");
   if (!box) return;
+  if (!PRESET_SCHOOLS.length) {
+    box.innerHTML = '<div class="empty" style="padding:14px 0">正在加载高校名录…</div>';
+    const tryRender = () => { if (PRESET_SCHOOLS.length) render_school_list(kw); };
+    ensure_schools_data().then(tryRender).catch(() => {
+      box.innerHTML = '<div class="empty" style="padding:14px 0">高校名录加载失败，请检查网络后重试，或直接输入校名使用联网检索</div>';
+    });
+    return;
+  }
   const cur = get_selected_school();
   const q = String(kw || "").trim().toLowerCase();
   const matched = q
@@ -6577,1674 +6808,27 @@ async function compress_sched_image_slices(file) {
   });
 }
 
-(function bind_sched_ux_extras() {
-  $("homeScheduleStrip")?.addEventListener("click", () => go("schedule"));
-
-  let pendingAiFiles = [];
-  let pendingParsedCourses = null;
-  let pendingParsedWarnings = [];
-  let activeSchedAiCtrl = null;
-  let schedAiUserAborted = false;
-
-  function resetParsePreview() {
-    pendingParsedHealth = pendingParsedWorkload = pendingStartDate = null;
-    pendingParsedDiffSummary = "";
-    pendingParsedSelfHealed = false;
-    pendingParsedCourses = null;
-    pendingParsedWarnings = [];
-    pendingParsedNotes = "";
-    pendingRefineUndoSnapshot = null;
-    editingParsedIdx = -1;
-    render_ai_parsed_workbench();
-  }
-  window.addEventListener("xz-session-end", () => {
-    stop_sched_ai_task(false);
-    pendingAiFiles = [];
-    resetParsePreview();
+/* ===== T4：课表导入与交互扩展（约 50KB）移出首屏入口，首次进入课表页时按需加载 app-sched-ui.js ===== */
+let __schedUiLoadPromise = null;
+function ensure_sched_ui() {
+  if (window.__xzSchedUiLoaded) return Promise.resolve();
+  if (__schedUiLoadPromise) return __schedUiLoadPromise;
+  __schedUiLoadPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "app-sched-ui.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "sched-ui";
+    sc.onload = () => { if (window.__xzSchedUiLoaded) resolve(); else { __schedUiLoadPromise = null; reject(new Error("课表导入模块加载失败")); } };
+    sc.onerror = () => { __schedUiLoadPromise = null; reject(new Error("课表导入模块加载失败")); };
+    document.head.appendChild(sc);
   });
-  const set_sched_ai_running = running => {
-    if ($("schedAiConfirmBtn")) $("schedAiConfirmBtn").disabled = !!running;
-    const runBtn = $("schedAiRunBtn");
-    const stopBtn = $("schedAiStopBtn");
-    if (runBtn) runBtn.disabled = !!running;
-    if (stopBtn) stopBtn.classList.toggle("hide", !running);
-  };
-
-  const stop_sched_ai_task = (showTip = true) => {
-    if (!activeSchedAiCtrl) return;
-    schedAiUserAborted = true;
-    if (!aiImportRefining) resetParsePreview();
-    else { aiImportRefining = false; render_ai_parsed_workbench(); }
-    try { activeSchedAiCtrl.abort(); } catch {}
-    activeSchedAiCtrl = null;
-    set_sched_ai_running(false);
-    if (showTip) {
-      schedSetSyncLabel("已停止解析", false);
-      set_ai_import_status("已停止本次 AI 导入，可重新选择文件或再次识别");
-      toast("已停止本次 AI 导入");
-    }
-  };
-
-  $("schedAiStopBtn")?.addEventListener("click", () => stop_sched_ai_task(true));
-  $("scheduleAiImportDialog")?.addEventListener("close", () => {
-    if (activeSchedAiCtrl) stop_sched_ai_task(false);
-  });
-  let pendingStartDate = null;
-  let pendingParsedNotes = "";
-  let pendingParsedHealth = null;
-  let pendingParsedSelfHealed = false;
-  let pendingParsedWorkload = null;
-  let pendingParsedDiffSummary = "";
-  let pendingRefineUndoSnapshot = null;
-  let editingParsedIdx = -1;
-  let aiImportRefining = false;
-
-  const SCHED_TYPES_LIST = ["理论", "实验", "上机", "线上", "体育", "其他"];
-  const schedAiDraftKey = () => `xz_sched_ai_draft_v1_${me?.id || "anon"}`;
-
-  function normalize_ai_warnings(raw) {
-    if (!Array.isArray(raw)) return [];
-    return raw
-      .map(w => {
-        if (typeof w === "string") {
-          const msg = w.trim();
-          return msg ? { type: "note", indices: [], message: msg } : null;
-        }
-        if (w && typeof w === "object") {
-          const msg = String(w.message || w.reason || w.text || "").trim();
-          return msg ? { ...w, indices: Array.isArray(w.indices) ? w.indices : [], message: msg } : null;
-        }
-        return null;
-      })
-      .filter(Boolean);
-  }
-
-  function save_ai_import_draft() {
-    try {
-      const list = Array.isArray(pendingParsedCourses) ? pendingParsedCourses : [];
-      if (!list.length) {
-        localStorage.removeItem(schedAiDraftKey());
-        return;
-      }
-      localStorage.setItem(schedAiDraftKey(), JSON.stringify({
-        ts: Date.now(),
-        courses: list,
-        warnings: normalize_ai_warnings(pendingParsedWarnings),
-        startDate: pendingStartDate, notes: pendingParsedNotes || ""
-      }));
-    } catch {}
-  }
-
-  function load_ai_import_draft() {
-    try {
-      const raw = localStorage.getItem(schedAiDraftKey());
-      if (!raw) return null;
-      const d = JSON.parse(raw);
-      if (!d || !Array.isArray(d.courses) || !d.courses.length) return null;
-      if (d.ts && Date.now() - Number(d.ts) > 7 * 86400 * 1000) {
-        localStorage.removeItem(schedAiDraftKey());
-        return null;
-      }
-      return d;
-    } catch { return null; }
-  }
-
-  function clear_ai_import_draft() {
-    try { localStorage.removeItem(schedAiDraftKey()); } catch {}
-  }
-
-  function audit_parsed_courses_client(courses) {
-    const list = Array.isArray(courses) ? courses : [];
-    const warnings = [];
-    const weekSets = list.map(c => schedParseWeeks(c.weeks || "1-18"));
-    for (let i = 0; i < list.length; i++) {
-      if (!String(list[i].room || "").trim()) {
-        warnings.push({ type: "missing_room", indices: [i], message: `《${list[i].name}》（${SCHED_DAY_SHORT[list[i].day] || ""} 第${list[i].start}-${list[i].end}节）缺少上课地点` });
-      }
-      for (let j = i + 1; j < list.length; j++) {
-        const a = list[i], b = list[j];
-        if (a.day !== b.day) continue;
-        if (Math.max(a.start, b.start) > Math.min(a.end, b.end)) continue;
-        let overlap = false;
-        for (const w of weekSets[i]) { if (weekSets[j].has(w)) { overlap = true; break; } }
-        if (overlap) {
-          warnings.push({
-            type: "conflict",
-            indices: [i, j],
-            message: `${SCHED_DAY_SHORT[a.day] || ""} 第${Math.max(a.start, b.start)}-${Math.min(a.end, b.end)}节：《${a.name}》与《${b.name}》周次时间重叠`
-          });
-        }
-      }
-    }
-    return warnings.slice(0, 12);
-  }
-
-  function update_ai_confirm_btn() {
-    const btn = $("schedAiConfirmBtn");
-    const runBtn = $("schedAiRunBtn");
-    const count = Array.isArray(pendingParsedCourses) ? pendingParsedCourses.length : 0;
-    if (btn) {
-      btn.classList.toggle("hide", count === 0);
-      const span = btn.querySelector("span");
-      if (span) span.textContent = count ? `确认导入 (${count}条)` : "确认导入课表";
-    }
-    if (runBtn) {
-      runBtn.classList.toggle("is-secondary", count > 0);
-      const rSpan = runBtn.querySelector("span");
-      if (rSpan) rSpan.textContent = count > 0 ? "重新识别" : "开始 AI 深度识别";
-    }
-  }
-
-  function format_picked_ai_files_label(files) {
-    if (!files || !files.length) return "支持多张教务截图、PDF、Excel/CSV、Word、TXT 等任意格式";
-    const totalKb = Math.max(1, Math.round(files.reduce((s, f) => s + (f.size || 0), 0) / 1024));
-    if (files.length === 1) return `已选择：${files[0].name}（${totalKb} KB）`;
-    const names = files.map(f => f.name).slice(0, 3).join("、") + (files.length > 3 ? "…" : "");
-    return `已选择 ${files.length} 个文件：${names}（共 ${totalKb} KB）`;
-  }
-
-  function accept_picked_ai_files(fileList) {
-    const arr = Array.from(fileList || []).filter(Boolean);
-    if (!arr.length) return;
-    const isImg = f => {
-      const t = (f.type || "").toLowerCase();
-      const n = (f.name || "").toLowerCase();
-      return t.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/.test(n);
-    };
-    const imgs = arr.filter(isImg);
-    if (imgs.length > 0) {
-      pendingAiFiles = imgs.slice(0, 4);
-      if (imgs.length > 4) toast("单次最多支持 4 张课表截图，已自动取前 4 张");
-    } else {
-      pendingAiFiles = [arr[0]];
-    }
-    set_ai_import_status("");
-    if ($("schedAiFileLabel")) $("schedAiFileLabel").textContent = format_picked_ai_files_label(pendingAiFiles);
-  }
-
-  function render_ai_parsed_workbench() {
-    const prevEl = $("schedAiPreview");
-    if (!prevEl) return;
-    const list = Array.isArray(pendingParsedCourses) ? pendingParsedCourses : [];
-    if (!list.length) {
-      prevEl.innerHTML = "";
-      prevEl.classList.add("hide");
-      update_ai_confirm_btn();
-      return;
-    }
-
-    const cleanWarnings = normalize_ai_warnings(pendingParsedWarnings);
-    pendingParsedWarnings = cleanWarnings;
-    save_ai_import_draft();
-
-    const warnIdxSet = new Set();
-    cleanWarnings.forEach(w => {
-      if (Array.isArray(w.indices)) w.indices.forEach(i => warnIdxSet.add(Number(i)));
-    });
-
-    const dayOpts = d => [1, 2, 3, 4, 5, 6, 7].map(n => `<option value="${n}"${Number(d) === n ? " selected" : ""}>${SCHED_DAY_SHORT[n]}</option>`).join("");
-    const periodOpts = v => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}"${Number(v) === n ? " selected" : ""}>第${n}节</option>`).join("");
-    const typeOpts = t => SCHED_TYPES_LIST.map(tp => `<option value="${tp}"${(t || "理论") === tp ? " selected" : ""}>${tp}</option>`).join("");
-
-    const notesHtml = pendingParsedNotes
-      ? `<div class="sched-ai-wb-notes"><span>AI 备注：</span>${schedEsc(pendingParsedNotes)}</div>`
-      : "";
-
-    const healthHtml = (Number.isFinite(pendingParsedHealth) || pendingParsedWorkload || pendingParsedDiffSummary)
-      ? `<div class="sched-ai-health-bar">
-          ${Number.isFinite(pendingParsedHealth) ? `<span class="sched-ai-health-chip ${pendingParsedHealth >= 85 ? "is-good" : "is-warn"}">完整度 ${pendingParsedHealth} 分</span>` : ""}
-          ${pendingParsedSelfHealed ? `<span class="sched-ai-health-chip is-healed">已自动修正</span>` : ""}
-          ${pendingParsedWorkload ? `<span class="sched-ai-health-meta">周 ${pendingParsedWorkload.weekly_periods || 0} 节 · 早八 ${pendingParsedWorkload.early8_count || 0} 次 · 最忙 ${schedEsc(pendingParsedWorkload.busiest_day || "无")}</span>` : ""}
-          ${pendingParsedDiffSummary ? `<span class="sched-ai-health-diff">${schedEsc(pendingParsedDiffSummary)}</span>` : ""}
-        </div>`
-      : "";
-
-    const warnHtml = cleanWarnings.length
-      ? `<div class="sched-ai-warn-box">
-          <div class="sched-ai-warn-title">发现 ${cleanWarnings.length} 处需复核提示（可点击下方条目直接修改）</div>
-          <ul>${cleanWarnings.slice(0, 5).map(w => `<li>${schedEsc(w.message)}</li>`).join("")}${cleanWarnings.length > 5 ? `<li>…其余 ${cleanWarnings.length - 5} 处已在下方高亮标出</li>` : ""}</ul>
-        </div>`
-      : "";
-
-    const itemsHtml = list.map((c, idx) => {
-      const col = SCHED_TYPE_COLOR[c.type] || SCHED_TYPE_COLOR["理论"];
-      const hasWarn = warnIdxSet.has(idx);
-      const isEditing = editingParsedIdx === idx;
-      const metaParts = [
-        `${SCHED_DAY_SHORT[c.day] || "周一"} 第${c.start}-${c.end}节`,
-        `${c.weeks || "1-18"}周`,
-        c.room ? c.room : "未填地点",
-        c.teacher ? c.teacher : ""
-      ].filter(Boolean).join(" · ");
-
-      const editorHtml = isEditing ? `
-        <div class="sched-ai-inline-editor" data-wb-editor="${idx}">
-          <div class="sched-ai-ed-grid">
-            <label class="sched-ai-ed-field is-full">
-              <span>课程名称</span>
-              <input type="text" data-ed-k="name" value="${schedEsc(c.name || "")}" placeholder="课程名称">
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>星期</span>
-              <select data-ed-k="day">${dayOpts(c.day)}</select>
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>开始节</span>
-              <select data-ed-k="start">${periodOpts(c.start)}</select>
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>结束节</span>
-              <select data-ed-k="end">${periodOpts(c.end)}</select>
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>周次</span>
-              <input type="text" data-ed-k="weeks" value="${schedEsc(c.weeks || "1-18")}" placeholder="1-16 或 1-15(单)">
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>教室/地点</span>
-              <input type="text" data-ed-k="room" value="${schedEsc(c.room || "")}" placeholder="如 明德楼B201">
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>教师</span>
-              <input type="text" data-ed-k="teacher" value="${schedEsc(c.teacher || "")}" placeholder="任课教师">
-            </label>
-            <label class="sched-ai-ed-field">
-              <span>类型</span>
-              <select data-ed-k="type">${typeOpts(c.type)}</select>
-            </label>
-          </div>
-          <div class="sched-ai-ed-actions">
-            <button type="button" class="sched-ai-ed-save" data-wb-act="save" data-wb-idx="${idx}">保存修改</button>
-            <button type="button" class="sched-ai-ed-cancel" data-wb-act="cancel" data-wb-idx="${idx}">取消</button>
-          </div>
-        </div>` : "";
-
-      const confNum = Number.isFinite(Number(c.confidence)) ? Number(c.confidence) : null;
-      const confBadge = confNum !== null
-        ? `<span class="sched-ai-conf-tag ${confNum >= 90 ? "is-hi" : (confNum >= 75 ? "is-mid" : "is-lo")}">${confNum}%</span>`
-        : "";
-      return `<div class="sched-ai-wb-item${hasWarn ? " has-warn" : ""}${isEditing ? " is-editing" : ""}" data-wb-row="${idx}">
-        <div class="sched-ai-wb-row">
-          <span class="sched-ai-wb-bar" style="background:${col}"></span>
-          <div class="sched-ai-wb-main" data-wb-act="edit" data-wb-idx="${idx}" title="点击编辑这条课程">
-            <div class="sched-ai-wb-name">${schedEsc(c.name)}<span class="sched-ai-wb-type">${schedEsc(c.type || "理论")}</span>${confBadge}${hasWarn ? `<span class="sched-ai-wb-flag">待核对</span>` : ""}</div>
-            <div class="sched-ai-wb-meta">${schedEsc(metaParts)}</div>
-          </div>
-          <div class="sched-ai-wb-ops">
-            <button type="button" class="sched-ai-wb-btn" data-wb-act="edit" data-wb-idx="${idx}" aria-label="编辑课程" title="编辑"><svg class="ico" aria-hidden="true"><use href="#i-edit"/></svg></button>
-            <button type="button" class="sched-ai-wb-btn is-del" data-wb-act="del" data-wb-idx="${idx}" aria-label="删除课程" title="删除"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg></button>
-          </div>
-        </div>
-        ${editorHtml}
-      </div>`;
-    }).join("");
-
-    prevEl.innerHTML = `
-      <div class="sched-ai-wb-head">
-        <div>
-          <b>识别核对工作台（共 ${list.length} 条）</b>
-          <small>已自动暂存草稿 · 点击课程可逐条修改，或在下方用自然语言批量修正</small>
-        </div>
-        <div class="sched-ai-wb-head-ops">
-          <button type="button" class="sched-ai-wb-add" data-wb-act="add">+ 补加一条</button>
-          <button type="button" class="sched-ai-wb-clear" data-wb-act="clear-draft">清空草稿</button>
-        </div>
-      </div>
-      ${healthHtml}
-      ${notesHtml}
-      ${warnHtml}
-      <div class="sched-ai-wb-list">${itemsHtml}</div>
-      <div class="sched-ai-refine-bar">
-        <div class="sched-ai-refine-top">
-          <label for="schedAiRefineInput">AI 自然语言二次修正</label>
-          ${pendingRefineUndoSnapshot ? `<button type="button" class="sched-ai-undo-btn" data-wb-act="undo-refine" title="恢复上次 AI 修正前的课表">撤销上次修正</button>` : ""}
-        </div>
-        <div class="sched-ai-refine-row">
-          <input type="text" id="schedAiRefineInput" placeholder="如：把下午的课都往后挪一节；删掉体育；高数改成1-16周" ${aiImportRefining ? "disabled" : ""}>
-          <button type="button" id="schedAiRefineBtn" class="sched-ai-refine-btn" data-wb-act="refine" ${aiImportRefining ? "disabled" : ""}>${aiImportRefining ? "修正中…" : "AI 修正"}</button>
-        </div>
-      </div>`;
-    prevEl.classList.remove("hide");
-    update_ai_confirm_btn();
-  }
-
-  function save_inline_wb_editor(idx) {
-    if (!Array.isArray(pendingParsedCourses) || idx < 0 || idx >= pendingParsedCourses.length) return false;
-    const box = $("schedAiPreview")?.querySelector(`[data-wb-editor="${idx}"]`);
-    if (!box) return false;
-    const getVal = k => String(box.querySelector(`[data-ed-k="${k}"]`)?.value || "").trim();
-    const name = getVal("name");
-    if (!name) {
-      toast("课程名称不能为空");
-      box.querySelector('[data-ed-k="name"]')?.focus();
-      return false;
-    }
-    const day = Math.min(7, Math.max(1, parseInt(getVal("day"), 10) || 1));
-    let start = Math.min(10, Math.max(1, parseInt(getVal("start"), 10) || 1));
-    let end = Math.min(10, Math.max(1, parseInt(getVal("end"), 10) || start));
-    if (end < start) { const tmp = start; start = end; end = tmp; }
-    const weeks = getVal("weeks") || ("1-" + schedState.totalWeeks);
-    const room = getVal("room");
-    const teacher = getVal("teacher");
-    const type = SCHED_TYPES_LIST.includes(getVal("type")) ? getVal("type") : "理论";
-    pendingParsedCourses[idx] = { name, day, start, end, weeks, room, teacher, type };
-    editingParsedIdx = -1;
-    pendingParsedWarnings = audit_parsed_courses_client(pendingParsedCourses);
-    render_ai_parsed_workbench();
-    set_ai_import_status(`已更新课程，当前共 ${pendingParsedCourses.length} 条，核对无误后点击“确认导入课表”。`);
-    toast("课程条目已更新");
-    return true;
-  }
-
-  async function run_ai_schedule_refine() {
-    if (aiImportRefining || !Array.isArray(pendingParsedCourses) || !pendingParsedCourses.length) return;
-    const inp = $("schedAiRefineInput");
-    const instruction = String(inp?.value || "").trim();
-    if (!instruction) {
-      toast("请先输入想让 AI 修改的内容");
-      inp?.focus();
-      return;
-    }
-    if (editingParsedIdx >= 0) save_inline_wb_editor(editingParsedIdx);
-    aiImportRefining = true;
-    schedAiUserAborted = false;
-    const ctrl = new AbortController();
-    activeSchedAiCtrl = ctrl;
-    set_sched_ai_running(true);
-    render_ai_parsed_workbench();
-    set_ai_import_status("正在按你的要求批量修正课表（可随时点击“停止导入”）…");
-    let timer = setTimeout(() => ctrl.abort(), 105000);
-    try {
-      const resp = await fetch(api_base + "/schedule/refine", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: "Bearer " + token } : {})
-        },
-        body: JSON.stringify({ courses: pendingParsedCourses, instruction }),
-        signal: ctrl.signal
-      });
-      const res = await resp.json().catch(() => ({}));
-      if (activeSchedAiCtrl !== ctrl) return;
-      if (resp.status === 401) return handle_session_expired();
-      if (!resp.ok) throw new Error(res?.detail || res?.error || "课表修正失败，请重试");
-      const updated = Array.isArray(res?.courses) ? res.courses : [];
-      pendingRefineUndoSnapshot = pendingParsedCourses.map(c => ({ ...c }));
-      pendingParsedCourses = updated;
-      pendingParsedWarnings = Array.isArray(res?.warnings) ? res.warnings : audit_parsed_courses_client(updated);
-      pendingParsedHealth = Number.isFinite(Number(res?.health_score)) ? Number(res.health_score) : null;
-      pendingParsedWorkload = res?.workload || null;
-      const d = res?.diff;
-      pendingParsedDiffSummary = d ? `本次补丁：+${(d.added || []).length} / 改${(d.updated || []).length} / -${(d.deleted || []).length}${res?.scope_guard_reverted ? `（已拦截 ${res.scope_guard_reverted} 处越界修改）` : ""}` : "";
-      editingParsedIdx = -1;
-      aiImportRefining = false;
-      render_ai_parsed_workbench();
-      const summary = res?.summary || `AI 已完成课表修正（当前 ${updated.length} 条）`;
-      set_ai_import_status(summary);
-      toast(summary);
-    } catch (err) {
-      if (activeSchedAiCtrl !== ctrl) return;
-      aiImportRefining = false;
-      render_ai_parsed_workbench();
-      if (schedAiUserAborted) {
-        set_ai_import_status("已停止本次 AI 课表修正");
-      } else {
-        const msg = err?.name === "AbortError" ? "AI 修正超时，请重试" : (err?.message || "AI 修正失败，请重试");
-        set_ai_import_status(msg, true);
-        toast(msg);
-      }
-    } finally {
-      clearTimeout(timer);
-      if (activeSchedAiCtrl === ctrl) { activeSchedAiCtrl = null; set_sched_ai_running(false); }
-    }
-  }
-
-  $("schedAiPreview")?.addEventListener("click", e => {
-    const actEl = e.target.closest("[data-wb-act]");
-    if (!actEl) return;
-    const act = actEl.dataset.wbAct;
-    const idx = Number(actEl.dataset.wbIdx);
-    if (act === "add") {
-      if (!Array.isArray(pendingParsedCourses)) pendingParsedCourses = [];
-      pendingParsedCourses.push({
-        name: "新课程",
-        day: 1,
-        start: 1,
-        end: 2,
-        weeks: "1-" + schedState.totalWeeks,
-        room: "",
-        teacher: "",
-        type: "理论"
-      });
-      editingParsedIdx = pendingParsedCourses.length - 1;
-      pendingParsedWarnings = audit_parsed_courses_client(pendingParsedCourses);
-      render_ai_parsed_workbench();
-      const row = $("schedAiPreview")?.querySelector(`[data-wb-row="${editingParsedIdx}"]`);
-      row?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      row?.querySelector('[data-ed-k="name"]')?.focus();
-      return;
-    }
-    if (act === "edit") {
-      editingParsedIdx = editingParsedIdx === idx ? -1 : idx;
-      render_ai_parsed_workbench();
-      return;
-    }
-    if (act === "cancel") {
-      editingParsedIdx = -1;
-      render_ai_parsed_workbench();
-      return;
-    }
-    if (act === "save") {
-      save_inline_wb_editor(idx);
-      return;
-    }
-    if (act === "del") {
-      if (!Array.isArray(pendingParsedCourses) || idx < 0 || idx >= pendingParsedCourses.length) return;
-      pendingParsedCourses.splice(idx, 1);
-      if (editingParsedIdx === idx) editingParsedIdx = -1;
-      else if (editingParsedIdx > idx) editingParsedIdx--;
-      pendingParsedWarnings = audit_parsed_courses_client(pendingParsedCourses);
-      render_ai_parsed_workbench();
-      set_ai_import_status(pendingParsedCourses.length
-        ? `已删除 1 条，剩余 ${pendingParsedCourses.length} 条课程待确认导入。`
-        : "已清空全部识别结果，可重新识别或点击“+ 补加一条”手动录入。");
-      return;
-    }
-    if (act === "clear-draft") {
-      pendingParsedCourses = null;
-      pendingParsedWarnings = [];
-      pendingParsedNotes = "";
-      pendingParsedHealth = null;
-      pendingParsedSelfHealed = false;
-      pendingParsedWorkload = null;
-      pendingParsedDiffSummary = "";
-      pendingRefineUndoSnapshot = null;
-      editingParsedIdx = -1;
-      clear_ai_import_draft();
-      render_ai_parsed_workbench();
-      set_ai_import_status("已清空暂存草稿，可重新上传文件或粘贴文字识别。");
-      toast("已清空课表识别草稿");
-      return;
-    }
-    if (act === "undo-refine") {
-      if (!Array.isArray(pendingRefineUndoSnapshot) || !pendingRefineUndoSnapshot.length) return;
-      pendingParsedCourses = pendingRefineUndoSnapshot;
-      pendingRefineUndoSnapshot = null;
-      pendingParsedDiffSummary = "已撤销上次 AI 修正";
-      pendingParsedWarnings = audit_parsed_courses_client(pendingParsedCourses);
-      render_ai_parsed_workbench();
-      set_ai_import_status(`已恢复至修正前课表（共 ${pendingParsedCourses.length} 条）`);
-      toast("已撤销上次修正");
-      return;
-    }
-    if (act === "refine") {
-      run_ai_schedule_refine();
-    }
-  });
-
-  $("schedAiPreview")?.addEventListener("keydown", e => {
-    if (e.key === "Enter" && e.target && e.target.id === "schedAiRefineInput") {
-      e.preventDefault();
-      run_ai_schedule_refine();
-    }
-  });
-
-  window.extract_docx_for_ai = async function extract_docx_for_ai(file) {
-    await window.load_ext_script_any([
-      "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
-      "https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js",
-      "https://unpkg.com/mammoth@1.6.0/mammoth.browser.min.js"
-    ]);
-    const buf = await file.arrayBuffer();
-    const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
-    return { text: String(res?.value || "").trim() };
-  };
-
-  const openAiImportModal = () => {
-    pendingAiFiles = [];
-    editingParsedIdx = -1;
-    aiImportRefining = false;
-    if ($("schedAiFileLabel")) $("schedAiFileLabel").textContent = format_picked_ai_files_label([]);
-    if ($("schedAiPasteText")) $("schedAiPasteText").value = "";
-
-    const savedDraft = (!Array.isArray(pendingParsedCourses) || !pendingParsedCourses.length)
-      ? load_ai_import_draft()
-      : null;
-    if (savedDraft) {
-      pendingStartDate = savedDraft.startDate || null;
-      pendingParsedCourses = savedDraft.courses;
-      pendingParsedWarnings = normalize_ai_warnings(savedDraft.warnings);
-      pendingParsedNotes = String(savedDraft.notes || "");
-    }
-
-    if (Array.isArray(pendingParsedCourses) && pendingParsedCourses.length) {
-      render_ai_parsed_workbench();
-      set_ai_import_status(`已自动恢复上次未导入的 ${pendingParsedCourses.length} 条识别草稿，可继续核对或点“清空草稿”重写。`);
-    } else {
-      pendingParsedCourses = null;
-      pendingParsedWarnings = [];
-      pendingParsedNotes = "";
-      $("schedAiPreview")?.classList.add("hide");
-      if ($("schedAiPreview")) $("schedAiPreview").innerHTML = "";
-      update_ai_confirm_btn();
-      set_ai_import_status("");
-    }
-    $("scheduleAiImportDialog")?.showModal();
-  };
-
-  $("schedImportImgBtn")?.addEventListener("click", openAiImportModal);
-  $("closeSchedAiImportDlg")?.addEventListener("click", () => {
-    save_ai_import_draft();
-    $("scheduleAiImportDialog")?.close();
-  });
-  $("schedAiSaveCloseBtn")?.addEventListener("click", () => {
-    const hasDraft = Array.isArray(pendingParsedCourses) && pendingParsedCourses.length > 0;
-    save_ai_import_draft();
-    $("scheduleAiImportDialog")?.close();
-    if (hasDraft) toast(`已暂存 ${pendingParsedCourses.length} 条课表草稿，下次打开可继续核对`);
-  });
-  ["scheduleCourseDialog", "scheduleSettingDialog", "scheduleTimetableDialog", "scheduleAiImportDialog"].forEach(id => {
-    const dlg = $(id);
-    dlg?.addEventListener("click", e => {
-      if (e.target === dlg) dlg.close();
-    });
-  });
-
-  // 桌面端周次条、日期条、分段切换
-  $("schedDeskWeekStrip")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-w]");
-    if (!btn) return;
-    schedState.selectedWeek = Number(btn.dataset.w);
-    render_schedule_all();
-  });
-  $("schedDeskDateStrip")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-d]");
-    if (!btn) return;
-    schedState.selectedDay = Number(btn.dataset.d);
-    render_schedule_all();
-  });
-  document.querySelectorAll(".sched-dseg-btn").forEach(b => {
-    b.addEventListener("click", () => switch_desk_sched_tab(b.dataset.dtab));
-  });
-
-  $("schedulePage")?.addEventListener("change", e => {
-    const startInp = e.target.closest("[data-manage-start]");
-    if (startInp && startInp.value) {
-      schedState.startDate = startInp.value;
-      schedQueueSync();
-      render_schedule_all();
-      toast("开学日期已更新");
-      return;
-    }
-    const wkInp = e.target.closest("[data-manage-weeks]");
-    if (wkInp) {
-      const v = Math.min(30, Math.max(1, parseInt(wkInp.value, 10) || 18));
-      schedState.totalWeeks = v;
-      if (schedState.selectedWeek > v) schedState.selectedWeek = v;
-      schedQueueSync();
-      render_schedule_all();
-    }
-  });
-
-  $("schedulePage")?.addEventListener("click", e => {
-    const delBtn = e.target.closest("[data-del-idx]");
-    if (delBtn) {
-      e.stopPropagation();
-      const idx = Number(delBtn.dataset.delIdx);
-      if (!confirm("确定删除这门课程吗？")) return;
-      schedState.courses.splice(idx, 1);
-      schedQueueSync();
-      render_schedule_all();
-      toast("已删除课程");
-      return;
-    }
-    const mAct = e.target.closest("[data-manage-act]");
-    if (mAct) {
-      const act = mAct.dataset.manageAct;
-      if (act === "back") { switch_desk_sched_tab("matrix"); switch_mob_sched_tab("today"); }
-      else if (act === "ai-import") openAiImportModal();
-      else if (act === "add") open_schedule_course_dlg(-1);
-      else if (act === "export") {
-        const data = { startDate: schedState.startDate, totalWeeks: schedState.totalWeeks, courses: schedState.courses };
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-        a.download = "超级课表备份_" + schedFmtDate(new Date()) + ".json";
-        a.click();
-        toast("已导出 JSON 备份");
-      }
-      else if (act === "import") $("schedImportFile")?.click();
-      else if (act === "clear") {
-        if (!confirm("确定清空所有已录入的课程吗？")) return;
-        schedState.courses = [];
-        schedQueueSync();
-        render_schedule_all();
-        toast("已清空课表");
-      }
-      return;
-    }
-    const act = e.target.closest("[data-empty-act]");
-    if (!act) return;
-    if (act.dataset.emptyAct === "add") open_schedule_course_dlg(-1);
-    if (act.dataset.emptyAct === "img") openAiImportModal();
-  });
-
-  $("schedAiConfirmBtn")?.addEventListener("click", () => {
-    if (!Array.isArray(pendingParsedCourses) || !pendingParsedCourses.length) return;
-    if (editingParsedIdx >= 0) {
-      if (!save_inline_wb_editor(editingParsedIdx)) return;
-    }
-    const mode = document.querySelector('input[name="schedImportMode"]:checked')?.value || "merge";
-    if (pendingStartDate) schedState.startDate = pendingStartDate;
-    pendingStartDate = null;
-    schedState.courses = mode === "replace" ? pendingParsedCourses : [...schedState.courses, ...pendingParsedCourses];
-    const count = pendingParsedCourses.length;
-    pendingParsedCourses = null;
-    pendingParsedWarnings = [];
-    pendingParsedNotes = "";
-    editingParsedIdx = -1;
-    clear_ai_import_draft();
-    schedQueueSync();
-    render_schedule_all();
-    $("scheduleAiImportDialog")?.close();
-    toast(`已确认导入 ${count} 条课程，正在同步`);
-  });
-
-  $("schedImgFile")?.addEventListener("change", e => {
-    const files = e.target.files;
-    accept_picked_ai_files(files);
-    e.target.value = "";
-  });
-
-  window.load_ext_script_any = function load_ext_script_any(urls) {
-    return new Promise(async (resolve, reject) => {
-      for (const url of urls) {
-        if (document.querySelector(`script[src="${url}"]`)) { resolve(); return; }
-        const ok = await new Promise(res => {
-          const s = document.createElement("script");
-          s.src = url;
-          s.onload = () => res(true);
-          s.onerror = () => { s.remove(); res(false); };
-          document.head.appendChild(s);
-        });
-        if (ok) { resolve(); return; }
-      }
-      reject(new Error("解析组件加载失败，请检查网络连接"));
-    });
-  }
-
-  function set_ai_import_status(msg, isErr) {
-    const el = $("schedAiStatus");
-    if (!el) return;
-    if (!msg) { el.classList.add("hide"); return; }
-    el.textContent = msg;
-    el.classList.toggle("is-err", !!isErr);
-    el.classList.remove("hide");
-  }
-
-  window.extract_pdf_for_schedule = async function extract_pdf_for_schedule(file) {
-    set_ai_import_status("正在加载 PDF 解析引擎（含中文字库）…");
-    await load_ext_script_any([
-      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
-      "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
-      "https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.min.js"
-    ]);
-    const pdfjsLib = window.pdfjsLib;
-    if (!pdfjsLib) throw new Error("PDF 引擎初始化失败");
-    const buf = await file.arrayBuffer();
-    // 禁用跨域 Worker 并配置 CJK CMap（解决正方教务系统导出 PDF 非嵌入中文字体空白问题！）
-    const pdf = await pdfjsLib.getDocument({
-      data: buf,
-      disableWorker: true,
-      cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/",
-      cMapPacked: true,
-      standardFontDataUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/"
-    }).promise;
-    set_ai_import_status(`正在按表格版面精准提取 PDF（共 ${pdf.numPages} 页）…`);
-
-    // 1. 版面感知分列重构：按“星期一~星期日”表头横坐标把跨页课程精准归入对应星期列并自动缝合跨页折行
-    const DAYS = { "一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "日": 7, "天": 7 };
-    const dayOf = s => { const m = String(s).replace(/\s+/g, "").match(/^(?:星期|周)([一二三四五六日天])$/); return m ? DAYS[m[1]] : 0; };
-    const pageItems = [];
-    let flatText = "";
-    const maxPages = Math.min(pdf.numPages, 8);
-    for (let p = 1; p <= maxPages; p++) {
-      const page = await pdf.getPage(p);
-      const vp = page.getViewport({ scale: 1 });
-      const tc = await page.getTextContent();
-      const line = tc.items.map(it => it.str).join(" ").trim();
-      if (line) flatText += line + "\n";
-      const items = [];
-      for (const it of tc.items) {
-        const str = String(it.str || "");
-        if (!str.trim()) continue;
-        const m = pdfjsLib.Util.transform(vp.transform, it.transform);
-        const x = m[4], y = m[5], w = Number(it.width) || 0;
-        items.push({ p, s: str, x, y, cx: x + w / 2, w });
-      }
-      pageItems.push({ p, items });
-    }
-
-    let cols = null;
-    for (const pg of pageItems) {
-      const hs = pg.items.map(i => ({ i, d: dayOf(i.s) })).filter(o => o.d);
-      if (hs.length >= 5) {
-        const ys = hs.map(o => o.i.y).sort((a, b) => a - b);
-        const mid = ys[Math.floor(ys.length / 2)];
-        const row = hs.filter(o => Math.abs(o.i.y - mid) < 16).sort((a, b) => a.d - b.d);
-        if (row.length >= 5) {
-          cols = row.map(o => ({ d: o.d, x: o.i.x, cx: o.i.cx }));
-          cols.hy = mid;
-          break;
-        }
-      }
-    }
-
-    if (cols) {
-      const gaps = [];
-      for (let k = 1; k < cols.length; k++) gaps.push(cols[k].cx - cols[k - 1].cx);
-      const colW = gaps.sort((a, b) => a - b)[Math.floor(gaps.length / 2)] || 100;
-      const leftBound = cols[0].cx - colW * 0.52;
-      const rightBound = cols[cols.length - 1].cx + colW * 0.55;
-      const perDay = new Map();
-      const misc = [];
-      for (const pg of pageItems) {
-        const footerIt = pg.items.find(it => /^其他课程[：:]/.test(it.s.trim()));
-        const footerY = footerIt ? footerIt.y - 6 : 99999;
-        for (const it of pg.items) {
-          if (dayOf(it.s)) continue;
-          if (pg.p === 1 && it.y <= cols.hy + 6) continue;
-          if (it.y >= footerY || it.w > colW * 1.35) { misc.push(it); continue; }
-          if (it.x < leftBound - 10 || it.x > rightBound) continue;
-          let best = cols[0], bd = Infinity;
-          for (const c of cols) {
-            const dd = Math.abs((it.x + Math.min(it.w, colW) * 0.3) - c.cx);
-            if (dd < bd) { bd = dd; best = c; }
-          }
-          if (!perDay.has(best.d)) perDay.set(best.d, []);
-          perDay.get(best.d).push(it);
-        }
-      }
-      const nm = ["", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"];
-      const out = [];
-      for (const c of cols) {
-        out.push(`【${nm[c.d]}】`);
-        const arr = (perDay.get(c.d) || []).sort((a, b) => (a.p - b.p) || (a.y - b.y) || (a.x - b.x));
-        let cur = "", prev = null;
-        for (const it of arr) {
-          const piece = it.s.replace(/\s+/g, "");
-          if (!prev) cur = piece;
-          else {
-            const samePage = it.p === prev.p;
-            const dy = samePage ? (it.y - prev.y) : 999;
-            const startsCourse = /[★☆◆■]$/.test(piece) && !/^[:：\/(（]/.test(piece);
-            const endsPrevCourse = /(?:教师[:：][\u4e00-\u9fa5]{2,4}|职称[:：][^\n/]{2,10})$/.test(cur) && !/^[\/:：]/.test(piece);
-            const pageBreakContinue = !samePage && (/^(?:\(\d+-\d+节\)|[\u4e00-\u9fa5]{1,3}\/职称)/.test(piece) || /[★☆◆■]$/.test(cur) || /教师[:：][\u4e00-\u9fa5]{1,2}$/.test(cur));
-            if (pageBreakContinue) cur += piece;
-            else if (!samePage || dy > 18 || (endsPrevCourse && dy > 6) || (startsCourse && dy > 8 && cur.includes("教师"))) {
-              if (cur) out.push(cur);
-              cur = piece;
-            } else cur += piece;
-          }
-          prev = it;
-        }
-        if (cur) out.push(cur);
-      }
-      if (misc.length) {
-        out.push("【其他说明】");
-        misc.sort((a, b) => (a.p - b.p) || (a.y - b.y) || (a.x - b.x));
-        out.push(misc.map(m => m.s.trim()).join(" "));
-      }
-      const structuredText = out.join("\n").trim();
-      if (structuredText.length >= 40) return { text: structuredText };
-    }
-
-    if (flatText.trim().length >= 30) {
-      return { text: flatText.trim() };
-    }
-    // 2. 扫描版 PDF：最多渲染前 4 页高清图（避免漏掉第 2 页！）
-    const renderCount = Math.min(pdf.numPages, 4);
-    set_ai_import_status(`检测到扫描版 PDF，正在将前 ${renderCount} 页转为高清图片识别…`);
-    const imgs = [];
-    for (let p = 1; p <= renderCount; p++) {
-      const page = await pdf.getPage(p);
-      const vp = page.getViewport({ scale: 2.2 });
-      const canvas = document.createElement("canvas");
-      canvas.width = vp.width; canvas.height = vp.height;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      await page.render({ canvasContext: ctx, viewport: vp }).promise;
-      imgs.push(canvas.toDataURL("image/jpeg", 0.90));
-    }
-    return { images: imgs, image: imgs[0] };
-  }
-
-  window.extract_xlsx_for_schedule = async function extract_xlsx_for_schedule(file) {
-    set_ai_import_status("正在加载表格解析引擎…");
-    await load_ext_script_any([
-      "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
-      "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
-      "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"
-    ]);
-    const buf = await file.arrayBuffer();
-    const wb = window.XLSX.read(buf, { type: "array" });
-    let txt = "";
-    for (const name of wb.SheetNames.slice(0, 3)) {
-      txt += `[工作表:${name}]\n` + window.XLSX.utils.sheet_to_csv(wb.Sheets[name]) + "\n";
-    }
-    return { text: txt };
-  }
-
-  // 拖拽文件支持（支持多张课表截图）
-  const dropEl = $("schedAiPickFileBtn");
-  if (dropEl) {
-    dropEl.addEventListener("dragover", e => { e.preventDefault(); dropEl.style.borderColor = "var(--blue)"; });
-    dropEl.addEventListener("dragleave", () => { dropEl.style.borderColor = ""; });
-    dropEl.addEventListener("drop", e => {
-      e.preventDefault();
-      dropEl.style.borderColor = "";
-      if (e.dataTransfer?.files?.length) accept_picked_ai_files(e.dataTransfer.files);
-    });
-  }
-
-  $("schedAiRunBtn")?.addEventListener("click", async () => {
-    const pasted = ($("schedAiPasteText")?.value || "").trim();
-    if (!pendingAiFiles.length && !pasted) {
-      set_ai_import_status("请先选择课表文件，或粘贴课表文字", true);
-      return;
-    }
-    const mode = document.querySelector('input[name="schedImportMode"]:checked')?.value || "merge";
-    const btn = $("schedAiRunBtn");
-    schedAiUserAborted = false;
-    resetParsePreview();
-    set_sched_ai_running(true);
-    set_ai_import_status("正在准备高清识图与课表解析…");
-    schedSetSyncLabel("AI 深度解析中…", true);
-
-    let localTick = null;
-    let ctrl = new AbortController();
-    activeSchedAiCtrl = ctrl;
-    let timeoutId = null;
-
-    try {
-      let payload = {};
-      if (pendingAiFiles.length) {
-        const first = pendingAiFiles[0];
-        const fname = (first.name || "").toLowerCase();
-        const ftype = (first.type || "").toLowerCase();
-        const isImg = ftype.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp)$/.test(fname);
-        if (isImg) {
-          set_ai_import_status(`正在高清预处理 ${pendingAiFiles.length} 张课表图片…`);
-          const imgs = [];
-          for (const f of pendingAiFiles.slice(0, 4)) {
-            if (schedAiUserAborted || ctrl.signal.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
-            const slices = await compress_sched_image_slices(f);
-            for (const s of slices) {
-              if (imgs.length < 6) imgs.push(s);
-            }
-          }
-          payload.images = imgs;
-          payload.image = imgs[0];
-          if (pasted) payload.text = pasted;
-        } else if (ftype === "application/pdf" || fname.endsWith(".pdf")) {
-          payload = await extract_pdf_for_schedule(first);
-          if (pasted) payload.text = (payload.text ? payload.text + "\n" : "") + pasted;
-        } else if (fname.endsWith(".xlsx") || fname.endsWith(".xls")) {
-          payload = await extract_xlsx_for_schedule(first);
-          if (pasted) payload.text += "\n" + pasted;
-        } else if (fname.endsWith(".docx")) {
-          set_ai_import_status("正在读取 Word 文档内容…");
-          payload = await window.extract_docx_for_ai(first);
-          if (pasted) payload.text = (payload.text ? payload.text + "\n" : "") + pasted;
-        } else if (fname.endsWith(".json")) {
-          const raw = await first.text();
-          if (activeSchedAiCtrl !== ctrl) return;
-          try {
-            const j = JSON.parse(raw);
-            const arr = Array.isArray(j) ? j : (Array.isArray(j.courses) ? j.courses : null);
-            if (arr && arr.length && arr[0].name && arr[0].day) {
-              pendingParsedCourses = arr;
-              pendingParsedWarnings = audit_parsed_courses_client(arr);
-              pendingParsedNotes = "已直接载入标准课表文件，可在下方核对或修改后确认导入。";
-              editingParsedIdx = -1;
-              pendingStartDate = j.startDate || null;
-              render_ai_parsed_workbench();
-              set_ai_import_status(`已解析出 ${arr.length} 条课程，核对无误后点击“确认导入课表”。`);
-              return;
-            }
-          } catch {}
-          payload.text = raw + (pasted ? "\n" + pasted : "");
-        } else {
-          payload.text = (await first.text()) + (pasted ? "\n" + pasted : "");
-        }
-      } else {
-        payload.text = pasted;
-      }
-
-      if (schedAiUserAborted || ctrl.signal.aborted) {
-        throw Object.assign(new Error("aborted"), { name: "AbortError" });
-      }
-
-      const startedAt = Date.now();
-      let lastStage = payload.images?.length
-        ? (payload.images.length > pendingAiFiles.length
-            ? "已自动切分长图，正在高清逐格识图…"
-            : "正在高清识图并逐列核对星期与节次…")
-        : "正在用强力 AI 深度思考解析课表结构…";
-      set_ai_import_status(`${lastStage}（可随时点击“停止导入”）`);
-
-      localTick = setInterval(() => {
-        const sec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-        set_ai_import_status(`${lastStage}（已用时 ${sec} 秒）`);
-      }, 1000);
-
-      timeoutId = setTimeout(() => ctrl.abort(), 185000);
-
-      pendingParsedCourses = [];
-      pendingParsedWarnings = [];
-      pendingParsedDiffSummary = "";
-      pendingRefineUndoSnapshot = null;
-      const resp = await fetch(api_base + "/schedule/parse", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: "Bearer " + token } : {})
-        },
-        body: JSON.stringify({ ...payload, stream: true }),
-        signal: ctrl.signal
-      });
-
-      if (activeSchedAiCtrl !== ctrl) return;
-      if (resp.status === 401) return handle_session_expired();
-      const ct = (resp.headers.get("content-type") || "").toLowerCase();
-      let res = null;
-
-      if (ct.includes("text/event-stream") && resp.body) {
-        const reader = resp.body.getReader();
-        const dec = new TextDecoder();
-        let buf = "";
-        while (true) {
-          const { done, value } = await reader.read();
-          if (activeSchedAiCtrl !== ctrl) return;
-          buf += done ? dec.decode() : dec.decode(value, { stream: true });
-          const lines = buf.split("\n");
-          buf = done ? "" : lines.pop() || "";
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith("data:")) continue;
-            const d = line.slice(5).trim();
-            if (!d || d === "[DONE]") continue;
-            let ev = null;
-            try { ev = JSON.parse(d); } catch { continue; }
-            if (ev.type === "progress" && ev.stage) {
-              lastStage = ev.stage;
-              const sec = Number.isFinite(ev.elapsed) ? ev.elapsed : Math.round((Date.now() - startedAt) / 1000);
-              set_ai_import_status(`${lastStage}（已用时 ${sec} 秒）`);
-            } else if (ev.type === "course" && ev.course) {
-              set_ai_import_status("已识别课程：" + (ev.course.name || "") + "，正在核对完整课表…");
-            } else if (ev.type === "result") {
-              res = ev;
-            } else if (ev.type === "error") {
-              throw new Error(ev.detail || ev.error || "课表解析失败");
-            }
-          }
-          if (done) break;
-        }
-      } else {
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) throw new Error(data?.detail || data?.error || data?.message || `课表解析失败（HTTP ${resp.status}）`);
-        res = data;
-      }
-
-      if (activeSchedAiCtrl !== ctrl) return;
-      const parsed = Array.isArray(res?.courses) ? res.courses : [];
-      if (!parsed.length) {
-        resetParsePreview();
-        set_ai_import_status(!res ? "解析连接中断，未收到完整课表，请重试" : "未识别到有效课程，请确认内容清晰或尝试直接粘贴文字", true);
-        return;
-      }
-
-      pendingParsedCourses = parsed;
-      pendingParsedWarnings = Array.isArray(res?.warnings) ? res.warnings : audit_parsed_courses_client(parsed);
-      pendingParsedNotes = String(res?.notes || "").trim();
-      pendingParsedHealth = Number.isFinite(Number(res?.health_score)) ? Number(res.health_score) : null;
-      pendingParsedSelfHealed = res?.self_healed === true;
-      pendingParsedWorkload = res?.workload || null;
-      pendingParsedDiffSummary = "";
-      editingParsedIdx = -1;
-      render_ai_parsed_workbench();
-      requestAnimationFrame(() => $("schedAiPreview")?.scrollIntoView({ behavior: "smooth", block: "start" }));
-      schedSetSyncLabel("识别完成，待确认", false);
-      set_ai_import_status(pendingParsedWarnings.length
-        ? `识别完成！共 ${parsed.length} 条课程（含 ${pendingParsedWarnings.length} 处提醒），修改核对后点“确认导入课表”。`
-        : `识别完成！共 ${parsed.length} 条课程，可在下方微调或直接点击“确认导入课表”。`);
-    } catch (err) {
-      if (activeSchedAiCtrl !== ctrl) return;
-      resetParsePreview();
-      if (schedAiUserAborted) {
-        schedSetSyncLabel("已停止解析", false);
-        set_ai_import_status("已停止本次 AI 导入，可重新选择文件或再次识别");
-      } else {
-        schedSetSyncLabel("导入失败", false);
-        const msg = err && err.name === "AbortError"
-          ? "深度解析超时，建议分批上传或改用文字/表格导入"
-          : (err?.message || "课表解析失败，请重试");
-        set_ai_import_status(msg, true);
-      }
-    } finally {
-      if (localTick) clearInterval(localTick);
-      if (timeoutId) clearTimeout(timeoutId);
-      if (activeSchedAiCtrl === ctrl) { activeSchedAiCtrl = null; set_sched_ai_running(false); }
-    }
-  });
-
-  // 可视化周次点选器双向联动
-  $("scWeeksGrid")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-wk]");
-    if (!btn) return;
-    const wk = Number(btn.dataset.wk);
-    const set = schedParseWeeks($("scWeeks")?.value || "");
-    if (set.has(wk)) set.delete(wk); else set.add(wk);
-    $("scWeeks").value = format_sched_weeks_set(set);
-    render_sched_weeks_grid();
-  });
-  $("scWeeks")?.addEventListener("input", render_sched_weeks_grid);
-  document.querySelectorAll("[data-wq]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const mode = btn.dataset.wq;
-      const set = new Set();
-      if (mode === "all") for (let w = 1; w <= schedState.totalWeeks; w++) set.add(w);
-      if (mode === "odd") for (let w = 1; w <= schedState.totalWeeks; w += 2) set.add(w);
-      if (mode === "even") for (let w = 2; w <= schedState.totalWeeks; w += 2) set.add(w);
-      $("scWeeks").value = format_sched_weeks_set(set);
-      render_sched_weeks_grid();
-    });
-  });
-
-  // 复制为新课程
-  $("btnSchedDuplicateCourse")?.addEventListener("click", () => {
-    schedState.editingIdx = -1;
-    $("schedCourseDlgTitle").textContent = "复制为新课程（请修改星期或节次）";
-    $("btnSchedDeleteCourse")?.classList.add("hide");
-    $("schedEditToolsRow")?.classList.add("hide");
-    toast("已切换为新建副本，改好时间后点保存即可");
-  });
-
-  // 一键记为待办
-  $("btnSchedToTask")?.addEventListener("click", async () => {
-    const name = ($("scName")?.value || "").trim();
-    if (!name) return;
-    const note = prompt("输入这门课的待办内容：", `【${name}】完成课后作业`);
-    if (!note || !note.trim()) return;
-    try {
-      await api("/tasks", {
-        method: "POST",
-        body: JSON.stringify({ title: note.trim(), due_date: "" })
-      });
-      if (typeof load_tasks === "function") load_tasks();
-      toast("已添加到「我的待办」");
-    } catch (err) {
-      toast(err?.message || "添加待办失败");
-    }
-  });
-})();
-
-async function execute_single_schedule_act(act) {
-  const courses = Array.isArray(act.courses) ? act.courses : [];
-  const hasStart = /^\d{4}-\d{2}-\d{2}$/.test(String(act.start_date || ""));
-  const hasWeeks = Number(act.total_weeks) >= 1 && Number(act.total_weeks) <= 30;
-  if (hasStart) schedState.startDate = act.start_date;
-  if (hasWeeks) schedState.totalWeeks = Number(act.total_weeks);
-
-  if (act.mode === "merge" && courses.length) {
-    schedState.courses = [...schedState.courses, ...courses];
-  } else if (act.mode === "replace" && courses.length) {
-    schedState.courses = courses;
-  } else if (act.mode === "delete" && act.match) {
-    const targetName = String(act.match.name || "").trim();
-    const targetDay = act.match.day ? Number(act.match.day) : 0;
-    const targetStart = act.match.start ? Number(act.match.start) : 0;
-    schedState.courses = schedState.courses.filter(c => {
-      const nameOk = !targetName || String(c.name || "").includes(targetName);
-      const dayOk = !targetDay || Number(c.day) === targetDay;
-      const startOk = !targetStart || Number(c.start) === targetStart;
-      return !(nameOk && dayOk && startOk);
-    });
-  }
-  schedQueueSync();
-  render_schedule_all();
+  return __schedUiLoadPromise;
 }
-
-async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
-  if (!toolsEl || toolsEl.dataset.schedRendered) return;
-  const allowWrite = opts && opts.allowWrite === true;
-  const allowNav = opts && opts.allowNav === true;
-  const txt = String(rawText || "");
-  const actions = [];
-
-  const agentMatches = [...txt.matchAll(/<!--\s*AGENT_ACTIONS\s*([\s\S]*?)\s*(?:AGENT_ACTIONS)?-->/g)];
-  for (const m of agentMatches) {
-    try {
-      const parsed = JSON.parse(m[1].trim());
-      if (Array.isArray(parsed)) actions.push(...parsed);
-      else if (parsed && typeof parsed === "object") actions.push(parsed);
-    } catch {}
-  }
-  const schedMatches = [...txt.matchAll(/<!--\s*SCHEDULE_ACTION\s*([\s\S]*?)\s*(?:SCHEDULE_ACTION)?-->/g)];
-  for (const m of schedMatches) {
-    try {
-      const obj = JSON.parse(m[1].trim());
-      if (obj && obj.mode) actions.push({ type: "schedule", ...obj });
-    } catch {}
-  }
-
-  if (!actions.length) return;
-  toolsEl.dataset.schedRendered = "1";
-
-  const plainAnswerLen = txt.replace(hidden_meta_block_re, "").trim().length;
-  const deferNavAsCard = plainAnswerLen > 45;
-  const PAGE_LABELS = {
-    home: "总览工作台", notices: "通知公告", tasks: "我的待办", ai: "校务指南 AI",
-    knowledge: "校规制度库", schedule: "超级课表", parser: "群通知拆解",
-    academic: "学业与奖助", guide: "校园办事向导", schedtools: "超级课表助手",
-    users: "用户管理", analytics: "数据统计"
-  };
-  const TOOL_LABELS = {
-    notice_parser: "群通知拆解", parser: "群通知拆解",
-    gpa_calc: "GPA 绩点计算", academic_check: "学业与奖助自查", academic: "学业与奖助自查",
-    eligibility: "奖助资格自查", guide_wizard: "校园办事向导", guide: "校园办事向导",
-    sched_tools: "超级课表助手", sched_exams: "考试倒计时", sched_free: "本周空档查询",
-    sched_ics: "导出日历 (.ics)", custom_kb: "新增校规文件", school_picker: "切换目标高校"
-  };
-
-  const autoLogs = [];
-  const confirmActs = [];
-
-  for (const act of actions) {
-    if (!act || !act.type) continue;
-    if (act.type === "open_doc" && act.title) {
-      if (!allowNav && !allowWrite) continue;
-      const docTitle = String(act.title || "").trim();
-      if (docTitle && typeof open_doc_reader === "function") {
-        if (deferNavAsCard) {
-          confirmActs.push({ type: "nav_card", icon: "book", label: `查阅校规原文《${docTitle}》`, btnText: "立即查看原文", run: () => open_doc_reader(docTitle) });
-        } else {
-          autoLogs.push(`已为你打开校规原文《${docTitle}》`);
-          setTimeout(() => open_doc_reader(docTitle), 320);
-        }
-      }
-    } else if (act.type === "navigate" && act.page) {
-      if (!allowNav && !allowWrite) continue;
-      const allowedPages = new Set(["home", "notices", "tasks", "ai", "knowledge", "schedule", "parser", "academic", "guide", "schedtools", "users", "analytics"]);
-      if (allowedPages.has(act.page)) {
-        const pLabel = PAGE_LABELS[act.page] || act.page;
-        const studioPages = new Set(["parser", "academic", "guide", "schedtools", "schedule", "tasks"]);
-        const canInStudio = cur_page === "ai" && studioPages.has(act.page) && typeof window.open_ai_studio === "function";
-        if (deferNavAsCard) {
-          confirmActs.push({
-            type: "nav_card",
-            icon: act.page === "schedule" ? "calendar" : (act.page === "tasks" ? "check-square" : "sparkles"),
-            shortLabel: pLabel,
-            label: canInStudio ? `在工具舱打开「${pLabel}」` : `前往「${pLabel}」`,
-            btnText: canInStudio ? `同屏打开${pLabel}` : "立即跳转",
-            fullPage: canInStudio ? act.page : "",
-            run: () => (canInStudio ? window.open_ai_studio(act.page) : go(act.page))
-          });
-        } else {
-          autoLogs.push(`已为你打开「${pLabel}」`);
-          setTimeout(() => (canInStudio ? window.open_ai_studio(act.page) : go(act.page)), 360);
-        }
-      }
-    } else if (act.type === "open_tool" && act.tool) {
-      if (!allowNav && !allowWrite) continue;
-      const tLabel = TOOL_LABELS[act.tool] || "校务工具";
-      if (deferNavAsCard) {
-        confirmActs.push({ type: "nav_card", icon: "sparkles", label: `打开「${tLabel}」`, btnText: `打开${tLabel}`, run: () => window.invoke_campus_tool?.(act.tool, act) });
-      } else {
-        autoLogs.push(`已为你打开「${tLabel}」`);
-        setTimeout(() => window.invoke_campus_tool?.(act.tool, act), 320);
-      }
-    } else if (act.type === "prefill_guide") {
-      if (!allowNav && !allowWrite) continue;
-      if (deferNavAsCard) {
-        confirmActs.push({ type: "nav_card", icon: "clipboard", label: "打开校园办事向导并预填申请表", btnText: "前往办事向导", run: () => window.invoke_campus_tool?.("guide_wizard", act) });
-      } else {
-        autoLogs.push(`已为你打开办事向导并预填申请表`);
-        setTimeout(() => window.invoke_campus_tool?.("guide_wizard", act), 320);
-      }
-    } else if (act.type === "check_eligibility") {
-      if (!allowNav && !allowWrite) continue;
-      if (deferNavAsCard) {
-        confirmActs.push({ type: "nav_card", icon: "award", label: "打开奖助资格自查（已同步条件）", btnText: "前往奖助自查", run: () => window.invoke_campus_tool?.("eligibility", act) });
-      } else {
-        autoLogs.push(`已为你打开奖助资格自查`);
-        setTimeout(() => window.invoke_campus_tool?.("eligibility", act), 320);
-      }
-    } else if (act.type === "import_gpa" && Array.isArray(act.courses) && act.courses.length) {
-      confirmActs.push(act);
-    } else if (act.type === "add_exams" && Array.isArray(act.items) && act.items.length) {
-      confirmActs.push(act);
-    } else if (act.type === "add_custom_kb" && me?.role === "admin") {
-      autoLogs.push(`已为你打开新增校规文件表单`);
-      setTimeout(() => window.open_custom_doc_dialog?.(act), 320);
-    } else if (!allowWrite) {
-      // 第三道物理安全锁：后端未授权写操作时，前端绝不静默执行任何待办/课表/公告写入
-      continue;
-    } else if (act.type === "add_tasks" && Array.isArray(act.items) && act.items.length) {
-      const validItems = act.items.slice(0, 6).filter(it => String(it?.title || "").trim());
-      if (validItems.length) confirmActs.push({ ...act, items: validItems });
-    } else if ((act.type === "complete_task" || act.type === "delete_task") && act.id) {
-      confirmActs.push(act);
-    } else if (act.type === "schedule") {
-      confirmActs.push(act);
-    } else if (act.type === "publish_notice" && me?.role === "admin") {
-      confirmActs.push(act);
-    }
-  }
-
-  if (autoLogs.length) {
-    const noteEl = document.createElement("div");
-    noteEl.className = "sched-chat-confirm";
-    noteEl.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>${schedEsc(autoLogs.join("；"))}</span></div>`;
-    toolsEl.parentElement?.insertBefore(noteEl, toolsEl.nextSibling);
-    toast(autoLogs[0]);
-  }
-
-  if (confirmActs.some(a => a.type === "add_tasks")) {
-    toolsEl.querySelector(".todo-action-btn")?.classList.add("hide");
-  }
-
-  if (confirmActs.length) {
-    const hub = document.createElement("div");
-    hub.className = confirmActs.length >= 2 ? "ai-hub-card is-multi" : "ai-hub-card";
-
-    const getTabMeta = act => {
-      if (act.type === "add_tasks") return { icon: "check-square", text: `待办 (${act.items.length})` };
-      if (act.type === "complete_task") return { icon: "check-square", text: "完成待办" };
-      if (act.type === "delete_task") return { icon: "trash", text: "删除待办" };
-      if (act.type === "schedule") return { icon: "calendar", text: `课表${Array.isArray(act.courses) && act.courses.length ? ` (${act.courses.length})` : ""}` };
-      if (act.type === "publish_notice") return { icon: "bell", text: "发布公告" };
-      if (act.type === "import_gpa") return { icon: "gauge", text: `GPA (${act.courses.length})` };
-      if (act.type === "add_exams") return { icon: "clock", text: `考试 (${act.items.length})` };
-      return { icon: act.icon || "sparkles", text: act.shortLabel || String(act.btnText || act.label || "工具").replace(/^(立即|同屏|打开|前往)/, "").slice(0, 8) };
-    };
-
-    const tabBar = confirmActs.length >= 2 ? document.createElement("div") : null;
-    if (tabBar) {
-      tabBar.className = "ai-hub-tabs";
-      tabBar.setAttribute("role", "tablist");
-      hub.appendChild(tabBar);
-    }
-
-    const bodyHost = document.createElement("div");
-    bodyHost.className = "ai-hub-body";
-    hub.appendChild(bodyHost);
-
-    const panes = [];
-    const tabBtns = [];
-
-    const activateIdx = i => {
-      tabBtns.forEach((b, idx) => {
-        b.classList.toggle("active", idx === i);
-        b.setAttribute("aria-selected", idx === i ? "true" : "false");
-      });
-      panes.forEach((p, idx) => p.classList.toggle("hide", idx !== i));
-    };
-
-    const markTabDone = i => {
-      if (tabBtns[i]) tabBtns[i].classList.add("is-done");
-    };
-
-    confirmActs.forEach((act, idx) => {
-      if (tabBar) {
-        const meta = getTabMeta(act);
-        const tb = document.createElement("button");
-        tb.type = "button";
-        tb.className = "ai-hub-tab" + (idx === 0 ? " active" : "");
-        tb.setAttribute("role", "tab");
-        tb.setAttribute("aria-selected", idx === 0 ? "true" : "false");
-        tb.innerHTML = `<svg class="ico" aria-hidden="true"><use href="#i-${schedEsc(meta.icon)}"/></svg><span>${schedEsc(meta.text)}</span>`;
-        tb.onclick = () => activateIdx(idx);
-        tabBar.appendChild(tb);
-        tabBtns.push(tb);
-      }
-
-      const card = document.createElement("div");
-      card.className = "ai-hub-pane" + (idx === 0 ? "" : " hide");
-
-      if (act.type === "nav_card") {
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-${schedEsc(act.icon || "sparkles")}"/></svg><span>${schedEsc(act.label)}</span></div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="go">${schedEsc(act.btnText || "立即打开")}</button>
-            ${act.fullPage ? `<button type="button" class="sched-btn-ghost" data-act="full">全页查看</button>` : ""}
-          </div>`;
-        card.querySelector('[data-act="go"]').onclick = () => {
-          if (typeof act.run === "function") act.run();
-        };
-        card.querySelector('[data-act="full"]')?.addEventListener("click", () => go(act.fullPage));
-      } else if (act.type === "add_tasks") {
-        const previewLines = act.items.map(it =>
-          `• ${schedEsc(it.title)}${it.due_date ? "（截止 " + schedEsc(it.due_date) + "）" : ""}`
-        ).join("<br>");
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><span>待确认添加 ${act.items.length} 条待办</span></div>
-          <div class="sched-chat-confirm-list">${previewLines}</div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认加入待办</button>
-            <button type="button" class="sched-btn-ghost" data-act="open-studio">查看我的待办</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">暂不添加</button>
-          </div>`;
-        card.querySelector('[data-act="open-studio"]')?.addEventListener("click", () => window.open_ai_studio?.("tasks"));
-        card.querySelector('[data-act="confirm"]').onclick = async () => {
-          let added = 0;
-          for (const it of act.items) {
-            try {
-              await api("/tasks", {
-                method: "POST",
-                body: JSON.stringify({ title: String(it.title).trim(), due_date: String(it.due_date || "").trim() })
-              });
-              added++;
-            } catch {}
-          }
-          try {
-            tasks = await api("/tasks");
-            render_tasks();
-            render_home();
-            window.refresh_ai_studio_live?.();
-          } catch {}
-          toast(added ? `已添加 ${added} 条待办` : "添加待办失败");
-          markTabDone(idx);
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已确认添加 ${added} 条待办</span></div>`;
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已忽略该待办建议</span></div>`;
-          toast("已忽略该待办建议");
-        };
-      } else if (act.type === "complete_task") {
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check-square"/></svg><span>待确认完成待办：「${schedEsc(act.title || act.id)}」</span></div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认标记完成</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">取消</button>
-          </div>`;
-        card.querySelector('[data-act="confirm"]').onclick = async () => {
-          try {
-            await api("/tasks/" + Number(act.id), { method: "PATCH", body: JSON.stringify({ status: "completed" }) });
-            tasks = await api("/tasks");
-            render_tasks();
-            render_home();
-            window.refresh_ai_studio_live?.();
-            toast("已标记为完成");
-            markTabDone(idx);
-            card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已标记完成「${schedEsc(act.title || act.id)}」</span></div>`;
-          } catch { toast("操作失败"); }
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消操作</span></div>`;
-        };
-      } else if (act.type === "delete_task") {
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span>待确认删除待办：「${schedEsc(act.title || act.id)}」</span></div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认删除</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">取消</button>
-          </div>`;
-        card.querySelector('[data-act="confirm"]').onclick = async () => {
-          try {
-            await api("/tasks/" + Number(act.id), { method: "DELETE" });
-            tasks = await api("/tasks");
-            render_tasks();
-            render_home();
-            window.refresh_ai_studio_live?.();
-            toast("已删除待办");
-            markTabDone(idx);
-            card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已删除待办「${schedEsc(act.title || act.id)}」</span></div>`;
-          } catch { toast("删除失败"); }
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消删除</span></div>`;
-        };
-      } else if (act.type === "schedule") {
-        const courses = Array.isArray(act.courses) ? act.courses : [];
-        const isReplace = act.mode === "replace";
-        const previewLines = courses.slice(0, 5).map(c =>
-          `• ${SCHED_DAY_SHORT[c.day] || ""} 第${c.start}-${c.end}节《${schedEsc(c.name)}》${c.room ? " @ " + schedEsc(c.room) : ""}`
-        ).join("<br>");
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico ico-star" aria-hidden="true"><use href="#i-ai-brand"/></svg><span>${isReplace ? `待确认：整套替换为 ${courses.length} 条新课程` : `待确认：更新超级课表（${courses.length ? courses.length + " 条课程" : "课表调整"}）`}</span></div>
-          ${previewLines ? `<div class="sched-chat-confirm-list">${previewLines}${courses.length > 5 ? `<br>…等共 ${courses.length} 条` : ""}</div>` : ""}
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">${isReplace ? "确认覆盖并同步" : "确认写入课表"}</button>
-            <button type="button" class="sched-btn-ghost" data-act="open-studio">同屏对照课表</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">暂不应用</button>
-          </div>`;
-        card.querySelector('[data-act="open-studio"]')?.addEventListener("click", () => window.open_ai_studio?.("schedule"));
-        card.querySelector('[data-act="confirm"]').onclick = async () => {
-          await execute_single_schedule_act(act);
-          window.refresh_ai_studio_live?.();
-          toast("已确认更新课表并同步云端");
-          markTabDone(idx);
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已写入超级课表并同步云端</span></div>`;
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消课表修改</span></div>`;
-          toast("已取消课表修改");
-        };
-      } else if (act.type === "publish_notice") {
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico ico-star" aria-hidden="true"><use href="#i-bell"/></svg><span>管理员公告待确认：《${schedEsc(act.title || "校园通知")}》</span></div>
-          <div class="sched-chat-confirm-list">${schedEsc(String(act.body || "").slice(0, 140))}</div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认发布全校公告</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">取消</button>
-          </div>`;
-        card.querySelector('[data-act="confirm"]').onclick = async () => {
-          try {
-            await api("/notices", {
-              method: "POST",
-              body: JSON.stringify({
-                title: act.title || "校园通知",
-                category: act.category || "校园通知",
-                audience: act.audience || "全体学生",
-                body: act.body || "",
-                deadline: act.deadline || ""
-              })
-            });
-            await refresh();
-            toast("公告已正式发布");
-            markTabDone(idx);
-            card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已正式发布通知公告</span></div>`;
-          } catch (err) {
-            toast(err?.message || "发布失败");
-          }
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消发布</span></div>`;
-        };
-      } else if (act.type === "import_gpa") {
-        const list = act.courses.slice(0, 12);
-        const preview = list.map(c => `• ${schedEsc(c.name)}（${Number(c.credit) || 3} 学分 · ${Number(c.score) || 0} 分）`).join("<br>");
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg><span>待确认：导入 ${list.length} 门课程并同屏打开 GPA 换算</span></div>
-          <div class="sched-chat-confirm-list">${preview}</div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认导入并同屏核算</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">取消</button>
-          </div>`;
-        card.querySelector('[data-act="confirm"]').onclick = () => {
-          window.invoke_campus_tool?.("import_gpa", { courses: list });
-          markTabDone(idx);
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已导入 ${list.length} 门课程并在工具舱打开 GPA 核算</span></div>`;
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消导入</span></div>`;
-        };
-      } else if (act.type === "add_exams") {
-        const list = act.items.slice(0, 8);
-        const preview = list.map(it => `• ${schedEsc(it.title)}${it.date ? "（" + schedEsc(it.date) + "）" : ""}${it.place ? " @ " + schedEsc(it.place) : ""}`).join("<br>");
-        card.innerHTML = `
-          <div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>待确认：加入 ${list.length} 场考试倒计时</span></div>
-          <div class="sched-chat-confirm-list">${preview}</div>
-          <div class="sched-chat-confirm-actions">
-            <button type="button" class="sched-btn-primary" data-act="confirm">确认写入并同屏查看</button>
-            <button type="button" class="sched-btn-ghost" data-act="cancel">取消</button>
-          </div>`;
-        card.querySelector('[data-act="confirm"]').onclick = () => {
-          window.invoke_campus_tool?.("add_exams", { items: list });
-          markTabDone(idx);
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg><span>已写入考试倒计时并在工具舱打开</span></div>`;
-        };
-        card.querySelector('[data-act="cancel"]').onclick = () => {
-          card.innerHTML = `<div class="sched-chat-confirm-head"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span>已取消写入</span></div>`;
-        };
-      }
-
-      bodyHost.appendChild(card);
-      panes.push(card);
-    });
-
-    if (panes.length) {
-      toolsEl.parentElement?.insertBefore(hub, toolsEl.nextSibling);
-    }
-  }
-}
-
-(function init_all_dialog_swipe_to_close() {
-  const hasScrolledDescendant = (target, stopAt) => {
-    let el = target instanceof Element ? target : target?.parentElement;
-    while (el && el !== stopAt) {
-      if (el.scrollTop > 1) return true;
-      el = el.parentElement;
-    }
-    if (stopAt.scrollTop > 1) return true;
-    // 还要检查弹窗内部的主滚动容器（如 .ct-body / .spotlight-body / .school-list / .sched-ai-body），即便手指落点在卡片间隙
-    const mainBodies = stopAt.querySelectorAll(".ct-body, .spotlight-body, .school-list, .sched-ai-body, .sched-ai-preview, .sched-dlg-form");
-    for (const b of mainBodies) {
-      if (b.scrollTop > 1) return true;
-    }
-    return false;
-  };
-
-  const isHorizontalScroller = (target, stopAt) => {
-    let el = target instanceof Element ? target : target?.parentElement;
-    while (el && el !== stopAt) {
-      if (el.scrollWidth > el.clientWidth + 4) {
-        const ox = getComputedStyle(el).overflowX;
-        if (ox === "auto" || ox === "scroll" || ox === "overlay") return true;
-      }
-      el = el.parentElement;
-    }
-    return false;
-  };
-
-  document.querySelectorAll("dialog:not(#docDialog)").forEach(dlg => {
-    // 点击弹窗外部遮罩关闭
-    dlg.addEventListener("click", e => {
-      if (e.target === dlg) dlg.close();
-    });
-
-    let startX = 0, startY = 0, startTime = 0, curY = 0;
-    let dragging = false, allowDrag = false, inHeaderZone = false, touchTarget = null;
-
-    dlg.addEventListener("touchstart", e => {
-      if (e.touches.length !== 1) return;
-      const t = e.touches[0];
-      const rect = dlg.getBoundingClientRect();
-      touchTarget = e.target;
-      startX = t.clientX;
-      startY = t.clientY;
-      startTime = Date.now();
-      curY = 0;
-      dragging = false;
-
-      // 在输入框/文本域/下拉框内绝不劫持下拉关闭
-      if (touchTarget instanceof Element && touchTarget.closest("input, textarea, select, [contenteditable]")) {
-        allowDrag = false;
-        return;
-      }
-
-      const inHeaderEl = touchTarget instanceof Element && !!touchTarget.closest(".dialoghead, .spotlight-head, .sched-ai-head");
-      inHeaderZone = inHeaderEl || (t.clientY - rect.top) <= 56;
-      // 严苛防误滑法则：如果弹窗内滚动区已经向下滑过（scrollTop > 1），无论手指从哪开始，一律禁止在滚回顶部的同一笔手势里触发下拉关闭弹窗！
-      // 用户必须先滑回最顶端松手，再在顶端或顶部抓手向下拉，才能关闭弹窗。
-      const alreadyScrolled = hasScrolledDescendant(touchTarget, dlg);
-      allowDrag = !alreadyScrolled;
-    }, { passive: true });
-
-    dlg.addEventListener("touchmove", e => {
-      if (!allowDrag || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - startX;
-      const dy = e.touches[0].clientY - startY;
-
-      // 一旦判定为向上滚动内容或横向滑动标签条，本次手势永久放弃下拉关闭，绝不中途抢手势
-      if (!dragging) {
-        if (dy < -6) {
-          allowDrag = false;
-          return;
-        }
-        if (Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy) * 0.85) {
-          allowDrag = false;
-          return;
-        }
-        if (!inHeaderZone && isHorizontalScroller(touchTarget, dlg) && Math.abs(dx) > 4) {
-          allowDrag = false;
-          return;
-        }
-        if (!inHeaderZone && hasScrolledDescendant(touchTarget, dlg)) {
-          allowDrag = false;
-          return;
-        }
-      }
-
-      if (dy <= 0) {
-        if (dragging) {
-          curY = 0;
-          dlg.style.transform = "";
-        }
-        return;
-      }
-
-      const threshold = inHeaderZone ? 10 : 18;
-      if (dy > threshold && (dragging || dy > Math.abs(dx) * 1.4)) {
-        dragging = true;
-        curY = dy;
-        dlg.style.transition = "none";
-        dlg.style.transform = `translateY(${dy}px)`;
-        if (e.cancelable) e.preventDefault();
-      }
-    }, { passive: false });
-
-    const finishDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      const dt = Math.max(1, Date.now() - startTime);
-      const velocity = curY / dt;
-      if (curY > 92 || (curY > 44 && velocity > 0.55)) {
-        dlg.style.transition = "transform 0.18s cubic-bezier(0.32, 0.72, 0.3, 1)";
-        dlg.style.transform = "translateY(100%)";
-        setTimeout(() => {
-          dlg.close();
-          dlg.style.transition = "";
-          dlg.style.transform = "";
-        }, 175);
-      } else {
-        dlg.style.transition = "transform 0.22s cubic-bezier(0.32, 0.72, 0.3, 1)";
-        dlg.style.transform = "translateY(0)";
-        setTimeout(() => {
-          dlg.style.transition = "";
-          dlg.style.transform = "";
-        }, 220);
-      }
-    };
-
-    dlg.addEventListener("touchend", finishDrag, { passive: true });
-    dlg.addEventListener("touchcancel", finishDrag, { passive: true });
-  });
-})();
-
-
-// ==================== v1.083 全站 GPU 液态玻璃胶囊滑动引擎 · 实现移交共享 slider.js ====================
+window.ensure_sched_ui = ensure_sched_ui;
+/* 首页课表摘要条点击进入课表（原绑定在课表扩展模块内，首屏需可用因此上移） */
+$("homeScheduleStrip")?.addEventListener("click", () => go("schedule"));
+/* 文档提取入口 stub：AI 对话附件在模块未加载时先按需加载，加载后由真实函数覆盖 */
+window.extract_pdf_for_schedule = (...a) => ensure_sched_ui().then(() => window.extract_pdf_for_schedule(...a));
+window.extract_xlsx_for_schedule = (...a) => ensure_sched_ui().then(() => window.extract_xlsx_for_schedule(...a));
+window.extract_docx_for_ai = (...a) => ensure_sched_ui().then(() => window.extract_docx_for_ai(...a));// ==================== v1.083 全站 GPU 液态玻璃胶囊滑动引擎 · 实现移交共享 slider.js ====================
 (function init_sliding_glass_pills() {
   const setupAll = () => {
     const B = window.XZSlider.bind;
@@ -8400,6 +6984,9 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
 
   const renderSpotlight = async rawQ => {
     if (!bodyEl) return;
+    /* T2c：摘要模式下 Ctrl+K 搜索前按需补齐完整通知与待办 */
+    if (typeof window.ensure_summary_lists === "function") { try { await window.ensure_summary_lists(); } catch {} }
+    if (rawQ && typeof window.ensure_campus_tools === "function") { try { await window.ensure_campus_tools(); } catch {} }
     const reqSeq = ++spReqSeq;
     const q = String(rawQ || "").trim();
     const ql = q.toLowerCase();
@@ -8640,748 +7227,30 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
            2) 学业 GPA 换算与本校学位红线预警
            3) 超级课表助手（考试倒计时 · 本周空档查询 · .ics 手机日历导出）
    ================================================================ */
-(function init_v116_campus_tools() {
-  /* ---------- 1. 校园办事向导与文书生成 ---------- */
-  const CAMPUS_GUIDES = [
-    {
-      id: "defer",
-      name: "缓考申请",
-      dept: "教务处",
-      office: "所在二级学院教务办 → 教务处考试科",
-      docTitle: "西安文理学院考试管理规定",
-      docFormTitle: "西安文理学院本科生课程缓考申请表",
-      reasonPlaceholder: "例如：因突发急性肠胃炎/发热住院，无法按时参加《高等数学》期末考试，已附二级甲等以上医院诊断证明，特申请缓考。",
-      materials: [
-        "《西安文理学院学生缓考申请表》（一式两份）",
-        "二级甲等及以上医院出具的诊断证明、病历及缴费票据（因病缓考必备）",
-        "学生证与身份证复印件",
-        "因直系亲属变故或校级竞赛冲突申请的，附相关单位证明材料"
-      ],
-      steps: [
-        "务必在考试开始前提出申请（急诊突发情况须第一时间向辅导员与任课教师报备，并在考后规定工作日内补交证明）。",
-        "填写并打印《缓考申请表》，附医院证明材料交由辅导员与所在二级学院教学院长审核签字盖章。",
-        "经学院汇总报教务处审批备案后生效；缓考通常安排在下一学期初随补考一并进行，成绩按正常考试记载。"
-      ]
-    },
-    {
-      id: "major",
-      name: "转专业申请",
-      dept: "教务处",
-      office: "转出学院教务办 → 转入学院考核组 → 教务处学籍科",
-      docTitle: "西安文理学院普通本科生转专业及大类专业分流管理办法",
-      docFormTitle: "西安文理学院普通本科生转专业申请表",
-      reasonPlaceholder: "例如：本人在大一期间已修课程平均学分绩点良好、无不及格科目，对计算机/软件工程方向具有浓厚学术兴趣并已自学相关课程，特申请转入目标专业。",
-      materials: [
-        "《西安文理学院本科生转专业申请表》",
-        "教务系统导出并加盖学院公章的历学期全科成绩单及绩点证明",
-        "个人学业规划与转专业理由说明（附竞赛获奖或特长证明更佳）",
-        "身份证与学生证复印件"
-      ],
-      steps: [
-        "关注每学年教务处发布的转专业及大类分流通知，对照转入学院公布的接收人数与成绩/GPA 门槛。",
-        "在规定时间内通过教务系统或纸质渠道提交《转专业申请表》及成绩单，经转出学院审核同意。",
-        "按时参加转入学院组织的笔试、上机或综合面试考核，经学校公示无异议后办理学籍异动与课程学分置换。"
-      ]
-    },
-    {
-      id: "suspend",
-      name: "休学 / 复学",
-      dept: "教务处",
-      office: "所在二级学院 → 学生工作部 / 校医院 → 教务处学籍科",
-      docTitle: "学生申请休学、复学办理流程",
-      docFormTitle: "西安文理学院本科生休学（复学）申请表",
-      reasonPlaceholder: "例如：因健康治疗/创新创业/家庭特殊原因，拟申请自 2026 年 9 月至 2027 年 8 月休学一学年，期满后按期返校复学。",
-      materials: [
-        "《西安文理学院学生休学 / 复学申请表》",
-        "因病休学：二级甲等以上医院诊断证明及校医院复核意见；因病复学须附医院康复诊断证明",
-        "家长知情同意书及家长身份证复印件",
-        "学生证、离校/退宿交接手续单"
-      ],
-      steps: [
-        "向辅导员与所在学院提交休学或复学书面申请及相关佐证材料，家长须书面知情确认。",
-        "因病办理者先经校医院审核诊断证明；创业休学须附工商营业执照或孵化项目材料。",
-        "学院审核签章后报教务处审批发文，休学期满前须提前一个月提交复学申请并办理注册选课。"
-      ]
-    },
-    {
-      id: "aid",
-      name: "困难认定与资助",
-      dept: "学生资助管理中心",
-      office: "所在二级学院资助工作小组 → 学生资助管理中心",
-      docTitle: "西安文理学院家庭经济困难学生认定工作实施办法（修订）",
-      docFormTitle: "西安文理学院家庭经济困难情况个人说明",
-      reasonPlaceholder: "例如：家庭主要劳动力务农/收入较低，且家中有两位在校就读子女及长辈需长期医疗支出，家庭经济负担较重，特申请本学年家庭经济困难认定。",
-      materials: [
-        "《陕西省家庭经济困难学生认定申请表》（手写签名承诺）",
-        "建档立卡、低保、特困供养、残疾、孤儿或突发重病/受灾等相关证明复印件（如有）",
-        "个人身份证与家庭户口簿复印件",
-        "本人已绑定学校的银行卡信息（用于助学金发放）"
-      ],
-      steps: [
-        "每年秋季学期开学初按学院通知填写《家庭经济困难学生认定申请表》并如实说明家庭情况。",
-        "经班级民主评议小组评议、学院认定工作组审核并在适当范围内公示（严格保护个人隐私）。",
-        "认定通过后建立困难生档案，可依次申请国家助学金、国家励志奖学金、勤工助学岗位及临时困难补助。"
-      ]
-    },
-    {
-      id: "studentid",
-      name: "学生证与优惠卡",
-      dept: "学生工作部",
-      office: "所在二级学院学工办 → 学生工作部（029-88215725）",
-      docTitle: "西安文理学院学生证补办与火车票学生优惠卡办理指南",
-      docFormTitle: "西安文理学院学生证补办 / 优惠卡变更申请表",
-      reasonPlaceholder: "例如：本人不慎遗失学生证（或火车票优惠卡消磁/家庭住址变更为 XX 省 XX 市），现申请补办学生证并办理学生火车票优惠资质核验。",
-      materials: [
-        "《西安文理学院学生证补办申请表》（经辅导员及学院签章）",
-        "近期一寸免冠蓝/白底证件照 1 张",
-        "身份证复印件；如需变更火车票乘车区间，须附家庭新住址户籍或居住证明"
-      ],
-      steps: [
-        "确认证件遗失后，填写《学生证补办申请表》并贴好证件照，交所在学院学工办审核盖章。",
-        "由学院汇总或本人按通知时段交至学生工作部（处）统一印制补发新证并加盖钢印。",
-        "每年记得在铁路 12306 App 完成学生资质在线核验或按学院通知完成优惠卡充磁，确保寒暑假正常购票。"
-      ]
-    },
-    {
-      id: "army",
-      name: "参军入伍与补偿",
-      dept: "学生工作部",
-      office: "学校武装部 / 学生资助管理中心 / 教务处",
-      docTitle: "学生参军入伍保留学籍流程",
-      docFormTitle: "西安文理学院应征入伍保留学籍及资助申请说明",
-      reasonPlaceholder: "例如：本人已通过 2026 年秋季应征入伍体检政审并取得《入伍通知书》，现申请保留学籍至退役后两年，并申请应征入伍服兵役国家学费补偿。",
-      materials: [
-        "《应征入伍普通高等学校录取新生/在校生保留学籍申请表》",
-        "《入伍通知书》原件及复印件",
-        "全国征兵网打印并经入伍地征兵办盖章的《高校学生国家教育资助申请表》",
-        "本人身份证、学生证及绑定银行卡复印件"
-      ],
-      steps: [
-        "在全国征兵网完成报名并体检政审通过取得《入伍通知书》后，第一时间联系学校武装部与辅导员。",
-        "提交保留学籍材料至教务处办理学籍保留（保留至退役后两年内），同时向资助中心提交学费补偿/代偿申请。",
-        "退役返校复学时持《退役证》办理复学，并自动享受全日制退役士兵学费减免与国家助学金政策。"
-      ]
-    },
-    {
-      id: "cert",
-      name: "毕业/学位证补办",
-      dept: "教务处",
-      office: "学校档案馆（029-88215404）→ 教务处学籍科",
-      docTitle: "毕业证书、学位证书补办",
-      docFormTitle: "西安文理学院毕业证明书 / 学位证明书补办申请表",
-      reasonPlaceholder: "例如：本人系 XXXX 届 XX 专业毕业生，因保管不慎遗失毕业证书/学位证书原件，现申请查档并补办与原件同等法律效力的证明书。",
-      materials: [
-        "《补办毕业证明书 / 学位证明书申请表》",
-        "本人有效身份证原件及复印件（委托他人代办需附亲笔授权委托书及双方身份证）",
-        "学校档案馆查档出具的录取花名册与毕业/学位授予审批表复印件（加盖档案馆公章）",
-        "近期二寸蓝底免冠证件照（纸质版及同底电子版）"
-      ],
-      steps: [
-        "先携带身份证到学校档案馆（029-88215404）调取本人当年录取与毕业/学位审批底档并盖章。",
-        "向教务处学籍科提交申请表、档案复印件、身份证复印件及蓝底照片审核核验。",
-        "审核通过后由学校按教育部规定制作《毕业证明书》或《学位证明书》（与原证书具有同等法律效力，并同步更新学信网）。"
-      ]
-    },
-    {
-      id: "appeal",
-      name: "处分解除与申诉",
-      dept: "学生工作部",
-      office: "所在二级学院 → 学生工作部 / 学生申诉处理委员会",
-      docTitle: "西安文理学院学生申诉处理与违纪处分解除指南",
-      docFormTitle: "西安文理学院学生违纪处分解除（申诉）申请书",
-      reasonPlaceholder: "例如：本人在处分期内深刻反思错误、严格遵守校纪校规、积极参与学习与志愿活动且无任何再违纪行为，现处分期已满，特申请解除处分。",
-      materials: [
-        "《解除处分申请书》或《学生申诉申请书》（申诉须在收到决定书 10 个工作日内提交）",
-        "处分期内个人思想汇报及表现总结（解除处分必备）",
-        "班级评议意见、辅导员鉴定意见及获奖/志愿服务证明（如有）"
-      ],
-      steps: [
-        "【解除处分】处分期满后，向所在班级和辅导员递交书面解除申请与思想汇报，经班级评议与学院审核后报学工部审批。",
-        "【学生申诉】如对处分或退学处理决定不服，务必在收到决定书 10 个工作日内向学生申诉处理委员会提交书面申诉及事实证据。"
-      ]
-    }
-  ];
-
-  let activeGuideId = CAMPUS_GUIDES[0].id;
-  const guideCheckKey = () => "xz_guide_chk_" + (me?.username || "guest");
-  const loadGuideChecks = () => {
-    try { return JSON.parse(localStorage.getItem(guideCheckKey()) || "{}"); } catch { return {}; }
-  };
-  const saveGuideChecks = map => {
-    try { localStorage.setItem(guideCheckKey(), JSON.stringify(map)); } catch {}
-  };
-
-  const buildWordHtml = (guide, form) => {
-    const today = new Date().toISOString().slice(0, 10);
-    return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(guide.docFormTitle)}</title>
-<style>
-  body { font-family: "SimSun", "Songti SC", serif; color: #111; margin: 28px 34px; line-height: 1.75; }
-  h1 { text-align: center; font-size: 20pt; margin: 0 0 18px; letter-spacing: 1px; }
-  table { width: 100%; border-collapse: collapse; font-size: 11.5pt; }
-  td { border: 1px solid #222; padding: 9px 11px; vertical-align: top; }
-  .lbl { width: 16%; font-weight: bold; text-align: center; background: #f8fafc; }
-  .tall { height: 110px; }
-  .sign { text-align: right; margin-top: 26px; }
-  .foot { margin-top: 12px; font-size: 9.5pt; color: #555; }
-</style></head><body>
-<h1>${esc(guide.docFormTitle)}</h1>
-<table>
-  <tr>
-    <td class="lbl">姓 名</td><td>${esc(form.name || (me?.display_name || ""))}</td>
-    <td class="lbl">学 号</td><td>${esc(form.sno || "")}</td>
-  </tr>
-  <tr>
-    <td class="lbl">学院 / 专业</td><td>${esc(form.college || "")}</td>
-    <td class="lbl">联系电话</td><td>${esc(form.phone || "")}</td>
-  </tr>
-  <tr>
-    <td class="lbl">办理类别</td><td>${esc(guide.name)}</td>
-    <td class="lbl">申请日期</td><td>${esc(today)}</td>
-  </tr>
-  <tr>
-    <td class="lbl">申请事由<br>与情况说明</td>
-    <td colspan="3" class="tall">${esc(form.reason || "").replace(/\n/g, "<br>")}<div class="sign">申请人签字：______________ &nbsp;&nbsp; ${esc(today)}</div></td>
-  </tr>
-  <tr>
-    <td class="lbl">辅导员 /<br>学院意见</td>
-    <td colspan="3" class="tall"><div class="sign">负责人签字（盖章）：______________ &nbsp;&nbsp; 年 &nbsp;&nbsp; 月 &nbsp;&nbsp; 日</div></td>
-  </tr>
-  <tr>
-    <td class="lbl">${esc(guide.dept)}<br>审批意见</td>
-    <td colspan="3" class="tall"><div class="sign">审批人签字（盖章）：______________ &nbsp;&nbsp; 年 &nbsp;&nbsp; 月 &nbsp;&nbsp; 日</div></td>
-  </tr>
-</table>
-<p class="foot">依据制度：《${esc(guide.docTitle)}》｜受理路径：${esc(guide.office)}（请双面或单面 A4 打印并附相关证明材料提交）</p>
-</body></html>`;
-  };
-
-  const renderGuideWizard = () => {
-    const tabsEl = $("guideTabs");
-    const detailEl = $("guideDetail");
-    if (!tabsEl || !detailEl) return;
-
-    tabsEl.innerHTML = CAMPUS_GUIDES.map(g =>
-      `<button type="button" class="pill-btn${g.id === activeGuideId ? " active" : ""}" data-gid="${g.id}">${esc(g.name)}</button>`
-    ).join("");
-
-    const guide = CAMPUS_GUIDES.find(g => g.id === activeGuideId) || CAMPUS_GUIDES[0];
-    const checks = loadGuideChecks();
-    const doneSet = new Set(Array.isArray(checks[guide.id]) ? checks[guide.id] : []);
-
-    detailEl.innerHTML = `
-      <div class="ct-card">
-        <div class="ct-card-head">
-          <b>${ico("clipboard")}材料准备清单（${doneSet.size}/${guide.materials.length}）</b>
-          <div class="ct-card-head-ops">
-            <button type="button" class="outline" id="guideReadDocBtn">${ico("book", "ico-xs")}查阅制度原文</button>
-            <button type="button" class="primary" id="guideToTodoBtn">${ico("check-square", "ico-xs")}未勾项加待办</button>
-          </div>
-        </div>
-        <div class="ct-check-list">
-          ${guide.materials.map((m, idx) => {
-            const on = doneSet.has(idx);
-            return `<label class="ct-check-item${on ? " is-done" : ""}"><input type="checkbox" data-gm-idx="${idx}" ${on ? "checked" : ""}><span>${esc(m)}</span></label>`;
-          }).join("")}
-        </div>
-      </div>
-
-      <div class="ct-card">
-        <div class="ct-card-head">
-          <b>${ico("route")}办理流程与受理路径</b>
-          <span class="ct-badge">${esc(guide.dept)}</span>
-        </div>
-        <small class="muted">受理部门：${esc(guide.office)}</small>
-        <ol class="ct-step-list">
-          ${guide.steps.map((s, idx) => `<li><span class="ct-step-num">${idx + 1}</span><span>${esc(s)}</span></li>`).join("")}
-        </ol>
-      </div>
-
-      <div class="ct-card">
-        <div class="ct-card-head">
-          <b>${ico("file-text")}一键生成标准申请表（Word / 打印 PDF）</b>
-        </div>
-        <div class="ct-doc-form">
-          <input id="gwName" placeholder="学生姓名" value="${esc(me?.display_name || "")}">
-          <input id="gwSno" placeholder="学号（选填）">
-          <input id="gwCollege" placeholder="学院 / 专业班级（如：信息工程学院 软工2301）">
-          <input id="gwPhone" placeholder="联系电话（选填）">
-          <textarea id="gwReason" placeholder="${esc(guide.reasonPlaceholder)}"></textarea>
-        </div>
-        <div class="ct-foot-actions">
-          <button type="button" class="outline" id="guidePrintPdfBtn">${ico("file-text", "ico-xs")}打印 / 存 PDF</button>
-          <button type="button" class="primary" id="guideExportDocBtn">${ico("download", "ico-xs")}导出 Word 申请表</button>
-        </div>
-      </div>
-    `;
-
-    detailEl.querySelectorAll("[data-gm-idx]").forEach(cb => {
-      cb.addEventListener("change", () => {
-        const idx = Number(cb.dataset.gmIdx);
-        const cur = loadGuideChecks();
-        const set = new Set(Array.isArray(cur[guide.id]) ? cur[guide.id] : []);
-        if (cb.checked) set.add(idx); else set.delete(idx);
-        cur[guide.id] = [...set];
-        saveGuideChecks(cur);
-        renderGuideWizard();
-      });
-    });
-
-    $("guideReadDocBtn")?.addEventListener("click", () => {
-      $("guideWizardDialog")?.close();
-      open_doc_reader(guide.docTitle);
-    });
-
-    $("guideToTodoBtn")?.addEventListener("click", async () => {
-      const pending = guide.materials.filter((_, i) => !doneSet.has(i));
-      if (!pending.length) return toast("所有材料都已勾选完成！");
-      let okCount = 0;
-      for (const item of pending.slice(0, 6)) {
-        try {
-          await api("/tasks", {
-            method: "POST",
-            body: JSON.stringify({ title: `[${guide.name}] 准备：${item.slice(0, 60)}`, due_date: "" })
-          });
-          okCount++;
-        } catch {}
-      }
-      if (okCount > 0) {
-        if (typeof load_tasks === "function") load_tasks();
-        toast(`已将 ${okCount} 项待准备材料加入“我的待办”`);
-      } else {
-        toast("加入待办失败，请检查登录状态后重试");
-      }
-    });
-
-    const readForm = () => ({
-      name: $("gwName")?.value.trim() || "",
-      sno: $("gwSno")?.value.trim() || "",
-      college: $("gwCollege")?.value.trim() || "",
-      phone: $("gwPhone")?.value.trim() || "",
-      reason: $("gwReason")?.value.trim() || guide.reasonPlaceholder
-    });
-
-    $("guideExportDocBtn")?.addEventListener("click", () => {
-      const curSchool = typeof get_selected_school === "function" ? (get_selected_school()?.n || "西安文理学院") : "西安文理学院";
-      const dynGuide = { ...guide, docFormTitle: guide.docFormTitle.replace("西安文理学院", curSchool) };
-      const html = buildWordHtml(dynGuide, readForm());
-      const blob = new Blob(["\ufeff" + html], { type: "application/msword;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${dynGuide.docFormTitle}.doc`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1200);
-      toast(`已生成「${curSchool}」标准 Word 申请表，可直接打印签字提交`);
-    });
-
-    $("guidePrintPdfBtn")?.addEventListener("click", () => {
-      const curSchool = typeof get_selected_school === "function" ? (get_selected_school()?.n || "西安文理学院") : "西安文理学院";
-      const dynGuide = { ...guide, docFormTitle: guide.docFormTitle.replace("西安文理学院", curSchool) };
-      const html = buildWordHtml(dynGuide, readForm());
-      const win = window.open("", "_blank", "width=860,height=920");
-      if (!win) return toast("浏览器拦截了打印窗口，可改用“导出 Word 申请表”");
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      setTimeout(() => { try { win.print(); } catch {} }, 250);
-    });
-  };
-
-  $("guideTabs")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-gid]");
-    if (!btn) return;
-    activeGuideId = btn.dataset.gid;
-    renderGuideWizard();
+/* ===== T4：校园实用工具套件（约 37KB）移出首屏入口，首次进入办事向导/学业/课表助手时按需加载 app-tools.js ===== */
+let __toolsLoadPromise = null;
+function ensure_campus_tools() {
+  if (window.__xzCampusToolsLoaded) return Promise.resolve();
+  if (__toolsLoadPromise) return __toolsLoadPromise;
+  __toolsLoadPromise = new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = "app-tools.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "tools";
+    sc.onload = () => { if (window.__xzCampusToolsLoaded) resolve(); else { __toolsLoadPromise = null; reject(new Error("工具模块加载失败")); } };
+    sc.onerror = () => { __toolsLoadPromise = null; reject(new Error("工具模块加载失败")); };
+    document.head.appendChild(sc);
   });
-
-  window.CAMPUS_GUIDES = CAMPUS_GUIDES;
-  window.init_guide_page = () => {
-    renderGuideWizard();
-  };
-  const GUIDE_ID_ALIASES = { leave: "suspend", student_id: "studentid", military: "army", diploma: "cert" };
-  window.open_guide_wizard = guideId => {
-    const resolved = GUIDE_ID_ALIASES[guideId] || guideId;
-    if (resolved && CAMPUS_GUIDES.some(g => g.id === resolved)) activeGuideId = resolved;
-    go("guide");
-    renderGuideWizard();
-  };
-  $("openGuideWizardBtn")?.addEventListener("click", () => window.open_guide_wizard());
-  $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizard());
-
-  /* ---------- 2. 学业 GPA 换算与学位预警（默认空状态，绝不预填假成绩） ---------- */
-  const gpaStorageKey = () => "xz_gpa_courses_" + (me?.username || "guest");
-  const loadGpaCourses = () => {
-    try {
-      const arr = JSON.parse(localStorage.getItem(gpaStorageKey()) || "null");
-      if (Array.isArray(arr)) return arr;
-    } catch {}
-    return [];
-  };
-  const saveGpaCourses = arr => {
-    try { localStorage.setItem(gpaStorageKey(), JSON.stringify(arr)); } catch {}
-  };
-  const scoreToGp = s => {
-    const n = Number(s);
-    if (!Number.isFinite(n) || n < 60) return 0;
-    return Math.min(5, Math.max(1, Number(((n - 50) / 10).toFixed(2))));
-  };
-
-  let gpaCourses = loadGpaCourses();
-  const computeGpaMetrics = list => {
-    let totalCred = 0, weightedGp = 0, weightedScore = 0, failCount = 0;
-    list.forEach(c => {
-      const cr = Math.max(0.5, Number(c.credit) || 0);
-      const sc = Math.min(100, Math.max(0, Number(c.score) || 0));
-      const gp = scoreToGp(sc);
-      totalCred += cr;
-      weightedGp += cr * gp;
-      weightedScore += cr * sc;
-      if (sc < 60) failCount++;
-    });
-    const gpa = totalCred > 0 ? weightedGp / totalCred : 0;
-    const avg = totalCred > 0 ? weightedScore / totalCred : 0;
-    return { totalCred, gpa, avg, failCount };
-  };
-
-  const renderGpaCalc = () => {
-    const sumEl = $("gpaSummary");
-    const alertEl = $("gpaAlertBox");
-    const listEl = $("gpaCourseList");
-    if (!sumEl || !alertEl || !listEl) return;
-
-    const hasCourses = gpaCourses.length > 0;
-    const m = computeGpaMetrics(gpaCourses);
-    const gpaCls = !hasCourses ? "" : (m.gpa < 2.0 ? "is-red" : (m.gpa < 2.4 ? "is-amber" : "is-blue"));
-    const failCls = !hasCourses ? "" : (m.failCount > 0 ? "is-red" : "is-green");
-
-    sumEl.innerHTML = `
-      <div class="ct-kpi ${gpaCls}"><small>平均学分绩点 (GPA)</small><b>${hasCourses ? m.gpa.toFixed(2) : "—"}</b></div>
-      <div class="ct-kpi ${hasCourses ? "is-indigo" : ""}"><small>加权平均分</small><b>${hasCourses ? m.avg.toFixed(1) : "—"}</b></div>
-      <div class="ct-kpi"><small>已录总学分</small><b>${m.totalCred.toFixed(1)}</b></div>
-      <div class="ct-kpi ${failCls}"><small>不及格门数</small><b>${m.failCount}</b></div>
-    `;
-
-    if (!hasCourses) {
-      alertEl.className = "ct-alert-banner is-info";
-      alertEl.innerHTML = `${ico("bulb", "ico-xs")}<span><b>尚未录入课程成绩：</b>在下方输入课程名称、学分与成绩，系统将实时核算 GPA 与学士学位达标状态。</span>`;
-    } else if (m.failCount > 0 || m.gpa < 2.0) {
-      alertEl.className = "ct-alert-banner is-danger";
-      alertEl.innerHTML = `${ico("alert", "ico-xs")}<span><b>学位绩点提醒：</b>当前 GPA 为 ${m.gpa.toFixed(2)}（不及格 ${m.failCount} 门）。按学士学位授予标准，申请学士学位一般须达平均学分绩点 2.0 及以上，建议及时完成重修报名。</span>`;
-    } else if (m.gpa < 2.4) {
-      alertEl.className = "ct-alert-banner is-warn";
-      alertEl.innerHTML = `${ico("bulb", "ico-xs")}<span><b>学业提升提示：</b>当前 GPA 为 ${m.gpa.toFixed(2)}，已达到学位要求（2.0），建议优先巩固高学分专业课成绩。</span>`;
-    } else {
-      alertEl.className = "ct-alert-banner is-ok";
-      const extra = m.gpa >= 3.5 ? "，具备冲刺国家奖学金、校级一等奖学金及优秀毕业生竞争力！" : "，保持当前节奏可顺利满足学士学位授予绩点要求。";
-      alertEl.innerHTML = `${ico("check", "ico-xs")}<span><b>学位达标状态良好：</b>当前 GPA 为 ${m.gpa.toFixed(2)}，零挂科${extra}</span>`;
-    }
-
-    listEl.innerHTML = hasCourses
-      ? gpaCourses.map((c, idx) => {
-          const gp = scoreToGp(c.score);
-          const badgeCls = c.score < 60 ? "is-urgent" : (c.score >= 85 ? "is-safe" : "");
-          return `<div class="ct-row">
-            <div class="ct-row-main">
-              <b>${esc(c.name)}</b>
-              <small>${Number(c.credit)} 学分 · 成绩 ${Number(c.score)} 分</small>
-            </div>
-            <div class="ct-row-right">
-              <span class="ct-badge ${badgeCls}">绩点 ${gp.toFixed(2)}</span>
-              <button type="button" class="ct-del-btn" data-gpa-del="${idx}" aria-label="删除课程">${ico("trash")}</button>
-            </div>
-          </div>`;
-        }).join("")
-      : `<div class="ct-row"><small class="muted">暂无已录入课程，添加成绩后自动保存在本地</small></div>`;
-  };
-
-  $("gpaAddForm")?.addEventListener("submit", e => {
-    e.preventDefault();
-    const name = $("gpaCourseName")?.value.trim();
-    const credit = Number($("gpaCourseCredit")?.value);
-    const score = Number($("gpaCourseScore")?.value);
-    if (!name || !Number.isFinite(credit) || !Number.isFinite(score)) return;
-    gpaCourses.push({ name, credit: Math.max(0.5, credit), score: Math.min(100, Math.max(0, score)) });
-    saveGpaCourses(gpaCourses);
-    $("gpaCourseName").value = "";
-    $("gpaCourseScore").value = "";
-    renderGpaCalc();
-  });
-
-  $("gpaCourseList")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-gpa-del]");
-    if (!btn) return;
-    gpaCourses.splice(Number(btn.dataset.gpaDel), 1);
-    saveGpaCourses(gpaCourses);
-    renderGpaCalc();
-  });
-
-  $("gpaResetDemoBtn")?.addEventListener("click", () => {
-    if (!gpaCourses.length) return toast("当前暂无课程记录");
-    gpaCourses = [];
-    saveGpaCourses(gpaCourses);
-    renderGpaCalc();
-    toast("已清空全部课程记录");
-  });
-
-  $("gpaAskAiBtn")?.addEventListener("click", () => {
-    if (!gpaCourses.length) return toast("请先录入至少一门课程成绩后再让 AI 诊断");
-    const m = computeGpaMetrics(gpaCourses);
-    $("gpaCalcDialog")?.close();
-    go("ai");
-    const qEl = $("question");
-    if (qEl) {
-      qEl.value = `我目前平均学分绩点 GPA 为 ${m.gpa.toFixed(2)}，已修 ${m.totalCred.toFixed(1)} 学分，不及格 ${m.failCount} 门。请对照本校学士学位授予和评优奖学金规定，给我一份简明的学业与提分建议。`;
-      if (typeof auto_resize_question === "function") auto_resize_question();
-      $("askForm")?.requestSubmit();
-    }
-  });
-
-  window.init_academic_page = () => {
-    gpaCourses = loadGpaCourses();
-    renderGpaCalc();
-    window.render_eligibility?.();
-  };
-  window.open_gpa_calc = (tab = "gpa") => {
-    gpaCourses = loadGpaCourses();
-    go("academic");
-    renderGpaCalc();
-    window.switch_academic_tab?.(tab);
-  };
-  $("openGpaCalcBtn")?.addEventListener("click", () => window.open_gpa_calc("gpa"));
-
-  /* ---------- 3. 超级课表助手（考试倒计时 · 本周空档 · .ics 日历导出） ---------- */
-  const examStorageKey = () => "xz_sched_exams_" + (me?.username || "guest");
-  const loadExams = () => {
-    try {
-      const arr = JSON.parse(localStorage.getItem(examStorageKey()) || "[]");
-      if (Array.isArray(arr)) return arr;
-    } catch {}
-    return [];
-  };
-  const saveExams = arr => {
-    try { localStorage.setItem(examStorageKey(), JSON.stringify(arr)); } catch {}
-  };
-
-  let examsList = loadExams();
-  const renderExamsList = () => {
-    const el = $("examList");
-    if (!el) return;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const sorted = examsList.map((ex, idx) => {
-      const dt = new Date(ex.date + "T00:00:00");
-      const diff = Number.isNaN(dt.getTime()) ? 999 : Math.round((dt - today) / 86400000);
-      return { ...ex, idx, diff };
-    }).sort((a, b) => a.diff - b.diff);
-
-    el.innerHTML = sorted.length
-      ? sorted.map(ex => {
-          const badgeText = ex.diff < 0 ? `已过 ${Math.abs(ex.diff)} 天` : (ex.diff === 0 ? "就在今天" : `剩 ${ex.diff} 天`);
-          const cls = ex.diff <= 7 && ex.diff >= 0 ? "is-urgent" : (ex.diff <= 21 && ex.diff > 7 ? "is-soon" : "is-safe");
-          return `<div class="ct-row">
-            <div class="ct-row-main">
-              <b>${esc(ex.title)}</b>
-              <small>${esc(ex.date)}${ex.place ? " · " + esc(ex.place) : ""}</small>
-            </div>
-            <div class="ct-row-right">
-              <span class="ct-badge ${cls}">${badgeText}</span>
-              <button type="button" class="ct-del-btn" data-ex-del="${ex.idx}" aria-label="删除考试">${ico("trash")}</button>
-            </div>
-          </div>`;
-        }).join("")
-      : `<div class="ct-row"><small class="muted">还没有考试倒计时，可在上方添加期末考试、四六级或论文截止日期</small></div>`;
-  };
-
-  $("examAddForm")?.addEventListener("submit", e => {
-    e.preventDefault();
-    const title = $("examTitle")?.value.trim();
-    const date = $("examDate")?.value;
-    const place = $("examPlace")?.value.trim() || "";
-    if (!title || !date) return;
-    examsList.push({ title, date, place });
-    saveExams(examsList);
-    $("examTitle").value = "";
-    $("examPlace").value = "";
-    renderExamsList();
-    toast("已添加考试倒计时");
-  });
-
-  $("examList")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-ex-del]");
-    if (!btn) return;
-    examsList.splice(Number(btn.dataset.exDel), 1);
-    saveExams(examsList);
-    renderExamsList();
-  });
-
-  const BLOCKS_5 = [
-    { label: "1-2 节 (08:00-09:50)", s: 1, e: 2 },
-    { label: "3-4 节 (10:10-12:00)", s: 3, e: 4 },
-    { label: "5-6 节 (14:00-15:50)", s: 5, e: 6 },
-    { label: "7-8 节 (16:10-18:00)", s: 7, e: 8 },
-    { label: "9-10 节 (19:00-20:50)", s: 9, e: 10 }
-  ];
-  const DAY_CN = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-
-  const renderFreeSlots = async () => {
-    const grid = $("freeSlotsGrid");
-    const sum = $("freeSlotsSummary");
-    if (!grid) return;
-    if ((!Array.isArray(schedState?.courses) || !schedState.courses.length) && typeof load_schedule === "function") {
-      try { await load_schedule(); } catch {}
-    }
-    const todayWeek = typeof schedGetWeekNumber === "function"
-      ? Math.max(1, Math.min(Number(schedState?.totalWeeks || 18), schedGetWeekNumber(new Date(), schedState?.startDate || "2026-08-31") || 1))
-      : 1;
-    const curWeek = schedState?.bound && Number(schedState?.selectedWeek) >= 1
-      ? Number(schedState.selectedWeek)
-      : todayWeek;
-    const courses = Array.isArray(schedState?.courses) ? schedState.courses : [];
-    const activeCourses = courses.filter(c => {
-      if (typeof schedParseWeeks === "function") {
-        const set = schedParseWeeks(c.weeks || "1-18");
-        return !set.size || set.has(curWeek);
-      }
-      return true;
-    });
-    if (sum) sum.textContent = `第 ${curWeek} 周 · 共 ${activeCourses.length} 节排课`;
-
-    const rows = [];
-    for (let d = 1; d <= 7; d++) {
-      const dayCourses = activeCourses.filter(c => Number(c.day) === d);
-      const frees = BLOCKS_5.filter(b => !dayCourses.some(c => Number(c.start) <= b.e && Number(c.end) >= b.s));
-      rows.push(`<div class="ct-row">
-        <div class="ct-row-main">
-          <b>${DAY_CN[d]}（空闲 ${frees.length} 大节）</b>
-          <small>${frees.length ? frees.map(f => f.label.split(" ")[0]).join(" · ") : "当天全天满课"}</small>
-        </div>
-        <div class="ct-row-right">
-          ${frees.length ? `<button type="button" class="outline ct-inline-btn" data-free-todo="${DAY_CN[d]} ${frees[0].label}">+ 加入待办</button>` : `<span class="ct-badge is-soon">满课</span>`}
-        </div>
-      </div>`);
-    }
-    grid.innerHTML = rows.join("");
-  };
-
-  $("freeSlotsGrid")?.addEventListener("click", async e => {
-    const btn = e.target.closest("[data-free-todo]");
-    if (!btn) return;
-    const label = btn.dataset.freeTodo;
-    try {
-      await api("/tasks", {
-        method: "POST",
-        body: JSON.stringify({ title: `利用空档安排自习/事务（${label}）`, due_date: "" })
-      });
-      if (typeof load_tasks === "function") load_tasks();
-      toast(`已将「${label}」加入我的待办`);
-    } catch {
-      toast("加入待办失败，请重试");
-    }
-  });
-  $("refreshFreeSlotsBtn")?.addEventListener("click", renderFreeSlots);
-
-  const renderIcsMeta = () => {
-    const el = $("icsExportStats");
-    if (!el) return;
-    const list = Array.isArray(schedState?.courses) ? schedState.courses : [];
-    const sd = schedState?.startDate || "2026-08-31";
-    el.innerHTML = `
-      <span class="ct-badge">当前课程 ${list.length} 门</span>
-      <span class="ct-badge is-safe">开学周一 ${esc(sd)}</span>
-      <span class="ct-badge">含课前 15 分钟提醒</span>
-    `;
-  };
-
-  const PERIOD_START_HM = { 1: [8, 0], 2: [8, 55], 3: [10, 10], 4: [11, 5], 5: [14, 0], 6: [14, 55], 7: [16, 10], 8: [17, 5], 9: [19, 0], 10: [19, 55] };
-  const PERIOD_END_HM = { 1: [8, 50], 2: [9, 50], 3: [11, 0], 4: [12, 0], 5: [14, 50], 6: [15, 50], 7: [17, 0], 8: [18, 0], 9: [19, 50], 10: [20, 50] };
-
-  $("exportSchedIcsBtn")?.addEventListener("click", () => {
-    const list = Array.isArray(schedState?.courses) ? schedState.courses : [];
-    if (!list.length) return toast("当前课表暂无课程，请先添加或导入课表");
-    const baseDate = new Date((schedState?.startDate || "2026-08-31") + "T00:00:00");
-    if (Number.isNaN(baseDate.getTime())) return toast("开学日期格式无效，请先在课表设置中核对");
-    const pad2 = n => String(n).padStart(2, "0");
-    const fmtIcsDt = (d, hm) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(hm[0])}${pad2(hm[1])}00`;
-    const escIcs = s => String(s || "").replace(/[\\,;]/g, m => "\\" + m).replace(/\n/g, "\\n");
-
-    const lines = [
-      "BEGIN:VCALENDAR",
-      "VERSION:2.0",
-      "PRODID:-//XiaoWuZhiLi//Campus Schedule//CN",
-      "CALSCALE:GREGORIAN",
-      "X-WR-CALNAME:校务智理超级课表"
-    ];
-    let evtCount = 0;
-    list.forEach((c, idx) => {
-      const day = Math.min(7, Math.max(1, Number(c.day) || 1));
-      const sP = Math.min(10, Math.max(1, Number(c.start) || 1));
-      const eP = Math.min(10, Math.max(sP, Number(c.end) || sP));
-      const wks = typeof schedParseWeeks === "function" ? [...schedParseWeeks(c.weeks || "1-18")] : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
-      const hmS = PERIOD_START_HM[sP] || [8, 0];
-      const hmE = PERIOD_END_HM[eP] || [9, 50];
-      wks.forEach(w => {
-        const dt = new Date(baseDate.getTime() + ((w - 1) * 7 + (day - 1)) * 86400000);
-        evtCount++;
-        lines.push(
-          "BEGIN:VEVENT",
-          `UID:xawl-sched-${idx}-w${w}@messageweb.xyz`,
-          `DTSTART;TZID=Asia/Shanghai:${fmtIcsDt(dt, hmS)}`,
-          `DTEND;TZID=Asia/Shanghai:${fmtIcsDt(dt, hmE)}`,
-          `SUMMARY:${escIcs(c.name || "课程")}`,
-          `LOCATION:${escIcs(c.room || "校内教室")}`,
-          `DESCRIPTION:${escIcs(`教师：${c.teacher || "未填"}｜第${w}周 第${sP}-${eP}节`)}`,
-          "BEGIN:VALARM",
-          "TRIGGER:-PT15M",
-          "ACTION:DISPLAY",
-          `DESCRIPTION:${escIcs((c.name || "课程") + " 即将开始")}`,
-          "END:VALARM",
-          "END:VEVENT"
-        );
-      });
-    });
-    lines.push("END:VCALENDAR");
-    const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "校务智理_超级课表.ics";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1200);
-    toast(`已导出 ${evtCount} 条课程日程（.ics），可直接导入手机日历`);
-  });
-
-  const switchSchedToolsTab = tab => {
-    $("schedToolsTabs")?.querySelectorAll("[data-sttab]").forEach(b => b.classList.toggle("on", b.dataset.sttab === tab));
-    $("stPaneExams")?.classList.toggle("hide", tab !== "exams");
-    $("stPaneFree")?.classList.toggle("hide", tab !== "free");
-    $("stPaneIcs")?.classList.toggle("hide", tab !== "ics");
-    if (tab === "exams") renderExamsList();
-    if (tab === "free") renderFreeSlots();
-    if (tab === "ics") renderIcsMeta();
-  };
-  $("schedToolsTabs")?.addEventListener("click", e => {
-    const btn = e.target.closest("[data-sttab]");
-    if (!btn) return;
-    switchSchedToolsTab(btn.dataset.sttab);
-  });
-
-  window.init_schedtools_page = () => {
-    examsList = loadExams();
-    const curOn = $("schedToolsTabs")?.querySelector(".sched-dseg-btn.on")?.dataset.sttab || "exams";
-    switchSchedToolsTab(curOn);
-  };
-  window.open_sched_tools = (tab = "exams") => {
-    examsList = loadExams();
-    go("schedtools");
-    switchSchedToolsTab(tab);
-  };
-  $("schedOpenToolsBtn")?.addEventListener("click", () => window.open_sched_tools("exams"));
-  $("openSchedToolsHomeBtn")?.addEventListener("click", () => window.open_sched_tools("exams"));
-  $("schedMobTools")?.addEventListener("click", () => window.open_sched_tools("exams"));
-})();
-
-
-/* ==================== v1.118 国奖级五大引擎（群通知拆解 / 知识库热更新 / 治理驾驶舱 / 奖助红线自检 / AI Agent 站内联动） ==================== */
+  return __toolsLoadPromise;
+}
+window.ensure_campus_tools = ensure_campus_tools;
+/* 入口 stub：页面初始化/搜索/工具调度在模块未加载时先触发按需加载，加载后由真实函数覆盖；失败可重试 */
+window.init_guide_page = () => { ensure_campus_tools().then(() => window.init_guide_page()).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+window.init_academic_page = () => { ensure_campus_tools().then(() => window.init_academic_page()).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+window.init_schedtools_page = () => { ensure_campus_tools().then(() => window.init_schedtools_page()).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+window.open_guide_wizard = (...a) => { ensure_campus_tools().then(() => window.open_guide_wizard(...a)).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+window.open_gpa_calc = (...a) => { ensure_campus_tools().then(() => window.open_gpa_calc(...a)).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+window.open_sched_tools = (...a) => { ensure_campus_tools().then(() => window.open_sched_tools(...a)).catch(() => toast("工具模块加载失败，请检查网络后重试")); };
+/* 知识库页的“生成申请表”按钮位于工具模块之外，绑定移到核心入口（走 stub 按需加载） */
+$("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizard?.());/* ==================== v1.118 国奖级五大引擎（群通知拆解 / 知识库热更新 / 治理驾驶舱 / 奖助红线自检 / AI Agent 站内联动） ==================== */
 (() => {
   /* ---------- 工具：通用图片高清压缩（用于群聊截图识图） ---------- */
   const compressNoticeImage = (file, maxSide = 2048, quality = 0.92) => new Promise((resolve, reject) => {
@@ -10316,7 +8185,7 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
       if (!title) return;
       try {
         await api("/tasks", { method: "POST", body: JSON.stringify({ title, due_date: "" }) });
-        tasks = await api("/tasks");
+        tasks = await api("/tasks"); tasksFullLoaded = true;
         render_tasks();
         render_home();
         renderStudioTasksPane(host);
@@ -10329,7 +8198,7 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
         const status = cb.checked ? "completed" : "pending";
         try {
           await api("/tasks/" + id, { method: "PATCH", body: JSON.stringify({ status }) });
-          tasks = await api("/tasks");
+          tasks = await api("/tasks"); tasksFullLoaded = true;
           render_tasks();
           render_home();
           renderStudioTasksPane(host);

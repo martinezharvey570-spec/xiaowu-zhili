@@ -17,14 +17,15 @@ let tasks=empty?[]:[{id:1,title:'复习静电场与电势能',status:'pending',d
 let nextId=3, schedule={courses:[],total_weeks:18,start_date:'2026-09-07'},sync={rev:0,records:{}};
 const docs=empty?[]:[{title:'图书馆自习室管理办法（样例）',dept:'图书馆',category:'管理办法',catalog_no:1,date,url:'/'}];
 const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.webp':'image/webp','.jpg':'image/jpeg'};
-function api(path,method,q,b,reply){
-  if(path==='/auth/login' && method==='POST') return reply(200,{token:'ui-fixture-'+role});
+function api(path,method,q,b,reply,hdrs){
+  if(path==='/auth/login' && method==='POST') return reply(200,{token:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'+Buffer.from(JSON.stringify({sub:role==='admin'?2:1})).toString('base64url')+'.fixture'});
   if(path==='/sync/boot')return reply(200,{me,notices,tasks,schedule});
-  if(path==='/sync/home')return reply(200,{me,stats:{notices:notices.length,tasks:tasks.length,pendingTasks:tasks.filter(t=>t.status==='pending').length,doneTasks:tasks.filter(t=>t.status==='completed').length},recentNotices:notices.slice(0,3),schedule,partial:[]});
+  if(path==='/sync/home')return reply(200,{me,stats:{notices:notices.length,tasks:tasks.length,pendingTasks:tasks.filter(t=>t.status==='pending').length,doneTasks:tasks.filter(t=>t.status==='completed').length},recentNotices:notices.slice(0,3).map(n=>({...n,body:String(n.body||'').slice(0,120)})),schedule,partial:[]});
   if(path==='/status')return reply(200,{ok:true,ai_configured:false,ai_name:'校务指南AI',database_configured:true,jwt_configured:true,status_version:1});
   if(path==='/health')return reply(200,{ok:true,ai_configured:false,knowledge_files:docs.length,knowledge_chunks:docs.length});
   if(path==='/me'&&method==='GET')return reply(200,me);
   if(path==='/notices'&&method==='GET')return reply(200,notices);
+  if(/^\/notices\/\d+$/.test(path)&&method==='GET'){const n=notices.find(x=>String(x.id)===path.split('/').pop());return n?reply(200,n):reply(404,{detail:'通知不存在'});}
   if(path==='/tasks'&&method==='GET')return reply(200,tasks);
   if(path==='/tasks'&&method==='POST'){
     const task={...b,id:nextId++,status:'pending'};
@@ -49,8 +50,13 @@ function api(path,method,q,b,reply){
     if(method==='PUT'){
       if(Number(b.base_rev)!==sync.rev)return reply(200,{...sync,conflict:true});
       sync={rev:sync.rev+1,records:b.records||{}};
+      return reply(200,sync);
     }
-    return reply(200,sync);
+    /* 本地样例模拟 T2d 条件 GET：ETag "sd-<rev>" + If-None-Match → 304 */
+    const etag='"sd-'+sync.rev+'"';
+    const inm=String((hdrs&&hdrs['if-none-match'])||'');
+    if(inm.split(',').some(t=>t.trim()===etag))return reply(304,'',undefined,{ETag:etag});
+    return reply(200,sync,'application/json',{ETag:etag});
   }
   if(role==='admin'&&method==='GET'){
     if(path==='/users')return reply(200,[me,{id:3,username:'fixture_peer',role:'student',display_name:'测试学生'}]);
@@ -60,9 +66,10 @@ function api(path,method,q,b,reply){
   return reply(501,{detail:'本地样例未实现该操作，未转发至线上'});
 }
 const server=createServer(async(req,res)=>{
-  const reply=(status,value,type='application/json')=>{
+  const reply=(status,value,type='application/json',extra={})=>{
     res.writeHead(status,{'Content-Type':type+(/^(text\/|application\/)/.test(type)?'; charset=utf-8':''),'Cache-Control':'no-store',
-      'Content-Security-Policy':"default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'"});
+      'Content-Security-Policy':"default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'self'",...(extra||{})});
+    if(status===304)return res.end();
     res.end(type==='application/json'&&!Buffer.isBuffer(value)?JSON.stringify(value):value);
   };
   try{
@@ -73,7 +80,7 @@ const server=createServer(async(req,res)=>{
       let raw='';
       req.setEncoding('utf8');
       for await (const chunk of req){raw+=chunk;if(raw.length>1000000)return reply(413,{});}
-      return api(p.slice(4),req.method,url.searchParams,raw?JSON.parse(raw):{},reply);
+      return api(p.slice(4),req.method,url.searchParams,raw?JSON.parse(raw):{},reply,req.headers);
     }
     if(!['GET','HEAD'].includes(req.method))return reply(405,{});
     if(p.endsWith('/'))p+='index.html';
