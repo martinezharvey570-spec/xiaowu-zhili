@@ -330,7 +330,7 @@
     try {
       switch (cmd) {
         case "subject": if (val && typeof window.switchSubject === "function") window.switchSubject(val); break;
-        case "view": if (val && typeof window.setView === "function") window.setView(val); break;
+        case "view": if (val && typeof window.setView === "function") window.setView(val, { keepScroll: true }); break;
         case "search": if (typeof window.onUnifiedSearch === "function") window.onUnifiedSearch(val || ""); break;
         case "clearSearch": if (typeof window.clearUnifiedSearch === "function") window.clearUnifiedSearch(); break;
         case "mode": if (val && typeof window.setStudyMode === "function") window.setStudyMode(val); break;

@@ -427,7 +427,9 @@ function setView(view, opts) {
     renderKB();
     if (typeof opts.anchorSecIdx === 'number') setTimeout(() => scrollToKbSec(`kbsec-${opts.anchorSecIdx}`), 40);
   } else renderBank();
-  if (!opts.restore && typeof opts.anchorSecIdx !== 'number') window.scrollTo({ top: 0, behavior: 'smooth' });
+  /* 视图切换默认回顶（目录/章节跳转等内部导航）；
+     但宿主工具条发起的切换（keepScroll）不强制滚动 —— 由用户当前浏览位置决定 */
+  if (!opts.restore && !opts.keepScroll && typeof opts.anchorSecIdx !== 'number') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function switchSubject(sid) {

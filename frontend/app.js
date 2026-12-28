@@ -10537,6 +10537,8 @@ function study_set_height(h) {
   const px = Math.max(320, Math.ceil(h || 0));
   if (study_overlay) return; // 浮层打开时由 study_set_viewport 接管
   if (Math.abs((parseInt(f.style.height, 10) || 0) - px) > 1) f.style.height = px + "px";
+  /* 高度变化不补偿滚动：iframe 顶面位置由其上方内容决定，不受自身高度影响；
+     视图切换后的新内容与旧滚动偏移无关，交给浏览器自然钳制即可 */
 }
 
 function study_set_viewport(on) {
