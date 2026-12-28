@@ -16176,8 +16176,12 @@ dialog .dialoghead > button:last-child:hover,
 .study-sub.hide { display: none; }
 .study-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .study-actions .outline.hide { display: none; }
-.study-more { position: relative; margin-left: auto; }
+/* 桌面端：排版/字号靠右聚拢，更多按钮只在移动端出现（桌面端菜单项与实体按钮全重复） */
+.study-more { position: relative; }
 .study-more.hide { display: none; }
+@media (min-width: 761px) {
+  .study-more { display: none; }
+}
 
 /* ---------- 控件外观：全部复用主站已有的类 ----------
    视图页签 = .cat-pills（与通知公告 / 制度库同一套）+ 滑动胶囊
@@ -16186,29 +16190,30 @@ dialog .dialoghead > button:last-child:hover,
    字体按钮 = 原版椭圆胶囊「Aa」，点一下循环切换字号 */
 .study-sub .ai-seg.hide { display: none; }
 
-/* 字体按钮：椭圆胶囊，内含大写 A + 小写 a，点按循环切换（小 → 标准 → 大） */
+/* 字体按钮：椭圆胶囊，内含大写 A + 小写 a，点按循环切换（小 → 标准 → 大）。
+   两个字母基线对齐、字号差收敛（14.5/12），避免一大一小显得突兀 */
 #studyPage .study-aa-btn {
   height: 34px;
   min-height: 34px;
-  padding: 0 14px;
+  padding: 0 15px;
   border: 0 !important;
   border-radius: var(--r-pill) !important;
   background: var(--pearl-l3-bg) !important;
   box-shadow: var(--pearl-l3-shadow) !important;
   color: var(--ink) !important;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   cursor: pointer;
   display: inline-flex;
-  align-items: center;
-  gap: 1px;
+  align-items: baseline;
+  gap: 2px;
   line-height: 1;
 }
 #studyPage .study-aa-btn small {
-  font-size: 0.78em;
+  font-size: 12px;
   font-weight: 700;
-  margin-left: 1px;
+  margin-left: 0;
 }
 #studyPage .study-aa-btn:hover {
   box-shadow: var(--pearl-l3-shadow-hover) !important;

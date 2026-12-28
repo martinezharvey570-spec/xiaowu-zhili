@@ -291,6 +291,23 @@ button.go:hover { filter: brightness(1.04); }
 .kb-seg { height: auto; }
 .kb-seg > button { font-size: 12px; font-weight: 600; padding: 4px 10px; min-height: 26px; }
 
+/* 讲义导航（小节范围）与自评下拉：筛选语境 → L3 珍珠胶囊，替换旧 8px 方框 */
+.bookNav select,
+.self-grade-bar select {
+  border: 0 !important;
+  border-radius: var(--r-pill) !important;
+  background: var(--pearl-l3-bg) !important;
+  box-shadow: var(--pearl-l3-shadow) !important;
+  color: var(--text) !important;
+  font-weight: 600 !important;
+  padding: 7px 16px !important;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.bookNav select:hover,
+.self-grade-bar select:hover { box-shadow: var(--pearl-l3-shadow-hover) !important; }
+
 /* L4 浮层：抽屉 / 弹窗 / 气泡 / 菜单 */
 .modal-sheet,
 .side-drawer,
