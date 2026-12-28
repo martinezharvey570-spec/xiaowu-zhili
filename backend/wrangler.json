@@ -1,0 +1,26 @@
+{
+  "name": "backend-code-for-the-schoold-aministration",
+  "main": "workers.js",
+  "compatibility_date": "2026-10-18",
+  "workers_dev": false,
+  "keep_vars": true,
+  "observability": {
+    "enabled": true
+  },
+  "ai": [
+    { "binding": "AI" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "0fe17a85-ccda-4d81-aafd-8496e7b42a95"
+    }
+  ],
+  "vars": {
+    "ADMIN_DISPLAY_NAME": "管理员",
+    "ADMIN_USERNAME": "admin",
+    "AI_BASE_URL": "https://api.deepseek.com",
+    "AI_MODEL": "deepseek-flash",
+    "ALLOWED_ORIGINS": "https://messageweb.xyz"
+  }
+}
