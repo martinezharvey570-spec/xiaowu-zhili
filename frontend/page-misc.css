@@ -1,0 +1,196 @@
+/* T4 CSS 按页拆分：page-misc（由 style.css 保序拆出：整条规则/整块 @media 的选择器均归属该页 section/专属 dialog 内元素；进入对应页面时按需加载，见 app.js PAGE_CSS_FILES） */
+#noticeCards > .notice-card { contain-intrinsic-size: auto 127px; }
+#taskList > .taskrow { contain-intrinsic-size: auto 48px; }
+#taskSearch, #taskFilter { min-height: 40px; }
+#taskFilter {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 32px 8px 12px;
+  background-color: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+}
+#addTaskForm { border: 1px solid color-mix(in srgb,var(--blue) 14%,var(--line)); }
+#noticesPage #catPills {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-y: hidden;
+  padding: 2px 2px 10px;
+  margin: 0 0 18px;
+  scroll-snap-type: x proximity;
+}
+#noticesPage #catPills > .pill-btn {
+  flex: 0 0 auto;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  min-height: 40px;
+  padding: 8px 15px;
+}
+#noticesPage #catPills .pill-btn span { flex: 0 0 auto; }
+#noticesPage .toolbar { align-items: center; min-width: 0; }
+#addTaskForm .add-task-inputs { align-items: center; }
+#newTaskTitle {
+  min-height: 42px;
+  padding: 9px 16px !important;
+  background-clip: padding-box !important;
+  -webkit-background-clip: padding-box !important;
+}
+#homePage .quick[data-goto="notices"] .ico { color: #f59e0b !important; }
+#homePage .quick[data-goto="tasks"] .ico { color: #10b981 !important; }
+#homePage .quick[data-goto="knowledge"] .ico { color: #6366f1 !important; }
+#examAddForm.ct-inline-form { grid-template-columns: minmax(0, 1.45fr) minmax(138px, 1fr) minmax(115px, 0.95fr) auto; }
+#schedToolsTabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+#academicTabs {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+}
+.ct-free-head #refreshFreeSlotsBtn {
+  flex-shrink: 0 !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 12px !important;
+  font-size: 12px !important;
+}
+#homePage .stats article {
+  border: 1px solid rgba(15, 23, 42, 0.085) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 6px rgba(15, 23, 42, 0.04), 0 8px 20px -10px rgba(15, 23, 42, 0.08) !important;
+}
+html.dark #homePage .stats article {
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 22px -10px rgba(0, 0, 0, 0.44) !important;
+}
+.campus-tool-page #noticeParserText {
+  width: 100%;
+  min-height: 120px;
+  padding: 13px 15px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  resize: vertical;
+}
+#academicPage .elig-grid input#eligGpa {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(248, 250, 252, 0.94) 100%) !important;
+  border: 1px solid rgba(15, 23, 42, 0.09) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 2px 5px rgba(15, 23, 42, 0.03) !important;
+  color: var(--ink) !important;
+}
+html.dark #academicPage .elig-grid input#eligGpa {
+  background: linear-gradient(180deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.88) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 10px rgba(0, 0, 0, 0.28) !important;
+  color: #f1f5f9 !important;
+}
+#academicPage .elig-grid input, #academicPage .elig-grid select, #academicPage .elig-grid .xz-select-trigger {
+  font-size: 13.5px !important;
+  font-weight: 500 !important;
+}
+#gpaSummary:empty, #gpaAlertBox:empty, #gpaCourseList:empty { display: none !important; }
+#addTaskForm input:not([type="checkbox"]):not([type="radio"]), #addTaskForm .xz-date-trigger, #addTaskForm button.primary {
+  height: 42px !important;
+  min-height: 42px !important;
+}
+#recent .notice-row .meta { align-items: center; }
+#recent .notice-ai-link:hover {
+  background: var(--blue-light);
+  border-color: rgba(37, 99, 235, 0.28);
+  transform: translateY(-0.5px);
+}
+html.dark #recent .notice-ai-link:hover {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(96, 165, 250, 0.36);
+  color: #ffffff;
+}
+#studyPage .pagehead .muted { line-height: 1.65; }
+#studyPage .pagehead .notice-actions { gap: 8px; }
+#studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
+
+/* 字体按钮：椭圆胶囊，整串「Aa」。不能用 line-height:1 —— 拉丁字形在 em 框内
+   偏上（底部留下降部空间），居中后会比旁边中文按钮的文字整体上浮（「飘起来」）；
+   用 normal 行高让字形自然居中 */
+#studyPage .study-aa-btn {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 15px;
+  border: 0 !important;
+  border-radius: var(--r-pill) !important;
+  background: var(--pearl-l3-bg) !important;
+  box-shadow: var(--pearl-l3-shadow) !important;
+  color: var(--ink) !important;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  line-height: normal;
+}
+#studyPage .study-aa-btn small { font-size: inherit; font-weight: inherit; margin-left: 0; }
+#studyPage .study-aa-btn:hover {
+  box-shadow: var(--pearl-l3-shadow-hover) !important;
+  color: var(--blue) !important;
+}
+#studyPage .study-aa-btn:active { transform: scale(0.96); }
+
+#studyPage .study-more-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: none;
+  width: 210px;
+}
+#studyPage .study-more-pop.open { display: grid; }
+#studyPage .study-more-pop .doc-m-pop-item.hide { display: none; }
+#studyPage .study-more-pop .doc-m-pop-item {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+}
+#studyPage .study-more-pop .doc-m-pop-item:hover { background: var(--surface); color: var(--blue); }
+#studyFrame {
+  display: block;
+  width: 100%;
+  height: 480px;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.22s var(--lg-spring);
+}
+#studyFrame.is-ready { opacity: 1; }
+
+/* 自习室页：把 overflow-x 从 clip 改成 hidden。
+   clip 会让 JS 的 scrollTo/scrollBy/scrollTop 全部失效（浏览器只允许原生滚动），
+   导致 iframe 转发来的滚轮增量无法应用 —— 表现为鼠标在内容区滚不动。 */
+html:has(#studyPage:not(.hide)),
+html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
+
+/* ---------- 全屏：占满整个视口 ---------- */
+#studyPage.is-fullscreen { position: fixed; inset: 0; z-index: 9990; overflow-y: auto; background: var(--bg); padding: 16px 24px 24px; }
+
+/* =========================================================
+   性能/手感守则（续）：
+   1) 自习室滚轮由 JS 转发（写 scrollTop 属于 CSSOM 滚动，会被全局
+      html{scroll-behavior:smooth} 变成每 tick 一次平滑动画，连续滚轮互相打断发肉；
+      实测事件期间跟手 222px → 1680px）。本页强制即时滚动。
+   2) 固定侧栏是全高 backdrop 模糊层：滚动时每帧重采样（停稳 931→614ms）；
+      其背景只是静止画布，去模糊几乎无视觉差。
+   ========================================================= */
+html:has(#studyPage:not(.hide)),
+html:has(#studyPage:not(.hide)) body { scroll-behavior: auto !important; }

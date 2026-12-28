@@ -94,8 +94,10 @@
 xiaowu-zhili/
 ├── frontend/             # 前端静态站点（部署于站点根目录）
 │   ├── index.html        # 全站页面结构、SVG 图标 Sprite 与 3D 液态玻璃翻书启动页
-│   ├── style.css         # 级联安全瘦身后的全站样式 + 四级液态玻璃设计语言单一真相源
-│   ├── app.js            # 全站前端交互、超级课表、智慧工具箱与 AI 流式问答逻辑
+│   ├── style.css         # 基础/共享/跨页样式（页面专属规则已保序拆出到 page-*.css）
+│   ├── page-*.css        # 按页样式：page-misc（入口加载）、page-ai / page-knowledge / page-schedule / page-admin（按需加载）
+│   ├── app.js            # 全站前端交互、超级课表、智慧工具箱与 AI 流式问答逻辑（含按需分包加载器）
+│   ├── app-tools.js / app-sched-ui.js / app-schools.js  # 按需加载分包（校园工具 / 课表导入 / 高校名录）
 │   ├── config.js         # 后端 API 地址配置（window.XZ_CONFIG）
 │   ├── android-bridge.js # Android WebView 桥接、安全区适配、课表与小组件数据同步
 │   ├── sw.js             # PWA Service Worker 离线与静态资源版本缓存
@@ -106,9 +108,12 @@ xiaowu-zhili/
 │   ├── icon-512.png      # PWA / 桌面图标（512×512）
 │   ├── studydesk/        # 学业自习室（同源 iframe 应用：外壳 + 核心样式 + 业务 JS + 脱敏题库 data/subjects.js；sd-host.js 负责主题 / 云同步 / 原生工具条桥接）
 │   └── xiaowu-zhili.apk  # Android 伴侣应用安装包（托管于站点根目录，供 App 在线更新与官网下载）
-├── tools/                # 维护脚本：split-studydesk.mjs（单文件拆分）、normalize-study-data.mjs（题库脱敏 / 合并 / 统一命名）
+├── tools/                # 维护脚本：split-studydesk.mjs（单文件拆分）、normalize-study-data.mjs（题库脱敏 / 合并 / 统一命名）、
+│                         #   split-subjects.mjs（自习室按学科拆分）、sync-web-assets.mjs + web-assets.manifest.json（Web 资源内容哈希版本与预缓存清单生成）
 ├── backend/
-│   ├── workers.js        # Cloudflare Worker 后端（含 127 份内置校规库、AI 代理与 D1 接口）
+│   ├── workers.js        # Cloudflare Worker 后端（含 117 份内置校规库、AI 代理与 D1 接口）
+│   ├── migrations/       # D1 部署迁移（0001_init.sql 与 ensureSchema 一致、可重复执行，写入 schema_meta.version）
+│   ├── scripts/          # build-chunks.mjs（知识库分块）、seed-initial.mjs（生成幂等管理员/演示数据 SQL）
 │   ├── wrangler.json     # 生产环境 Worker 配置（D1 绑定与运行变量）
 │   └── staging/          # 预发布环境（X-Staging-Key 网关包装层 + 独立 wrangler 配置）
 ├── android/              # 原生 Android 伴侣 App 工程（签名密钥与 keystore.properties 仅本地保留）
@@ -142,8 +147,9 @@ xiaowu-zhili/
 ### 1. 前端（Cloudflare Pages）
 
 - Pages 项目 `frontend-code-for-the-school-administration` 已绑定本仓库，生产分支 `main`，构建输出目录 `/frontend`，自定义域名 `messageweb.xyz`
-- 发版提醒：每次改前端记得同步更新 `index.html` 的 `?v=x.xxx` 与 `sw.js` 的 `CACHE_NAME` / `CORE_ASSETS` / `OPTIONAL_ASSETS`，确保浏览器与 PWA 立即拉取最新资源；按需加载分包（`app-tools.js` / `app-sched-ui.js` / `app-schools.js`）在 `app.js` 内以 `?v=` 引用，同时列入 `sw.js` 的 `OPTIONAL_ASSETS` 与 `_headers` 长缓存
-- 首页摘要开关（T2c 试用，默认关闭）：访问 `/?home_summary=1` 或在控制台执行 `localStorage.setItem("xz_home_summary","1")` 后刷新启用（`=0` 或 URL `?home_summary=0` 关闭）；旧后端 404/405/501 时本会话自动回退一次 `/api/sync/boot`
+- 发版提醒（T4 内容哈希版本化）：改完前端资源后运行 `node tools/sync-web-assets.mjs`（CI/自检可用 `--check` 仅校验）。脚本以 `tools/web-assets.manifest.json` 为单一清单，按每个文件内容 sha256 前 8 位写入 `?v=<hash>`（未改文件 URL 不变，复用旧缓存），并回写两个入口 HTML、`index.html` 内联懒加载映射（`window.__XZ_LAZY_ASSETS`，`app.js` 不内嵌分包哈希，只改懒加载文件时 `app.js` URL 不变）与 `sw.js` 的 `CACHE_NAME` / `CORE_ASSETS` / `OPTIONAL_ASSETS`；任一预缓存 URL 变化时缓存序号自动 +1
+- 按需加载分包：JS `app-tools.js` / `app-sched-ui.js` / `app-schools.js`（首次进入对应功能时加载）；CSS `page-ai.css` / `page-knowledge.css` / `page-schedule.css` / `page-admin.css`（进入对应页面时加载，未就绪先隐藏页面再揭示）；`page-misc.css`（首页/通知/待办/自习室/工具页共用）随主入口加载。`style.css` 仅保留基础/共享/跨页规则
+- 首页摘要（T2c，默认开启）：首屏只请求 `POST /api/sync/home`，通知/待办完整列表在进入对应页面、搜索或 AI 操作时按需加载；`/?home_summary=0` 或 `localStorage.setItem("xz_home_summary","0")` 可关闭回退旧 `/api/sync/boot`；旧后端 404/405/501 时本会话自动回退一次
 - `config.js` 中 `API_BASE` 指向后端：`https://api.messageweb.xyz/api`
 
 ### 2. 后端（Cloudflare Workers + D1）

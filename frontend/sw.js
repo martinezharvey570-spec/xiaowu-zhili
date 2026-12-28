@@ -1,34 +1,36 @@
-const CACHE_NAME = "xiaowu-zhili-v1219";
+const CACHE_NAME = "xiaowu-zhili-v1225";
 const CACHE_PREFIX = "xiaowu-zhili-v";
-/* T4：预缓存分组 —— 核心外壳必须成功（否则本次安装失败、旧版继续接管）；
-   可选模块（图标、自习室外壳与清单）逐个尽力缓存，单个失败不拖垮安装。
-   已使用过的自习室资源仍会在运行时按需进入缓存，断网可继续打开。 */
+/* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
+   核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
-  "/pearl.css?v=1.214",
-  "/controls.css?v=1.214",
-  "/slider.js?v=1.214",
-  "/style.css?v=1.214",
-  "/app.js?v=1.214",
-  "/config.js?v=1.104",
-  "/android-bridge.js?v=1.175",
+  "/pearl.css?v=1b363cd3",
+  "/controls.css?v=0eea73bd",
+  "/slider.js?v=22f4d107",
+  "/style.css?v=5a76977a",
+  "/page-misc.css?v=01a5323d",
+  "/app.js?v=9ef535e7",
+  "/config.js?v=2a246464",
+  "/android-bridge.js?v=b8481482",
   "/manifest.json"
 ];
 const OPTIONAL_ASSETS = [
   "/icon-192.png",
   "/icon-512.png",
-  // 学业自习室外壳（体积小）；题库按学科拆分，data/subjects.js 全科文件不预缓存，单科文件首次使用时按需缓存
   "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=1.214",
-  "/studydesk/sd-theme-bridge.css?v=1.214",
-  "/studydesk/sd-app.js?v=1.214",
-  "/studydesk/sd-host.js?v=1.214",
+  "/studydesk/sd-core.css?v=6b63acbf",
+  "/studydesk/sd-theme-bridge.css?v=d8a16971",
+  "/studydesk/sd-app.js?v=86e5dd34",
+  "/studydesk/sd-host.js?v=efb5adbc",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
-  // T4 分包：按需加载的首屏外脚本（核心安装不等待；安装后尽力缓存，保证离线可用）
-  "/app-schools.js?v=1.214",
-  "/app-tools.js?v=1.214",
-  "/app-sched-ui.js?v=1.214"
+  "/app-schools.js?v=322c17b0",
+  "/app-tools.js?v=a96aa1bb",
+  "/app-sched-ui.js?v=490ef152",
+  "/page-ai.css?v=031ca877",
+  "/page-knowledge.css?v=5430b49a",
+  "/page-schedule.css?v=ca23bf2b",
+  "/page-admin.css?v=171499a8"
 ];
 
 function cacheVersion(name) {

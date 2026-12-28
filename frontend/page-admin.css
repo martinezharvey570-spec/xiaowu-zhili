@@ -1,0 +1,147 @@
+/* T4 CSS 按页拆分：page-admin（由 style.css 保序拆出：整条规则/整块 @media 的选择器均归属该页 section/专属 dialog 内元素；进入对应页面时按需加载，见 app.js PAGE_CSS_FILES） */
+#usersPage .panel { overflow: visible !important; }
+#analyticsPage { min-width: 0; max-width: 100%; }
+#analyticsPage .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); align-items: stretch; }
+#analyticsPage .stats article { min-width: 0; }
+#analyticsPage .stats article small { overflow-wrap: anywhere; }
+#analyticsPage .stat-metric > b { white-space: nowrap; }
+#analyticsPage .stat-bar-legend { display: flex; gap: 7px 18px; }
+#analyticsPage .panel, #analyticsPage #statsDetails, #analyticsPage .stat-dash, #analyticsPage .stat-dash > * {
+  box-sizing: border-box;
+  min-width: 0 !important;
+  max-width: 100%;
+}
+#analyticsPage .stat-metrics, #analyticsPage .stat-metric { box-sizing: border-box; max-width: 100%; }
+#analyticsPage .panel { width: 100%; overflow: hidden; }
+#analyticsPage #statsDetails {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+}
+#analyticsPage .stat-dash { width: 100%; }
+#analyticsPage .stat-ring-box { width: 100%; min-width: 0; }
+#analyticsPage .stat-ring { flex: 0 0 auto; }
+#analyticsPage .stat-ring-note {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.6;
+}
+#analyticsPage .stat-metrics {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) !important;
+  gap: 10px;
+  width: 100%;
+}
+#analyticsPage .stat-metric {
+  display: grid !important;
+  grid-template-columns: minmax(0,1fr) auto !important;
+  align-items: center;
+  width: 100%;
+  gap: 5px 12px;
+  padding: 13px 15px;
+}
+#analyticsPage .stat-metric > span, #analyticsPage .stat-metric > small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+#analyticsPage .stat-metric > b {
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+#analyticsPage .stat-bars {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+#analyticsPage .stat-bar { width: 100%; min-width: 0; }
+#analyticsPage .stat-bar-legend { flex-wrap: wrap; row-gap: 7px; }
+#analyticsPage .stat-dash {
+  display: grid !important;
+  grid-template-columns: minmax(196px, 240px) minmax(0, 1fr) !important;
+  gap: clamp(22px, 3vw, 38px) !important;
+  align-items: center !important;
+  padding: 10px 0 4px !important;
+}
+#analyticsPage .stat-ring-box {
+  position: relative !important;
+  z-index: 2 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 20px 16px !important;
+  overflow: hidden !important;
+}
+#analyticsPage .stat-ring {
+  position: relative !important;
+  width: clamp(144px, 14vw, 168px) !important;
+  height: clamp(144px, 14vw, 168px) !important;
+  aspect-ratio: 1 / 1 !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  clip-path: circle(50% at 50% 50%) !important;
+  -webkit-clip-path: circle(50% at 50% 50%) !important;
+  isolation: isolate !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html.dark #analyticsPage .stat-ring { background: transparent !important; }
+#analyticsPage .stat-ring svg {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: hidden !important;
+}
+#analyticsPage .stat-ring .ring-track { stroke: rgba(148, 163, 184, 0.24) !important; }
+#analyticsPage .stat-ring .ring-fill { stroke: #2563eb !important; filter: none !important; }
+#analyticsPage .stat-ring .ring-label {
+  position: absolute !important;
+  inset: 22px !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  background: radial-gradient(circle at 32% 24%, #ffffff 0%, #f1f6ff 100%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 4px 12px -4px rgba(15, 23, 42, 0.08) !important;
+}
+html.dark #analyticsPage .stat-ring .ring-label {
+  background: radial-gradient(circle at 32% 24%, #1e293b 0%, #0f172a 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 6px 16px -4px rgba(0, 0, 0, 0.44) !important;
+}
+#analyticsPage .stat-metrics, #analyticsPage .stat-metric {
+  position: relative !important;
+  z-index: 1 !important;
+  min-width: 0 !important;
+}
+#analyticsPage .gov-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+}
+#analyticsPage .gov-topic-row, #analyticsPage .gov-spot-row { padding: 12px 13px !important; }
+#analyticsPage .gov-rank {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  height: 22px !important;
+  padding: 0 7px !important;
+  border-radius: 999px !important;
+  background: rgba(15, 23, 42, 0.06) !important;
+  color: var(--ink) !important;
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  opacity: 0.85 !important;
+}
+html.dark #analyticsPage .gov-rank { background: rgba(255, 255, 255, 0.12) !important; color: #e2e8f0 !important; }
+#analyticsPage .gov-sample, #analyticsPage .gov-spot-main b {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

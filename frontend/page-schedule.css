@@ -1,0 +1,268 @@
+/* T4 CSS 按页拆分：page-schedule（由 style.css 保序拆出：整条规则/整块 @media 的选择器均归属该页 section/专属 dialog 内元素；进入对应页面时按需加载，见 app.js PAGE_CSS_FILES） */
+#schedulePage {
+  --sc-theory: #3b6cff;
+  --sc-lab: #10b981;
+  --sc-pc: #f59e0b;
+  --sc-online: #06b6d4;
+  --sc-sport: #ef4444;
+  --sc-other: #8b5cf6;
+}
+#schedulePage .sched-step-btn, #schedulePage .sched-m-ibtn, #schedulePage .sched-week-chip, #schedulePage .sched-date-chip, #schedulePage .sched-seg-btn, #schedulePage .sched-ai-chip {
+  min-height: 0;
+}
+#schedulePage .sched-week-chip { border-radius: 999px !important; box-shadow: var(--lg-border-inner); }
+#schedulePage .sched-date-chip { border-radius: 16px !important; box-shadow: var(--lg-border-inner); }
+#schedulePage .sched-m-ibtn, #schedulePage .sched-step-btn, #schedulePage .sched-wk-btn, #schedulePage .sched-radio-pill {
+  border-radius: 999px !important;
+}
+#schedulePage .sched-card-item {
+  box-shadow: 0 3px 10px rgba(16, 24, 40, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+#schedulePage .sched-lesson { border-radius: 16px !important; }
+#schedulePage .sched-hero::before {
+  background: radial-gradient(circle, rgba(59, 130, 246, 0.14), transparent 65%) !important;
+}
+#schedulePage .sched-week-chip:not(.on):hover {
+  border-color: rgba(21, 94, 239, 0.30) !important;
+  transform: translateY(-1px);
+}
+#schedulePage .sched-date-chip:not(.on):hover {
+  border-color: rgba(21, 94, 239, 0.30) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 5px 14px rgba(21, 94, 239, 0.12) !important;
+  transform: translateY(-1px);
+}
+#schedulePage .sched-week-stepper {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html.dark #schedulePage .sched-week-stepper {
+  background: rgba(15, 23, 42, 0.56) !important;
+  border: 1px solid rgba(255, 255, 255, 0.10) !important;
+  box-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+#schedulePage .sched-card-item, #schedulePage .sched-badge { border: 1px solid rgba(255, 255, 255, 0.34) !important; }
+#schedulePage .sched-card-item { border-radius: 13px !important; position: relative; }
+#schedulePage .sched-card-item[data-type="理论"], #schedulePage .sched-badge[data-type="理论"], #schedulePage .sched-lesson-bar[data-type="理论"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(15, 23, 42, 0.24), 0 6px 16px -4px rgba(37, 99, 235, 0.38) !important;
+}
+#schedulePage .sched-card-item[data-type="实验"], #schedulePage .sched-badge[data-type="实验"], #schedulePage .sched-lesson-bar[data-type="实验"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #34d399 0%, #10b981 52%, #047857 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(6, 78, 59, 0.26), 0 6px 16px -4px rgba(16, 185, 129, 0.38) !important;
+}
+#schedulePage .sched-card-item[data-type="上机"], #schedulePage .sched-badge[data-type="上机"], #schedulePage .sched-lesson-bar[data-type="上机"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(120, 53, 15, 0.25), 0 6px 16px -4px rgba(245, 158, 11, 0.38) !important;
+}
+#schedulePage .sched-card-item[data-type="线上"], #schedulePage .sched-badge[data-type="线上"], #schedulePage .sched-lesson-bar[data-type="线上"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #22d3ee 0%, #06b6d4 52%, #0e7490 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(22, 78, 99, 0.26), 0 6px 16px -4px rgba(6, 182, 212, 0.38) !important;
+}
+#schedulePage .sched-card-item[data-type="体育"], #schedulePage .sched-badge[data-type="体育"], #schedulePage .sched-lesson-bar[data-type="体育"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fb7185 0%, #ef4444 50%, #dc2626 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(127, 29, 29, 0.30), 0 6px 16px -4px rgba(220, 38, 38, 0.38) !important;
+}
+#schedulePage .sched-card-item[data-type="其他"], #schedulePage .sched-badge[data-type="其他"], #schedulePage .sched-lesson-bar[data-type="其他"] {
+  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #a78bfa 0%, #8b5cf6 52%, #6d28d9 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(76, 29, 149, 0.28), 0 6px 16px -4px rgba(139, 92, 246, 0.38) !important;
+}
+#schedulePage .sched-lesson-bar { box-shadow: none !important; border: 0 !important; }
+#schedulePage .sched-card-item {
+  will-change: transform, filter;
+  transition: transform 0.22s cubic-bezier(0.32, 0.72, 0.25, 1), filter 0.18s ease, box-shadow 0.22s ease !important;
+}
+#schedulePage .sched-card-item:hover {
+  transform: translate3d(0, -2px, 0) scale(1.015) !important;
+  filter: brightness(1.06);
+}
+#schedulePage .sched-card-item:active { transform: scale3d(0.96, 0.96, 1) !important; }
+#schedDateStrip > .lg-slide-pill { border-radius: 16px !important; }
+#schedDateStrip .sched-date-chip, #schedDateStrip .sched-date-chip.today {
+  border-radius: 16px !important;
+  border: 0 !important;
+  background-clip: padding-box !important;
+  -webkit-background-clip: padding-box !important;
+}
+#schedDateStrip .sched-date-chip.today:not(.on) {
+  background: var(--pearl-sapphire) !important;
+  box-shadow: var(--pearl-sapphire-shadow) !important;
+}
+html.dark #schedDateStrip .sched-date-chip.today:not(.on) {
+  background: var(--pearl-sapphire) !important; box-shadow: var(--pearl-sapphire-shadow) !important; }
+#scheduleAiImportDialog { width: min(600px, calc(100vw - 24px)); max-height: min(88dvh, 820px); }
+#scheduleAiImportDialog .sched-ai-preview {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 18px;
+  background: radial-gradient(110% 80% at 15% 0%, rgba(255, 255, 255, 0.88) 0%, transparent 62%), linear-gradient(180deg, rgba(248, 250, 252, 0.88) 0%, rgba(241, 245, 249, 0.72) 100%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 6px 18px -6px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+html.dark #scheduleAiImportDialog .sched-ai-preview {
+  background: radial-gradient(110% 80% at 15% 0%, rgba(148, 163, 184, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.82) 0%, rgba(15, 23, 42, 0.72) 100%);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 22px -6px rgba(0, 0, 0, 0.42);
+}
+#scheduleAiImportDialog .sched-ai-ed-field input, #scheduleAiImportDialog .sched-ai-ed-field select {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 11px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: var(--ink) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: normal !important;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  box-sizing: border-box !important;
+}
+#scheduleAiImportDialog .sched-ai-ed-field select {
+  padding-right: 26px !important;
+  background-position: right 8px center !important;
+}
+html.dark #scheduleAiImportDialog .sched-ai-ed-field input, html.dark #scheduleAiImportDialog .sched-ai-ed-field select {
+  background: rgba(30, 41, 59, 0.90) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: var(--ink) !important;
+}
+#scheduleAiImportDialog .sched-dlg-actions button {
+  white-space: nowrap;
+  font-size: 13.5px;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+#schedulePage .sched-d-dstrip {
+  background: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 0 !important;
+  padding: 13px 2px 2px !important;
+  margin-top: 2px !important;
+  overflow: visible !important;
+}
+#schedulePage .sched-d-dstrip .sched-date-chip.today::before {
+  top: -8px !important;
+  right: 10px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  padding: 0 5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 9.5px !important;
+  line-height: 1 !important;
+  border-radius: 999px !important;
+  box-sizing: border-box !important;
+}
+#schedulePage .sched-lesson { gap: 10px !important; padding: 12px 13px !important; }
+#schedulePage .sched-lesson-time { flex: 0 0 50px !important; }
+#schedulePage .sched-lesson-info {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 3px 10px !important;
+  margin-top: 2px !important;
+}
+#schedulePage .sched-lesson-info span { margin-right: 0 !important; }
+#schedulePage .sched-lesson.past { opacity: 1 !important; }
+#schedulePage .sched-lesson.past .sched-lesson-time, #schedulePage .sched-lesson.past .sched-lesson-body, #schedulePage .sched-lesson.past .sched-lesson-bar {
+  opacity: 0.56 !important;
+}
+#schedulePage .sched-m-head, #schedulePage .sched-m-period {
+  border-radius: 12px !important;
+  border: 0 !important;
+  background: var(--pearl-l2-inner-bg) !important;
+  box-shadow: var(--pearl-l2-inner-shadow) !important;
+}
+#schedulePage .sched-m-head.today {
+  background: rgba(219, 234, 254, 0.72) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 1px rgba(37, 99, 235, 0.22) !important;
+}
+html.dark #schedulePage .sched-m-head.today {
+  background: rgba(30, 58, 138, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(96, 165, 250, 0.32) !important;
+}
+#schedulePage .sched-m-cell {
+  border-radius: 12px !important;
+  background: rgba(15, 23, 42, 0.028) !important;
+  border: 1px dashed transparent !important;
+}
+#schedulePage .sched-m-cell.today { background: rgba(37, 99, 235, 0.045) !important; }
+html.dark #schedulePage .sched-m-cell { background: rgba(255, 255, 255, 0.03) !important; }
+html.dark #schedulePage .sched-m-cell.today { background: rgba(59, 130, 246, 0.08) !important; }
+#scheduleAiImportDialog[open] {
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  height: min(90dvh, 840px) !important;
+  max-height: 90dvh !important;
+}
+#scheduleAiImportDialog .dialoghead {
+  flex: 0 0 auto !important;
+  padding: 16px 18px 13px !important;
+  margin: 0 !important;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08) !important;
+  background: transparent !important;
+  position: relative !important;
+  z-index: 3 !important;
+}
+html.dark #scheduleAiImportDialog .dialoghead { border-bottom-color: rgba(255, 255, 255, 0.10) !important; }
+#scheduleAiImportDialog .sched-ai-import-body {
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: contain !important;
+  touch-action: pan-y !important;
+  padding: 14px 18px 18px !important;
+  margin: 0 !important;
+}
+#scheduleAiImportDialog .sched-ai-preview, #scheduleAiImportDialog .sched-ai-wb-list {
+  overflow: visible !important;
+  overflow-y: visible !important;
+  max-height: none !important;
+  overscroll-behavior: auto !important;
+}
+#scheduleAiImportDialog .sched-ai-foot {
+  flex: 0 0 auto !important;
+  padding: 11px 18px calc(13px + env(safe-area-inset-bottom, 0px)) !important;
+  border-top: 1px solid rgba(15, 23, 42, 0.08) !important;
+  background: var(--pearl-l4-bg) !important;
+  position: relative !important;
+  z-index: 3 !important;
+}
+html.dark #scheduleAiImportDialog .sched-ai-foot { border-top-color: rgba(255, 255, 255, 0.10) !important; }
+#scheduleAiImportDialog .sched-ai-foot .sched-dlg-actions {
+  margin-top: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+#scheduleAiImportDialog .sched-ai-close-btn {
+  flex: 0 0 auto !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  white-space: nowrap !important;
+}
+#scheduleAiImportDialog #schedAiRunBtn:not(.is-secondary) .ico-star {
+  filter: brightness(0) invert(1) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18)) !important;
+}
+#scheduleAiImportDialog #schedAiRunBtn.is-secondary {
+  flex: 0 0 auto !important;
+  padding: 0 13px !important;
+  background: var(--pearl-l3-bg) !important;
+  box-shadow: var(--pearl-l3-shadow) !important;
+  color: var(--ink) !important;
+}
+#scheduleAiImportDialog #schedAiConfirmBtn { min-width: 0 !important; white-space: nowrap !important; }

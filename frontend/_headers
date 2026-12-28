@@ -27,6 +27,22 @@
 /app-sched-ui.js
   Cache-Control: public, max-age=31536000, immutable
 
+# T4 CSS 按页拆分：页面样式同样以 ?v=内容哈希换版本，可长缓存
+/page-misc.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/page-ai.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/page-knowledge.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/page-schedule.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/page-admin.css
+  Cache-Control: public, max-age=31536000, immutable
+
 /config.js
   Cache-Control: public, max-age=31536000, immutable
 

@@ -1,4 +1,8 @@
 const api_base = (window.XZ_CONFIG && window.XZ_CONFIG.API_BASE) || "/api";
+/* T4 按需资源 URL 映射：由 index.html 内联清单注入（tools/sync-web-assets.mjs 生成）。
+   懒加载分包按内容哈希换 URL，但 app.js 不内嵌这些哈希 → 只改懒加载文件时 app.js 自身 URL/缓存保持不变。 */
+const __XZ_LAZY_ASSETS = (window.__XZ_LAZY_ASSETS && typeof window.__XZ_LAZY_ASSETS === "object") ? window.__XZ_LAZY_ASSETS : {};
+const lazy_asset_url = (name, fallback) => __XZ_LAZY_ASSETS[name] || fallback || name;
 const chat_cache_key = "xz_chat_cache_v1";
 const star_notices_key = "xz_starred_notices_v1";
 const chat_cache_key_for = () => `${chat_cache_key}_${me?.id || "anon"}`;
@@ -54,7 +58,7 @@ let token = localStorage.getItem("xz_token") || "",
 /* T1.5：隐藏页延迟渲染 —— enter/refresh 只绘当前页；数据变化时把未显示的页标脏，进入该页时再绘（数据层始终完整） */
 const __lazyDirty = { notices: true, tasks: true, homeStrip: true };
 
-/* ===== T2c：首页摘要模式（开关试用，默认关闭；?home_summary=1 或 localStorage.xz_home_summary=1 开启） =====
+/* ===== T2c：首页摘要模式（默认开启；?home_summary=0 或 localStorage.xz_home_summary="0" 可关闭回退旧 /sync/boot；旧后端 404/405/501 时本会话自动回退一次） =====
    摘要（homeSummary）与完整集合（notices / tasks）分开存储；只有进入通知/待办/课表/AI/搜索、或发生写入时才按需加载完整列表 */
 let homeSummary = null;
 let noticesFullLoaded = false;
@@ -64,10 +68,10 @@ let __summaryListsPromise = null;
 function home_summary_enabled() {
   try {
     const q = new URLSearchParams(location.search).get("home_summary");
-    if (q === "1") return true;
     if (q === "0") return false;
-    return localStorage.getItem("xz_home_summary") === "1";
-  } catch { return false; }
+    if (q === "1") return true;
+    return localStorage.getItem("xz_home_summary") !== "0";
+  } catch { return true; }
 }
 function summary_mode_active() { return home_summary_enabled() && !__summaryUnsupported; }
 function __summary_needs_notices() { return summary_mode_active() && !noticesFullLoaded; }
@@ -1047,6 +1051,14 @@ function go(p) {
   ["home", "notices", "tasks", "ai", "knowledge", "schedule", "study", "parser", "academic", "guide", "schedtools", "users", "analytics"].forEach(x =>
     $(`${x}Page`)?.classList.toggle("hide", x !== p)
   );
+  /* T4：页面专属样式未就绪时先隐藏该页，加载完成（或超时/失败）后再揭示 */
+  if (PAGE_CSS_FILES[p] && !__pageCssReady(p)) {
+    const __pg = $(`${p}Page`);
+    if (__pg) {
+      __pg.style.visibility = "hidden";
+      ensure_page_css(p).then(() => { __pg.style.visibility = ""; });
+    }
+  }
   $("toolboxTopbar")?.classList.toggle("hide", !isToolbox);
   $("toolboxTabs")?.querySelectorAll(".tb-tab[data-tb]").forEach(b => {
     const on = b.dataset.tb === p;
@@ -1130,6 +1142,54 @@ function go(p) {
   if (p === "users") load_users();
   if (p === "analytics") load_stats();
   if (p === "study") study_open();
+}
+
+/* ===== T4 CSS 按页拆分：基础/共享样式在 style.css，首页与通用工具页在 page-misc.css（随入口加载）；
+   其余页面专属规则（仅页面根 id / 专属弹窗 id 作用域）按需加载，未就绪时页面先隐藏、加载完成揭示，避免闪白 ===== */
+const PAGE_CSS_FILES = {
+  ai: lazy_asset_url("page-ai.css"),
+  knowledge: lazy_asset_url("page-knowledge.css"),
+  schedule: lazy_asset_url("page-schedule.css"),
+  users: lazy_asset_url("page-admin.css"),
+  analytics: lazy_asset_url("page-admin.css")
+};
+const __pageCssState = {};
+function __pageCssReadyHref(href) { return !!(__pageCssState[href] && __pageCssState[href].loaded); }
+function __pageCssReady(page) { const href = PAGE_CSS_FILES[page]; return !href || __pageCssReadyHref(href); }
+function ensure_page_css(page) {
+  const href = PAGE_CSS_FILES[page];
+  if (!href) return Promise.resolve();
+  const st = __pageCssState[href] || (__pageCssState[href] = { loaded: false, promise: null });
+  if (st.loaded) return Promise.resolve();
+  if (st.promise) return st.promise;
+  st.promise = new Promise(resolve => {
+    const l = document.createElement("link");
+    l.rel = "stylesheet";
+    l.href = href;
+    l.dataset.xzPageCss = href.split("?")[0];
+    l.onload = () => { st.loaded = true; resolve(); };
+    l.onerror = () => { resolve(); };
+    document.head.appendChild(l);
+    setTimeout(resolve, 2500);
+  });
+  return st.promise;
+}
+window.ensure_page_css = ensure_page_css;
+let __pageCssPrefetchStarted = false;
+function prefetch_page_css_lazy() {
+  if (__pageCssPrefetchStarted) return;
+  __pageCssPrefetchStarted = true;
+  const pages = [...new Set(Object.values(PAGE_CSS_FILES))].map(href => Object.keys(PAGE_CSS_FILES).find(pg => PAGE_CSS_FILES[pg] === href));
+  let idx = 0;
+  const step = () => {
+    if (idx >= pages.length) return;
+    const pg = pages[idx++];
+    if (!__pageCssReady(pg)) ensure_page_css(pg);
+    setTimeout(step, 150);
+  };
+  /* 登录后空闲时再取，避免与首屏关键资源争抢；进入页面时仍会立即按需加载 */
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => step(), { timeout: 2500 });
+  else setTimeout(step, 900);
 }
 
 let boot_gate_done = false;
@@ -1361,6 +1421,7 @@ async function enter(isBoot = false) {
   if (cur_page === "home") go("home");
   else if (summary_mode_active()) go(cur_page);
   schedule_check_ai();
+  setTimeout(prefetch_page_css_lazy, 500);
 
   if (!boot_gate_done) {
     set_boot_progress(100, "一切就绪，欢迎回来 ✨", false);
@@ -5022,7 +5083,7 @@ function ensure_schools_data() {
   if (__schoolsLoadPromise) return __schoolsLoadPromise;
   __schoolsLoadPromise = new Promise((resolve, reject) => {
     const sc = document.createElement("script");
-    sc.src = "app-schools.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "schools";
+    sc.src = lazy_asset_url("app-schools.js"); sc.async = true; sc.dataset.xzLazy = "schools";
     sc.onload = () => {
       const data = Array.isArray(window.__XZ_PRESET_SCHOOLS) ? window.__XZ_PRESET_SCHOOLS : [];
       if (data.length) { PRESET_SCHOOLS = data; resolve(PRESET_SCHOOLS); }
@@ -6815,7 +6876,7 @@ function ensure_sched_ui() {
   if (__schedUiLoadPromise) return __schedUiLoadPromise;
   __schedUiLoadPromise = new Promise((resolve, reject) => {
     const sc = document.createElement("script");
-    sc.src = "app-sched-ui.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "sched-ui";
+    sc.src = lazy_asset_url("app-sched-ui.js"); sc.async = true; sc.dataset.xzLazy = "sched-ui";
     sc.onload = () => { if (window.__xzSchedUiLoaded) resolve(); else { __schedUiLoadPromise = null; reject(new Error("课表导入模块加载失败")); } };
     sc.onerror = () => { __schedUiLoadPromise = null; reject(new Error("课表导入模块加载失败")); };
     document.head.appendChild(sc);
@@ -7234,7 +7295,7 @@ function ensure_campus_tools() {
   if (__toolsLoadPromise) return __toolsLoadPromise;
   __toolsLoadPromise = new Promise((resolve, reject) => {
     const sc = document.createElement("script");
-    sc.src = "app-tools.js?v=1.214"; sc.async = true; sc.dataset.xzLazy = "tools";
+    sc.src = lazy_asset_url("app-tools.js"); sc.async = true; sc.dataset.xzLazy = "tools";
     sc.onload = () => { if (window.__xzCampusToolsLoaded) resolve(); else { __toolsLoadPromise = null; reject(new Error("工具模块加载失败")); } };
     sc.onerror = () => { __toolsLoadPromise = null; reject(new Error("工具模块加载失败")); };
     document.head.appendChild(sc);
