@@ -904,9 +904,25 @@ function closeFloatingMenus() {
   $("chatHistoryBtn")?.setAttribute("aria-expanded","false");
   document.querySelectorAll(".xz-select.open").forEach(el => el.classList.remove("open"));
 }
+let _histNav = false;   // popstate 触发的导航不回写历史
+let _histPage = null;   // 最近一次写入历史的页面
+window.addEventListener("popstate", e => {
+  const st = e.state;
+  if (!st || !st.xzPage || st.xzPage === cur_page) return;
+  _histNav = true;
+  try { go(st.xzPage); } finally { _histNav = false; }
+});
 function go(p) {
   closeFloatingMenus();
   if (p === "toolbox") p = last_toolbox_page || "parser";
+  /* 浏览器历史：每个页面一条记录，后退键回到上一个页面（首次进入用 replaceState 打底） */
+  try {
+    if (!_histNav) {
+      if (_histPage === null) history.replaceState({ xzPage: p }, "");
+      else if (_histPage !== p) history.pushState({ xzPage: p }, "");
+    }
+    _histPage = p;
+  } catch (e) {}
   if (p !== "ai" && typeof window.close_ai_studio === "function") window.close_ai_studio(true);
   const isToolbox = TOOLBOX_PAGES.has(p);
   if (isToolbox) last_toolbox_page = p;

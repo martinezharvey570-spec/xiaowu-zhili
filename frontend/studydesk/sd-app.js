@@ -3632,8 +3632,11 @@ function rememberScreen(){
  deskStorage.setItem(screenKey,JSON.stringify(data));
  const key=routeKey();
  try{
+  /* 嵌入宿主时由宿主统一管理浏览器历史（后退键回退宿主页面）；iframe 内 pushState 会往联合会话历史塞条目，把后退键从宿主抢走 */
+  if(window.parent===window){
    if(lastRoute!==null && lastRoute!==key) history.pushState({desk:data},'');
    else history.replaceState({desk:data},'');
+  }
  }catch(e){console.warn('浏览记录无法保存',e)}
  lastRoute=key;
 }
