@@ -5561,36 +5561,77 @@ async function handleStudyRoutes(reqCtx) {
     return json({ ok: true, rev: nextRev, bytes, updated_at: now }, 200, headers);
 }
 
+/* ===== 共享数据读取（T2b）：接收已校验用户，聚合与单独接口共用 ===== */
+async function readNotices(env, { category = "", q = "" } = {}) {
+    const whereClauses = [];
+    const bindings = [];
+    if (category && category !== "all") {
+        whereClauses.push("n.category = ?");
+        bindings.push(category);
+    }
+    if (q) {
+        const likePat = `%${q.replace(/[\\%_]/g, "\\async function handleSyncRoutes(reqCtx) {")}%`;
+        whereClauses.push("(lower(n.title) LIKE ? ESCAPE '\\' OR lower(n.body) LIKE ? ESCAPE '\\' OR lower(n.category) LIKE ? ESCAPE '\\' OR lower(n.audience) LIKE ? ESCAPE '\\')");
+        bindings.push(likePat, likePat, likePat, likePat);
+    }
+    const useCache = !whereClauses.length; // 无筛选条件的默认列表才走缓存
+    if (useCache && __noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS) {
+        return __noticesListCache.data;
+    }
+    const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")} ` : "";
+    const stmt = env.DB.prepare(
+        `SELECT n.*, COALESCE(u.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users u ON u.id=n.publisher_id ${whereSql}ORDER BY n.created_at DESC LIMIT 200`
+    );
+    const { results = [] } = await (bindings.length ? stmt.bind(...bindings).all() : stmt.all());
+    if (useCache) __noticesListCache = { ts: Date.now(), data: results };
+    return results;
+}
+async function readTasks(env, u) {
+    const { results = [] } = await env.DB.prepare(
+        `SELECT t.*, n.title AS notice_title, n.category AS notice_category
+           FROM tasks t
+           LEFT JOIN notices n ON n.id = t.notice_id
+           WHERE t.user_id=?
+           ORDER BY CASE WHEN t.status='pending' THEN 0 ELSE 1 END ASC,
+                    CASE WHEN t.due_date IS NULL OR t.due_date='' THEN 1 ELSE 0 END ASC,
+                    t.due_date ASC,
+                    t.created_at DESC LIMIT 500`
+    ).bind(u.id).all();
+    return results;
+}
+async function readSchedule(env, u) {
+    const row = await env.DB.prepare(
+        "SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?"
+    ).bind(u.id).first();
+    let courses = [];
+    if (row && row.courses_json) {
+        try { courses = JSON.parse(row.courses_json); } catch {}
+    }
+    return {
+        start_date: row?.start_date || "2026-08-31",
+        total_weeks: Number(row?.total_weeks) || 18,
+        courses: Array.isArray(courses) ? courses : [],
+        updated_at: row?.updated_at || ""
+    };
+}
+
 async function handleSyncRoutes(reqCtx) {
-    const { request, env, ctx, path, headers, clientIp, jwtSecret } = reqCtx;
+    const { request, env, path, headers } = reqCtx;
     if (path !== "/api/sync/boot" || request.method !== "POST") return null;
 
-    const runSub = async (p) => {
-        const subUrl = new URL("https://sync.internal" + p);
-        const subReq = new Request(subUrl.toString(), { headers: request.headers });
-        const subCtx = { request: subReq, env, ctx, url: subUrl, path: p, headers, clientIp, jwtSecret };
-        for (const handle of [handleAuthRoutes, handleNoticeRoutes, handleTaskRoutes, handleScheduleRoutes]) {
-            const resp = await handle(subCtx);
-            if (resp) {
-                const data = await resp.json().catch(() => null);
-                if (!resp.ok) return { __err: true, status: resp.status, detail: (data && (data.detail || data.message)) || ("HTTP " + resp.status) };
-                return data;
-            }
-        }
-        return null;
-    };
-    const [meR, noticesR, tasksR, schedR] = await Promise.all([
-        runSub("/api/me"),
-        runSub("/api/notices"),
-        runSub("/api/tasks"),
-        runSub("/api/schedule")
+    /* T2b：一次完整身份校验（JWT + 账号存在 + 密码版本），同一请求内复用已校验用户；
+       直接调用共享读取函数，不再构造内部 Request/Response 四次鉴权、四次查库 */
+    const u = await getUser(request, env);
+    const [noticesR, tasksR, schedR] = await Promise.allSettled([
+        readNotices(env),
+        readTasks(env, u),
+        readSchedule(env, u)
     ]);
-    if (meR && meR.__err) throw err(meR.detail || "请先登录", meR.status || 401);
     return json({
-        me: meR,
-        notices: Array.isArray(noticesR) ? noticesR : [],
-        tasks: Array.isArray(tasksR) ? tasksR : [],
-        schedule: schedR && !schedR.__err ? schedR : null
+        me: publicUser(u),
+        notices: noticesR.status === "fulfilled" && Array.isArray(noticesR.value) ? noticesR.value : [],
+        tasks: tasksR.status === "fulfilled" && Array.isArray(tasksR.value) ? tasksR.value : [],
+        schedule: schedR.status === "fulfilled" ? schedR.value : null
     }, 200, headers);
 }
 
@@ -5720,28 +5761,7 @@ async function handleNoticeRoutes(reqCtx) {
                 await getUser(request, env);
                 const category = (url.searchParams.get("category") || "").trim();
                 const q = (url.searchParams.get("q") || "").trim().toLowerCase();
-                const whereClauses = [];
-                const bindings = [];
-                if (category && category !== "all") {
-                    whereClauses.push("n.category = ?");
-                    bindings.push(category);
-                }
-                if (q) {
-                    const likePat = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
-                    whereClauses.push("(lower(n.title) LIKE ? ESCAPE '\\' OR lower(n.body) LIKE ? ESCAPE '\\' OR lower(n.category) LIKE ? ESCAPE '\\' OR lower(n.audience) LIKE ? ESCAPE '\\')");
-                    bindings.push(likePat, likePat, likePat, likePat);
-                }
-                const useCache = !whereClauses.length; // 无筛选条件的默认列表才走缓存
-                if (useCache && __noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS) {
-                    return json(__noticesListCache.data, 200, headers);
-                }
-                const whereSql = whereClauses.length ? `WHERE ${whereClauses.join(" AND ")} ` : "";
-                const stmt = env.DB.prepare(
-                    `SELECT n.*, COALESCE(u.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users u ON u.id=n.publisher_id ${whereSql}ORDER BY n.created_at DESC LIMIT 200`
-                );
-                const { results = [] } = await (bindings.length ? stmt.bind(...bindings).all() : stmt.all());
-                if (useCache) __noticesListCache = { ts: Date.now(), data: results };
-                return json(results, 200, headers);
+                return json(await readNotices(env, { category, q }), 200, headers);
             }
 
             if (path === "/api/notices" && request.method === "POST") {
@@ -5850,18 +5870,7 @@ async function handleTaskRoutes(reqCtx) {
     const { request, env, ctx, url, path, headers, clientIp, jwtSecret } = reqCtx;
             if (path === "/api/tasks" && request.method === "GET") {
                 const u = await getUser(request, env);
-                const { results = [] } = await env.DB.prepare(
-                    `SELECT t.*, n.title AS notice_title, n.category AS notice_category
-           FROM tasks t
-           LEFT JOIN notices n ON n.id = t.notice_id
-           WHERE t.user_id=?
-           ORDER BY CASE WHEN t.status='pending' THEN 0 ELSE 1 END ASC,
-                    CASE WHEN t.due_date IS NULL OR t.due_date='' THEN 1 ELSE 0 END ASC,
-                    t.due_date ASC,
-                    t.created_at DESC LIMIT 500`
-                ).bind(u.id).all();
-
-                return json(results, 200, headers);
+                return json(await readTasks(env, u), 200, headers);
             }
 
             if (path === "/api/tasks" && request.method === "POST") {
@@ -6436,19 +6445,7 @@ async function handleScheduleRoutes(reqCtx) {
     const { request, env, ctx, url, path, headers, clientIp, jwtSecret } = reqCtx;
             if (path === "/api/schedule" && request.method === "GET") {
                 const u = await getUser(request, env);
-                const row = await env.DB.prepare(
-                    "SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?"
-                ).bind(u.id).first();
-                let courses = [];
-                if (row && row.courses_json) {
-                    try { courses = JSON.parse(row.courses_json); } catch {}
-                }
-                return json({
-                    start_date: row?.start_date || "2026-08-31",
-                    total_weeks: Number(row?.total_weeks) || 18,
-                    courses: Array.isArray(courses) ? courses : [],
-                    updated_at: row?.updated_at || ""
-                }, 200, headers);
+                return json(await readSchedule(env, u), 200, headers);
             }
 
             if (path === "/api/schedule" && request.method === "PUT") {

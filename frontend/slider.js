@@ -227,6 +227,14 @@
     }
   }
 
+  /** 销毁 root 内（含自身）已绑定的全部滑块 —— 重建某块 DOM 前调用，避免旧观察器/回调滞留 */
+  function destroyWithin(root) {
+    if (!root) return;
+    for (const h of [...handles]) {
+      if (h.container === root || root.contains(h.container)) h.destroy();
+    }
+  }
+
   function syncAll(instant) {
     prune();
     for (const h of [...handles]) {
@@ -238,6 +246,7 @@
     bind: bindSlider,
     syncAll: () => syncAll(false),
     prune,
+    destroyWithin,
     _handles: handles
   };
   // 旧调用入口：主站既有代码与自习室沿用

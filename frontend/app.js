@@ -970,6 +970,7 @@ function go(p) {
   if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
   window.scrollTo(0, 0);
   if (p === "ai") {
+    ensure_katex();
     ensure_chat_restored();
     check_ai();
     setTimeout(() => {
@@ -1029,17 +1030,12 @@ function next_paint() {
 }
 
 function wait_assets_ready() {
-  const loadDone = document.readyState === "complete"
-    ? Promise.resolve()
-    : new Promise(resolve => {
-        const done = () => resolve();
-        window.addEventListener("load", done, { once: true });
-        setTimeout(done, 4500);
-      });
+  /* T1：首个可交互帧即可操作，不再等待 window.load（远端资源失败/慢不阻塞登录与首页）；
+     字体最多给 300ms，超时直接以回退字体呈现 */
   const fontsDone = (document.fonts && document.fonts.ready)
-    ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1800))])
+    ? Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 300))])
     : Promise.resolve();
-  return Promise.all([loadDone, fontsDone]).then(() => next_paint());
+  return fontsDone.then(() => next_paint());
 }
 
 async function finish_boot_gate(showAuth) {
@@ -1047,25 +1043,16 @@ async function finish_boot_gate(showAuth) {
   const appEl = $("app");
   const splash = $("appBootSplash");
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const startTs = Number(window.__XZ_BOOT_TS__) || 0;
-  if (!reduced && startTs > 0 && splash && !splash.classList.contains("is-done")) {
-    const elapsed = Date.now() - startTs;
-    const remain = 720 - elapsed;
-    if (remain > 40) {
-      await new Promise(r => setTimeout(r, Math.min(remain, 720)));
-    }
-  }
   if (authEl) authEl.classList.toggle("hide", !showAuth);
   if (appEl) appEl.classList.toggle("hide", !!showAuth);
   document.documentElement.classList.remove("app-booting", "has-saved-auth");
   sync_theme_root(document.documentElement.classList.contains("dark"));
   await next_paint();
+  /* T1：数据就绪即交接 —— 不再强制补足 720ms 最少展示或额外 220ms 等待；
+     淡出开始即把点击交给下面的页面，焦点不会被遮罩吞掉 */
   if (splash && !splash.classList.contains("is-done")) {
-    if (!reduced) {
-      splash.classList.add("is-ready");
-      await new Promise(r => setTimeout(r, 220));
-    }
-    splash.classList.add("is-done");
+    splash.classList.add("is-ready", "is-done");
+    splash.style.pointerEvents = "none";
     setTimeout(() => {
       if (splash.classList.contains("is-done")) splash.style.display = "none";
     }, 380);
@@ -1082,12 +1069,9 @@ $("appBootRetryBtn")?.addEventListener("click", async () => {
   if (token) {
     await enter(true);
   } else {
-    await Promise.allSettled([
-      Promise.race([check_ai(), new Promise(r => setTimeout(r, 4000))]),
-      wait_assets_ready()
-    ]);
     set_boot_progress(100, "校园服务已就绪 ✨", false);
     await finish_boot_gate(true);
+    schedule_check_ai();
   }
 });
 
@@ -1099,6 +1083,7 @@ async function enter(isBoot = false) {
     set_boot_progress(45, "正在翻阅 117 份校园规章并验证身份…", false);
   }
   api_prefetch.clear();
+  __checkAiAt = 0;
   try {
     // XW-Sync 并行聚合：一次往返拿回 me + notices + tasks + schedule（服务端 Promise.all 并行扇出）
     let boot = null;
@@ -1153,10 +1138,10 @@ async function enter(isBoot = false) {
     const sched_req = (typeof load_schedule === "function")
       ? Promise.race([Promise.resolve(load_schedule()), new Promise(r => setTimeout(r, 4500))]).catch(() => {})
       : Promise.resolve();
-    const ai_req = Promise.race([check_ai(), new Promise(r => setTimeout(r, 4000))]).catch(() => {});
 
     const data_req = Promise.allSettled([api("/notices"), api("/tasks")]);
-    const [[n, t]] = await Promise.all([data_req, sched_req, ai_req, wait_assets_ready()]);
+    /* T1：AI 探测不再阻塞首屏（首屏渲染完成后再发，同一会话共享一次请求） */
+    const [[n, t]] = await Promise.all([data_req, sched_req, wait_assets_ready()]);
     if (!token || !me) return;
     if (n.status === "fulfilled") notices = Array.isArray(n.value) ? n.value : [];
     if (t.status === "fulfilled") tasks = Array.isArray(t.value) ? t.value : [];
@@ -1194,6 +1179,7 @@ async function enter(isBoot = false) {
   render_tasks();
   if (typeof render_schedule_all === "function") render_schedule_all();
   if (cur_page === "home") go("home");
+  schedule_check_ai();
 
   if (!boot_gate_done) {
     set_boot_progress(100, "一切就绪，欢迎回来 ✨", false);
@@ -2193,16 +2179,31 @@ document.querySelectorAll("#knowledgePills .pill-btn").forEach(btn => {
 });
 
 /* ---- AI 问答 ---- */
+let __checkAiAt = 0;
+let __checkAiInflight = null;
 async function check_ai() {
-  try {
-    let d = await api("/health");
-    $("aiStatus").textContent = d.ai_configured ? "在线" : "未配置";
-    $("aiStatus").classList.toggle("ready", d.ai_configured);
-    apply_kb_count(d.knowledge_files, d.knowledge_chunks);
-  } catch {
-    $("aiStatus").classList.remove("ready");
-    $("aiStatus").textContent = "离线";
-  }
+  /* T1：同会话共享进行中请求 + 45s 短缓存；失败不缓存（显示离线，稍后可重试） */
+  if (__checkAiAt && Date.now() - __checkAiAt < 45000) return;
+  if (__checkAiInflight) return __checkAiInflight;
+  __checkAiInflight = (async () => {
+    try {
+      let d = await api("/health");
+      $("aiStatus").textContent = d.ai_configured ? "在线" : "未配置";
+      $("aiStatus").classList.toggle("ready", d.ai_configured);
+      apply_kb_count(d.knowledge_files, d.knowledge_chunks);
+      __checkAiAt = Date.now();
+    } catch {
+      $("aiStatus").classList.remove("ready");
+      $("aiStatus").textContent = "离线";
+    } finally {
+      __checkAiInflight = null;
+    }
+  })();
+  return __checkAiInflight;
+}
+function schedule_check_ai() {
+  /* AI 状态与首屏分离：首屏可操作后再探测 */
+  setTimeout(() => { try { Promise.race([check_ai(), new Promise(r => setTimeout(r, 4000))]).catch(() => {}); } catch (e) {} }, 0);
 }
 
 const md_url_trail_re = /[.,;:!?'")\]}>】）》」』，。、；：！？…·～`]+$/;
@@ -2261,6 +2262,50 @@ const emoji_svg_map = [
   [/⭐|🌟/gu, "star"]
 ];
 
+/* T1.4：KaTeX 按需加载 —— 默认入口不再引远程公式脚本/样式；
+   只有出现公式时才加载一次，加载完成后仅把公式节点原位升级，失败保留原文 */
+const XZ_KATEX_CSS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css";
+const XZ_KATEX_JS = "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js";
+let __xzKatexPromise = null;
+function ensure_katex() {
+  if (typeof window !== "undefined" && window.katex && typeof window.katex.renderToString === "function") return Promise.resolve(true);
+  if (__xzKatexPromise) return __xzKatexPromise;
+  __xzKatexPromise = new Promise(resolve => {
+    try {
+      if (!document.querySelector('link[data-xz-katex]')) {
+        const l = document.createElement("link");
+        l.rel = "stylesheet"; l.href = XZ_KATEX_CSS; l.dataset.xzKatex = "1";
+        document.head.appendChild(l);
+      }
+      const sc = document.createElement("script");
+      sc.src = XZ_KATEX_JS; sc.async = true; sc.dataset.xzKatex = "1";
+      sc.onload = () => { resolve(true); upgrade_math_nodes(); };
+      sc.onerror = () => { __xzKatexPromise = null; resolve(false); };
+      document.head.appendChild(sc);
+      setTimeout(() => resolve(!!window.katex), 6000);
+    } catch (e) { resolve(false); }
+  });
+  return __xzKatexPromise;
+}
+function upgrade_math_nodes() {
+  if (!window.katex || typeof window.katex.renderToString !== "function") return;
+  document.querySelectorAll(".md-math-fallback[data-tex]").forEach(el => {
+    try {
+      const tex = el.getAttribute("data-tex") || "";
+      const display = el.getAttribute("data-display") === "1";
+      const html = window.katex.renderToString(tex, { displayMode: display, throwOnError: false, strict: false });
+      if (display) {
+        const box = el.closest(".md-math-block") || el;
+        box.innerHTML = html;
+      } else {
+        const span = document.createElement("span");
+        span.className = "md-math-inline";
+        span.innerHTML = html;
+        el.replaceWith(span);
+      }
+    } catch {}
+  });
+}
 function render_math_expr(tex, displayMode = false) {
   const expr = String(tex || "").trim();
   if (!expr) return "";
@@ -2270,9 +2315,12 @@ function render_math_expr(tex, displayMode = false) {
       return displayMode ? `<div class="md-math-block">${html}</div>` : `<span class="md-math-inline">${html}</span>`;
     } catch {}
   }
+  // 未加载：先给原文兜底并触发一次按需加载；完成后 upgrade_math_nodes 原位刷新
+  ensure_katex();
+  const attr = esc(expr).replace(/"/g, "&quot;");
   return displayMode
-    ? `<div class="md-math-block"><code class="md-math-fallback">${esc(expr)}</code></div>`
-    : `<code class="md-math-fallback">${esc(expr)}</code>`;
+    ? `<div class="md-math-block"><code class="md-math-fallback" data-tex="${attr}" data-display="1">${esc(expr)}</code></div>`
+    : `<code class="md-math-fallback" data-tex="${attr}" data-display="0">${esc(expr)}</code>`;
 }
 
 function parse_inline_markdown(raw) {
@@ -4365,13 +4413,11 @@ $("aiThinking")?.addEventListener("change", () => {
     await enter(true);
     return;
   }
-  set_boot_progress(52, "校务指南 AI 正在热身 ✨", false);
-  await Promise.allSettled([
-    Promise.race([check_ai(), new Promise(r => setTimeout(r, 4000))]),
-    wait_assets_ready()
-  ]);
+  /* T1：未登录先给可输入的登录页（只等表单绑定 + 首个可交互帧）；
+     AI 探测与字体等延后到首屏之后，不再阻塞登录 */
   set_boot_progress(100, "校园服务已就绪，请登录 ✨", false);
   await finish_boot_gate(true);
+  schedule_check_ai();
 })();
 
 async function load_users() {

@@ -1,6 +1,6 @@
 
 /* ================= 多学科可扩展注册表 ================= */
-const SUBJECTS = window.SD_SUBJECTS || [];
+const SUBJECTS = window.SD_SUBJECTS || (window.SD_SUBJECTS = []);
 let storageWarning=false;
 function warnStorage(){
  if(storageWarning)return;storageWarning=true;
@@ -449,7 +449,22 @@ function setView(view, opts) {
   if (!opts.restore && !opts.keepScroll && typeof opts.anchorSecIdx !== 'number') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-function switchSubject(sid, opts) {
+async function switchSubject(sid, opts) {
+  const __target = SUBJECTS.find(s => s.id === sid);
+  if (!__target) return;
+  if (__target.__stub) {
+    __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
+    const __seq = __subjSwitchSeq;
+    showToast('正在加载「' + (__target.name || sid) + '」…');
+    try {
+      await loadSubjectScript(sid);
+    } catch (e) {
+      if (__seq === __subjSwitchSeq) showToast('该学科暂不可用（离线未缓存），已保留当前学科');
+      return;
+    }
+    if (__seq !== __subjSwitchSeq) return; // 被更晚的切换抢占
+    if (state.subjectId === sid) { /* 已在当前科 */ }
+  }
   clearTimeout(searchDebounceTimer);state.onlyTopic='';state.activeSubMap={};state.kbTabMap={};state.subjectId = sid; state.lesson='';state.openMap={};state.subOpenMap={};
   deskStorage.setItem('sd_subject', sid);
   state.chapter = 'all';
@@ -1336,6 +1351,10 @@ function bind_mode_switch_sliders(root) {
    - 三档生效宽度全相同（窄屏/手机）：隐藏快捷段，只留「排版」入口并提示偏好将在更宽视窗生效；
    - 只有两档不同（如 1176px 下加宽=铺满）：隐藏冗余档，只显示有效档；
    - 空间充分（≥1320 / 全屏）：三档全显示。 */
+/* 实际生效布局：单双栏阈值 1060px（与 CSS .kb-dual-only 一致）；窄屏不能只依赖保存的双栏偏好 */
+function kbEffectiveLayout() {
+  return (state.kbLayout === 'dual' && window.innerWidth >= 1060) ? 'dual' : 'single';
+}
 function kbEffectiveWidth(level, layout) {
   const A = Math.max(0, window.innerWidth - 8);
   const dual = layout === 'dual';
@@ -1343,7 +1362,7 @@ function kbEffectiveWidth(level, layout) {
   return Math.min(cap, A);
 }
 function kbWidthLevelsVisible() {
-  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const layout = kbEffectiveLayout();
   const levels = ['normal', 'wide', 'full'];
   const effs = levels.map(l => Math.round(kbEffectiveWidth(l, layout)));
   const kept = [];
@@ -1351,13 +1370,13 @@ function kbWidthLevelsVisible() {
   return { kept, effs, narrowAllSame: kept.length <= 1 };
 }
 function kbActiveWidthLevel(kept) {
-  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const layout = kbEffectiveLayout();
   const effPref = Math.round(kbEffectiveWidth(state.kbWidth || 'wide', layout));
   return kept.find(l => Math.round(kbEffectiveWidth(l, layout)) === effPref) || kept[kept.length - 1];
 }
 function buildKbLayoutBarHtml() {
   const { kept, narrowAllSame } = kbWidthLevelsVisible();
-  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const layout = kbEffectiveLayout();
   const labels = { normal: '标准', wide: '加宽', full: '铺满' };
   const activeLevel = kbActiveWidthLevel(kept);
   let widthSeg = '';
@@ -1371,11 +1390,44 @@ function buildKbLayoutBarHtml() {
   return `<div class="kb-layout-ctrls">${widthSeg}${dualSeg}</div>`;
 }
 /* 只切宽度时原地更新选中态与 aria-pressed（不重建 DOM，焦点与滑块保留） */
+let __kbSegKey = '';
+function refreshKbLayoutBar() {
+  if (state.view !== 'kb') return;
+  const box = el('kbContainer');
+  const ctrls = box && box.querySelector('.kb-layout-ctrls');
+  if (!ctrls) return;
+  const { kept, narrowAllSame } = kbWidthLevelsVisible();
+  const activeLevel = kbActiveWidthLevel(kept);
+  const key = (narrowAllSame ? 'narrow' : kept.join(',')) + '|' + activeLevel + '|' + kbEffectiveLayout();
+  if (key === __kbSegKey) return;
+  __kbSegKey = key;
+  // 只替换宽度分段节点（内容、焦点、偏好、双栏分段都不动）
+  const oldSeg = [...ctrls.children].find(c => c.title && c.title.includes('宽度'));
+  if (oldSeg) { try { oldSeg.__xzSlider && oldSeg.__xzSlider.destroy(); } catch (e) {} oldSeg.remove(); }
+  const wrap = document.createElement('div');
+  wrap.innerHTML = buildKbLayoutBarHtml();
+  const newCtrls = wrap.firstElementChild;
+  const newWidth = [...newCtrls.children].find(c => c.title && c.title.includes('宽度'));
+  if (newWidth) ctrls.insertBefore(newWidth, ctrls.firstChild);
+  const oldDual = [...ctrls.children].find(c => c.title && c.title.includes('单栏或双栏'));
+  const newDual = [...newCtrls.children].find(c => c.title && c.title.includes('单栏或双栏'));
+  if (oldDual && newDual && oldDual.getAttribute('aria-label') !== newDual.getAttribute('aria-label')) {
+    // 双栏分段 active 仅在布局实际变化时需要更新；这里按需替换 active 状态即可
+  }
+  bind_kb_seg_sliders(ctrls);
+  if (window.XZSlider) window.XZSlider.syncAll();
+}
+let __kbResizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(__kbResizeTimer);
+  __kbResizeTimer = setTimeout(refreshKbLayoutBar, 120);
+}, { passive: true });
+
 function updateKbLayoutSegs() {
   const box = el('kbContainer');
   if (!box) return;
   const { kept } = kbWidthLevelsVisible();
-  const layout = state.kbLayout === 'dual' ? 'dual' : 'single';
+  const layout = kbEffectiveLayout();
   const activeLevel = kbActiveWidthLevel(kept);
   box.querySelectorAll('.kb-seg button').forEach(b => {
     const oc = b.getAttribute('onclick') || '';
@@ -1439,6 +1491,7 @@ function reader(){
  box.innerHTML=nav+(c.sections[0]===now||many?`<p class="intro">${esc(c.intro)}</p>`:'')+(many?list:[now]).map(z=>topicCard(c,z,c.sections.indexOf(z))).join('')+((now===c.sections.at(-1)||many)&&c.finish?`<p class="intro">${esc(c.finish)}</p>`:'')+
  `<div class="endrow nextrow"><button class="pill-btn" onclick="moveLesson('${all[first-1]?.k}')" ${first===0?'disabled':''}>← 上一${many?'章':'节'}</button><button class="pill-btn primary" onclick="${all[last+1]?`moveLesson('${all[last+1].k}')`:`setView('overview')`}">${all[last+1]?'下一'+(many?'章':'节'):'回到主页'} →</button></div>`;
  bind_kb_seg_sliders(box);
+  { const __lv = kbWidthLevelsVisible(); __kbSegKey = (__lv.narrowAllSame ? 'narrow' : __lv.kept.join(',')) + '|' + kbActiveWidthLevel(__lv.kept) + '|' + kbEffectiveLayout(); }
   box.querySelectorAll('.lab').forEach(updateLab);
  el('topProgFill').style.width=((c.sections.indexOf(now)+1)/c.sections.length*100)+'%';
  renderRailTree();updateTopCrumb();renderMobileDock();renderGlobalHud();
@@ -2902,6 +2955,7 @@ function buildAppearBody() {
   const normDen = normalizeDensity(state.density);
   const narrowAllSame = kbWidthLevelsVisible().narrowAllSame;
   const canGlobal = state.view !== 'overview';
+  window.XZSlider?.destroyWithin?.(document.getElementById('appearBody'));
   document.getElementById('appearBody').innerHTML = `
     <div class="pref-row pref-theme">
       <span class="pref-lbl">主题</span>
@@ -3271,8 +3325,10 @@ function buildFilterModalBody() {
 function openSubjectModal() {
   currentModalTab = 'subject';
   const subjCard = s => {
-    const rec = getSubjRec(s.id), done = s.questions.filter(q => rec.done[q.id]).length, active = s.id === state.subjectId ? ' active' : '';
-    return `<button class="subj-card${active}" onclick="switchSubject('${s.id}')"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong style="font-size:15px;color:var(--text);">${escapeHtml(s.name)}</strong><span class="tag tag-id">${done}/${s.questions.length} 题</span></div><div style="font-size:12.5px;color:var(--muted);">${escapeHtml(s.edition || '')}</div></button>`;
+    const __loaded = Array.isArray(s.questions) && s.questions.length > 0 && !s.__stub;
+    const __total = (s.__meta && typeof s.__meta.questions === 'number') ? s.__meta.questions : s.questions.length;
+    const rec = getSubjRec(s.id), done = __loaded ? s.questions.filter(q => rec.done[q.id]).length : Object.keys(rec.done || {}).length, active = s.id === state.subjectId ? ' active' : '';
+    return `<button class="subj-card${active}" onclick="switchSubject('${s.id}')"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;"><strong style="font-size:15px;color:var(--text);">${escapeHtml(s.name)}</strong><span class="tag tag-id">${done}/${__total} 题</span></div><div style="font-size:12.5px;color:var(--muted);">${escapeHtml(s.edition || '')}</div></button>`;
   };
   const primCards = SUBJECTS.filter(s => isPrimarySubjectId(s.id)).map(subjCard).join('');
   const otherSubs = SUBJECTS.filter(s => !isPrimarySubjectId(s.id));
@@ -3793,14 +3849,108 @@ function afterNavigation(){
  queueMicrotask(()=>{routePending=false;if(screenReady&&routeKey()!==lastRoute)rememberScreen()});
 }
 history.scrollRestoration='manual';
-let resumed=false;
-try{resumed=resumeScreen()}catch(err){console.warn('上次界面无法恢复，已返回首页',err)}
-if(!resumed){
- Object.assign(state,initialDeskState);state.lesson='';state.onlyTopic='';concise=false;
- initSubjectDefaults();setView('overview')
+/* ===== T3：按学科加载 —— 清单 + 单科内容脚本；启动只取当前科，其余学科零请求 ===== */
+let __subjectManifest = null;
+const __subjectLoads = new Map();
+let __subjSwitchSeq = 0;
+function pickBootSubjectId() {
+  try {
+    const raw = deskStorage.getItem('studydesk_screen_v2');
+    const saved = raw ? JSON.parse(raw) : null;
+    const savedId = saved && saved.ui && saved.ui.subjectId;
+    if (savedId && __subjectManifest.subjects.some(m => m.id === savedId)) return savedId;
+  } catch (e) {}
+  const last = deskStorage.getItem('sd_subject');
+  if (last && __subjectManifest.subjects.some(m => m.id === last)) return last;
+  if (__subjectManifest.subjects.some(m => m.id === 'phys_c2')) return 'phys_c2';
+  return __subjectManifest.subjects[0].id;
 }
-screenReady=true;
-rememberScreen();
+function loadSubjectScript(id) {
+  const meta = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
+  if (!meta) return Promise.reject(new Error('unknown subject ' + id));
+  const cur = SUBJECTS.find(s => s.id === id);
+  if (cur && !cur.__stub) return Promise.resolve(cur);
+  if (__subjectLoads.has(id)) return __subjectLoads.get(id);
+  const pr = new Promise((resolve, reject) => {
+    const sc = document.createElement('script');
+    sc.src = meta.path;
+    sc.async = true;
+    sc.dataset.sdSubject = id;
+    sc.onload = () => {
+      const s = SUBJECTS.find(x => x.id === id);
+      if (s && !s.__stub && Array.isArray(s.questions)) resolve(s);
+      else reject(new Error('bad subject payload ' + id));
+    };
+    sc.onerror = () => reject(new Error('subject load failed ' + id));
+    document.head.appendChild(sc);
+  }).finally(() => { __subjectLoads.delete(id); });
+  __subjectLoads.set(id, pr);
+  return pr;
+}
+async function loadSubjectManifestAndBoot() {
+  window.__sdShellReady = false;
+  try {
+    const resp = await fetch('data/subjects/index.json', { cache: 'no-cache' });
+    if (!resp.ok) throw new Error('manifest HTTP ' + resp.status);
+    __subjectManifest = await resp.json();
+    if (!__subjectManifest || !Array.isArray(__subjectManifest.subjects) || !__subjectManifest.subjects.length) throw new Error('empty manifest');
+    SUBJECTS.length = 0;
+    __subjectManifest.subjects.forEach(meta => {
+      SUBJECTS.push({
+        id: meta.id, name: meta.name, shortName: meta.shortName || meta.name,
+        edition: meta.edition || '', subtitle: meta.subtitle || '',
+        chapters: [], questions: [], knowledgeBase: [],
+        __stub: true, __meta: meta
+      });
+    });
+    const bootId = pickBootSubjectId();
+    state.subjectId = bootId;
+    try {
+      await loadSubjectScript(bootId);
+    } catch (e) {
+      /* 当前科加载失败（离线未缓存）：尝试清单中其他学科；清掉旧恢复记录避免错科恢复 */
+      let ok = false;
+      for (const meta of __subjectManifest.subjects) {
+        if (meta.id === bootId) continue;
+        try { await loadSubjectScript(meta.id); state.subjectId = meta.id; ok = true; break; } catch (e2) {}
+      }
+      if (ok) { try { deskStorage.removeItem('studydesk_screen_v2'); } catch (e3) {} }
+      else __subjectBootError = (e && e.message) || 'subject load failed';
+    }
+  } catch (e) {
+    __subjectManifest = null;
+    __subjectBootError = (e && e.message) || 'manifest load failed';
+    /* 清单不可用：兜底回退旧的全科文件（保留回退路径） */
+    if (!SUBJECTS.length) {
+      try {
+        await new Promise((res, rej) => {
+          const sc = document.createElement('script');
+          sc.src = 'data/subjects.js'; sc.async = true;
+          sc.onload = res; sc.onerror = rej;
+          document.head.appendChild(sc);
+        });
+      } catch (e2) {}
+    }
+  }
+}
+let __subjectBootError = '';
+function finishBootDesk() {
+  if (__subjectBootError && !SUBJECTS.length) {
+    const box = document.getElementById('kbContainer');
+    if (box) box.innerHTML = '<div class="home"><h2>题库加载失败</h2><p class="note">请检查网络后重试：<button class="pill-btn primary" onclick="location.reload()">重新加载</button></p></div>';
+  }
+  let resumed=false;
+  try{resumed=resumeScreen()}catch(err){console.warn('上次界面无法恢复，已返回首页',err)}
+  if(!resumed){
+   Object.assign(state,initialDeskState);state.lesson='';state.onlyTopic='';concise=false;
+   initSubjectDefaults();setView('overview')
+  }
+  screenReady=true;
+  rememberScreen();
+  window.__sdShellReady = true;
+  try { window.dispatchEvent(new Event('sd-shell-ready')); } catch (e) {}
+}
+loadSubjectManifestAndBoot().then(finishBootDesk, () => { finishBootDesk(); });
 window.addEventListener('popstate',e=>{
  if(!e.state?.desk)return;
  screenReady=false;

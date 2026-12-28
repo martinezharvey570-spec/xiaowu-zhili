@@ -1,12 +1,12 @@
-const CACHE_NAME = "xiaowu-zhili-v1216";
+const CACHE_NAME = "xiaowu-zhili-v1217";
 const ASSETS = [
   "/",
   "/index.html",
-  "/pearl.css?v=1.211",
-  "/controls.css?v=1.211",
-  "/slider.js?v=1.211",
-  "/style.css?v=1.211",
-  "/app.js?v=1.211",
+  "/pearl.css?v=1.212",
+  "/controls.css?v=1.212",
+  "/slider.js?v=1.212",
+  "/style.css?v=1.212",
+  "/app.js?v=1.212",
   "/config.js?v=1.104",
   "/android-bridge.js?v=1.175",
   "/manifest.json",
@@ -14,11 +14,12 @@ const ASSETS = [
   "/icon-512.png",
   // 学业自习室外壳（体积小，随主站预缓存）；题库 data/subjects.js 约 6.7MB 不预缓存，首次进入按需下载后自动进缓存
   "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=1.211",
-  "/studydesk/sd-theme-bridge.css?v=1.211",
-  "/studydesk/sd-app.js?v=1.211",
-  "/studydesk/sd-host.js?v=1.211",
-  "/studydesk/data/index.json"
+  "/studydesk/sd-core.css?v=1.212",
+  "/studydesk/sd-theme-bridge.css?v=1.212",
+  "/studydesk/sd-app.js?v=1.212",
+  "/studydesk/sd-host.js?v=1.212",
+  "/studydesk/data/index.json",
+  "/studydesk/data/subjects/index.json"
 ];
 
 self.addEventListener("install", e => {
@@ -60,6 +61,21 @@ self.addEventListener("fetch", e => {
       }
       const fresh = await network;
       return fresh || Response.error();
+    })());
+    return;
+  }
+
+  // 学科清单：网络优先（防发版后读到旧清单）；离线回退缓存
+  if (url.pathname === "/studydesk/data/subjects/index.json") {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const resp = await fetch(req);
+        if (resp && resp.ok) cache.put(req, resp.clone());
+        return resp;
+      } catch (err) {
+        return (await cache.match(req)) || Response.error();
+      }
     })());
     return;
   }

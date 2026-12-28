@@ -206,6 +206,7 @@
 
   function postState() {
     if (!stateReady) return;
+    if (window.__sdShellReady === false) return;
     var st;
     try { st = collectState(); } catch (e) { log("collectState failed", e); return; }
     post(Object.assign({ type: "sd-state" }, st));
@@ -498,5 +499,6 @@
   initHeight();
   initOverlayWatch();
   initWheelForward();
-  post({ type: "sd-ready", cloud: false });
+  function emitSdReady() { post({ type: "sd-ready", cloud: false }); try { scheduleState(); } catch (e) {} }
+  if (window.__sdShellReady) emitSdReady(); else window.addEventListener("sd-shell-ready", emitSdReady, { once: true });
 })();
