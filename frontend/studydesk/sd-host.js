@@ -60,7 +60,7 @@
   }
 
   function post(msg) {
-    try { window.parent.postMessage(Object.assign({ source: "studydesk" }, msg), "*"); } catch (e) {}
+    try { window.parent.postMessage(Object.assign({ source: "studydesk" }, msg), window.location.origin); } catch (e) {}
   }
 
   function status(state, detail) {
@@ -527,9 +527,11 @@
     lsRemove(SYNC_KEY);
     lsRemove(OWNER_KEY);
     window.allRecords = {};
+    if (typeof window.__sdSyncLastRecordJSON === "function") window.__sdSyncLastRecordJSON(null);
     resetSessionMemory();
     sync.owner = sub;
     setOwner(sub);
+    loadPendingIntoState(sub);
     sync.identityOk = true;
     sync.sessionActive = true;
     sync.restoreOk = false;
@@ -582,6 +584,7 @@
       }
     };
     if (!lsSet(window.STORAGE_KEY, text)) { rollback(); return null; }
+    if (typeof window.__sdSyncLastRecordJSON === "function") window.__sdSyncLastRecordJSON(text);
     var meta = writeSnapshotMeta(owner, rev, text, pendingFlag);
     if (!meta) { rollback(); return null; }
     if (!setRev(rev) || !setVerifiedRev(rev)) { rollback(); return null; }
@@ -1001,6 +1004,9 @@
     }
     /* 无更新的本地修改：本次推送内容即服务端最新 rev，先原子落盘再标记 verified */
     var prevRaw = lsGet(window.STORAGE_KEY);
+    var prevMeta = lsGet(SNAP_KEY);
+    var prevRev = lsGet(SYNC_KEY);
+    var prevVerified = lsGet(VERIFIED_KEY);
     if (!lsSet(window.STORAGE_KEY, snapshot.json)) {
       handlePushError(snapshot, "同步已提交但本地保存失败，请重试");
       return;
@@ -1008,9 +1014,13 @@
     var newMeta = writeSnapshotMeta(snapshot.owner, newRev, snapshot.json, false);
     if (!newMeta || !setRev(newRev) || !setVerifiedRev(newRev)) {
       if (prevRaw === null) lsRemove(window.STORAGE_KEY); else lsSet(window.STORAGE_KEY, prevRaw);
+      if (prevMeta === null) lsRemove(SNAP_KEY); else lsSet(SNAP_KEY, prevMeta);
+      if (prevRev === null) lsRemove(SYNC_KEY); else lsSet(SYNC_KEY, prevRev);
+      if (prevVerified === null) lsRemove(VERIFIED_KEY); else lsSet(VERIFIED_KEY, prevVerified);
       handlePushError(snapshot, "同步已提交但本地校验信息写入失败，请重试");
       return;
     }
+    if (typeof window.__sdSyncLastRecordJSON === "function") window.__sdSyncLastRecordJSON(snapshot.json);
     removePending(snapshot.owner);
     window.allRecords = snapshot.records;
     sync.lastRawJSON = snapshot.json;
@@ -1096,7 +1106,7 @@
     if (!records) return Promise.resolve();
     var json;
     try { json = JSON.stringify(records); } catch (e) { return Promise.resolve(); }
-    if (!Object.keys(records).length) {
+    if (!Object.keys(records).length && !(sync.restoreOk && sync.cleanNormJSON && sync.cleanNormJSON !== "{}")) {
       sync.dirty = false;
       sync.pendingRecords = null;
       removePending(owner);
@@ -1120,7 +1130,7 @@
     var chain = apiFetch("/study/sync", {
       method: "PUT",
       body: { records: records, base_rev: baseRev },
-      keepalive: !!keepalive
+      keepalive: !!keepalive && bytes <= 60 * 1024
     })
       .then(function (r) {
         if (!sessionCurrent(snapshot.epoch, snapshot.owner)) return { stale: true };
@@ -1231,7 +1241,7 @@
       return;
     }
     var normRecs = normalizeRecords(parsed);
-    if (!Object.keys(normRecs).length) return;
+    if (!Object.keys(normRecs).length && !(sync.restoreOk && sync.cleanNormJSON && sync.cleanNormJSON !== "{}")) return;
     sync.editSeq += 1;
     sync.dirty = true;
     sync.conflictRetries = 0;
@@ -1526,13 +1536,27 @@
 
   /* ---------- 消息协议 ---------- */
   window.addEventListener("message", function (ev) {
+    if (ev.origin !== window.location.origin) return;
+    if (EMBEDDED && ev.source !== window.parent) return;
     var d = ev && ev.data;
-    if (!d || typeof d !== "object") return;
+    if (!d || typeof d !== "object" || d.source !== "xz-host") return;
     if (d.type === "xz-init") {
       var prevToken = cfg.token;
       var prevSub = tokenSub(prevToken);
       cfg.token = d.token || "";
-      cfg.apiBase = d.apiBase || "/api";
+      var safeApi = "/api";
+      if (typeof d.apiBase === "string" && d.apiBase) {
+        if (d.apiBase.startsWith("/")) safeApi = d.apiBase;
+        else {
+          try {
+            var u = new URL(d.apiBase);
+            if (u.protocol === "https:" && (u.origin === window.location.origin || u.hostname === "api.messageweb.xyz")) {
+              safeApi = d.apiBase.replace(/\/+$/, "");
+            }
+          } catch (e) {}
+        }
+      }
+      cfg.apiBase = safeApi;
       cfg.enabled = !!cfg.token;
       if (typeof d.dark === "boolean") applyTheme(d.dark);
       if ((d.size === "sm" || d.size === "md" || d.size === "lg") && typeof window.setPref === "function") {

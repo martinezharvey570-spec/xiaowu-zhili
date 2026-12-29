@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1258";
+const CACHE_NAME = "xiaowu-zhili-v1261";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -9,9 +9,9 @@ const CORE_ASSETS = [
   "/slider.js?v=f90a7248",
   "/style.css?v=1a6f002b",
   "/page-misc.css?v=aeb18cae",
-  "/app.js?v=489840dc",
+  "/app.js?v=8af7b76a",
   "/config.js?v=2a246464",
-  "/android-bridge.js?v=5886a76e",
+  "/android-bridge.js?v=18bb92b7",
   "/manifest.json"
 ];
 const OPTIONAL_ASSETS = [
@@ -20,13 +20,13 @@ const OPTIONAL_ASSETS = [
   "/studydesk/index.html",
   "/studydesk/sd-core.css?v=d8524eeb",
   "/studydesk/sd-theme-bridge.css?v=d9f9c08d",
-  "/studydesk/sd-app.js?v=6815cfc1",
-  "/studydesk/sd-host.js?v=06661ae2",
+  "/studydesk/sd-app.js?v=d588f42e",
+  "/studydesk/sd-host.js?v=08686be9",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
   "/app-schools.js?v=322c17b0",
-  "/app-tools.js?v=461894ee",
-  "/app-sched-ui.js?v=35264bf2",
+  "/app-tools.js?v=e8def68b",
+  "/app-sched-ui.js?v=900fa259",
   "/page-ai.css?v=f4065fcf",
   "/page-knowledge.css?v=0a9f4794",
   "/page-schedule.css?v=1d96369a",
@@ -89,7 +89,7 @@ function refreshInBackground(e, cache, req, keys) {
   const job = (async () => {
     let resp = null;
     try { resp = await fetch(req); } catch (err) { resp = null; }
-    const copy = resp ? cloneForCache(resp) : null;
+    const copy = (resp && !resp.redirected) ? cloneForCache(resp) : null;
     resolveNet(resp);
     if (copy) {
       for (const key of targets) {

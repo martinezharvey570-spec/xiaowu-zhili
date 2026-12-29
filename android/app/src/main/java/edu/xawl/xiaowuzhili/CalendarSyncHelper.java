@@ -30,13 +30,21 @@ public class CalendarSyncHelper {
     private static final String LOCAL_ACCOUNT_NAME = "校务智理课表";
     private static final String TZ_SHANGHAI = "Asia/Shanghai";
 
-    private static final int[][] PERIOD_START_HM = new int[][]{
-            {8, 0}, {8, 55}, {10, 10}, {11, 5}, {14, 0},
-            {14, 55}, {16, 10}, {17, 5}, {19, 0}, {19, 55}
+    private static final int[][] WINTER_START_HM = new int[][]{
+            {8, 0}, {9, 0}, {10, 10}, {11, 10}, {14, 0},
+            {15, 0}, {16, 10}, {17, 10}, {19, 0}, {20, 0}
     };
-    private static final int[][] PERIOD_END_HM = new int[][]{
+    private static final int[][] WINTER_END_HM = new int[][]{
             {8, 50}, {9, 50}, {11, 0}, {12, 0}, {14, 50},
             {15, 50}, {17, 0}, {18, 0}, {19, 50}, {20, 50}
+    };
+    private static final int[][] SUMMER_START_HM = new int[][]{
+            {8, 0}, {9, 0}, {10, 10}, {11, 10}, {14, 30},
+            {15, 30}, {16, 40}, {17, 40}, {19, 30}, {20, 30}
+    };
+    private static final int[][] SUMMER_END_HM = new int[][]{
+            {8, 50}, {9, 50}, {11, 0}, {12, 0}, {15, 20},
+            {16, 20}, {17, 30}, {18, 30}, {20, 20}, {21, 20}
     };
 
     public static class ImportResult {
@@ -115,10 +123,10 @@ public class CalendarSyncHelper {
                 String weeksStr = c.optString("weeks", "1-" + totalWeeks);
                 Set<Integer> weeks = parseWeeks(weeksStr, totalWeeks);
 
-                int[] hmS = PERIOD_START_HM[sP - 1];
-                int[] hmE = PERIOD_END_HM[eP - 1];
                 for (int w : weeks) {
                     long dayStart = addDays(baseMondayMs, (w - 1) * 7 + (day - 1));
+                    int[] hmS = getPeriodStartHm(sP, dayStart);
+                    int[] hmE = getPeriodEndHm(eP, dayStart);
                     CalEvent ev = new CalEvent();
                     ev.title = name.isEmpty() ? "课程" : name;
                     ev.location = room.isEmpty() ? "校内教室" : room;
@@ -167,8 +175,8 @@ public class CalendarSyncHelper {
             try {
                 resolver.delete(
                         CalendarContract.Events.CONTENT_URI,
-                        CalendarContract.Events.CALENDAR_ID + "=? AND " + CalendarContract.Events.DESCRIPTION + " LIKE ?",
-                        new String[]{String.valueOf(target.id), "%" + SYNC_TAG + "%"}
+                        CalendarContract.Events.DESCRIPTION + " LIKE ?",
+                        new String[]{"%" + SYNC_TAG + "%"}
                 );
             } catch (Exception ignored) {
             }
@@ -451,7 +459,7 @@ public class CalendarSyncHelper {
             return out;
         }
         String norm = expr.replace("，", ",").replace("～", "-").replace("~", "-").replace("周", "");
-        for (String raw : norm.split(",")) {
+        for (String raw : norm.split("[,\\s]+")) {
             String p = raw.trim();
             if (p.isEmpty()) continue;
             boolean oddOnly = p.contains("单");
@@ -464,6 +472,7 @@ public class CalendarSyncHelper {
                     if (ab.length >= 2) {
                         int a = Math.max(1, Integer.parseInt(ab[0]));
                         int b = Math.min(maxWeeks, Integer.parseInt(ab[1]));
+                        if (b < a) continue;
                         for (int w = a; w <= b; w++) {
                             if (oddOnly && w % 2 == 0) continue;
                             if (evenOnly && w % 2 != 0) continue;
@@ -483,13 +492,30 @@ public class CalendarSyncHelper {
         return out;
     }
 
+    private static boolean isSummerSchedule(long dateMs) {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone(TZ_SHANGHAI));
+        cal.setTimeInMillis(dateMs);
+        int m = cal.get(Calendar.MONTH) + 1;
+        return m >= 5 && m <= 9;
+    }
+
     public static int[] getPeriodStartHm(int period1Based) {
-        int idx = Math.min(PERIOD_START_HM.length - 1, Math.max(0, period1Based - 1));
-        return PERIOD_START_HM[idx];
+        return getPeriodStartHm(period1Based, System.currentTimeMillis());
+    }
+
+    public static int[] getPeriodStartHm(int period1Based, long dateMs) {
+        int[][] tbl = isSummerSchedule(dateMs) ? SUMMER_START_HM : WINTER_START_HM;
+        int idx = Math.min(tbl.length - 1, Math.max(0, period1Based - 1));
+        return tbl[idx];
     }
 
     public static int[] getPeriodEndHm(int period1Based) {
-        int idx = Math.min(PERIOD_END_HM.length - 1, Math.max(0, period1Based - 1));
-        return PERIOD_END_HM[idx];
+        return getPeriodEndHm(period1Based, System.currentTimeMillis());
+    }
+
+    public static int[] getPeriodEndHm(int period1Based, long dateMs) {
+        int[][] tbl = isSummerSchedule(dateMs) ? SUMMER_END_HM : WINTER_END_HM;
+        int idx = Math.min(tbl.length - 1, Math.max(0, period1Based - 1));
+        return tbl[idx];
     }
 }

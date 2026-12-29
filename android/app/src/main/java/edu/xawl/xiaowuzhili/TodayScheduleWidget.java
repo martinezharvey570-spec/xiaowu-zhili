@@ -141,7 +141,7 @@ public class TodayScheduleWidget extends AppWidgetProvider {
                 if (baseMs > 0L) {
                     long todayStartMs = CalendarSyncHelper.setTimeOfDay(now.getTimeInMillis(), 0, 0);
                     long diffDays = (todayStartMs - baseMs) / 86400000L;
-                    curWeek = (int) (diffDays / 7L) + 1;
+                    curWeek = diffDays < 0L ? 0 : (int) (diffDays / 7L) + 1;
                 }
                 JSONArray courses = sched.optJSONArray("courses");
                 if (courses != null && curWeek >= 1 && curWeek <= totalWeeks) {
@@ -182,7 +182,10 @@ public class TodayScheduleWidget extends AppWidgetProvider {
                 views.setViewVisibility(R.id.widgetRow1, View.GONE);
                 views.setViewVisibility(R.id.widgetRow2, View.GONE);
                 views.setViewVisibility(R.id.widgetEmptyBox, View.VISIBLE);
-                if (todayCourses.isEmpty()) {
+                if (sched == null) {
+                    views.setTextViewText(R.id.widgetEmptyTitle, "打开校务智理同步课表");
+                    views.setTextViewText(R.id.widgetEmptySub, "登录后自动显示今日课程与教室");
+                } else if (todayCourses.isEmpty()) {
                     views.setTextViewText(R.id.widgetEmptyTitle, "今日无课");
                     views.setTextViewText(R.id.widgetEmptySub, "适合自习、阅读或适当运动 ✨");
                 } else {

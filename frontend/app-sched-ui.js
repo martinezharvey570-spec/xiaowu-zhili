@@ -1125,6 +1125,10 @@ async function execute_single_schedule_act(act) {
     const targetName = String(act.match.name || "").trim();
     const targetDay = act.match.day ? Number(act.match.day) : 0;
     const targetStart = act.match.start ? Number(act.match.start) : 0;
+    if (!targetName && !targetDay && !targetStart) {
+      toast("删除条件为空，已拦截全表清空");
+      return;
+    }
     schedState.courses = schedState.courses.filter(c => {
       const nameOk = !targetName || String(c.name || "").includes(targetName);
       const dayOk = !targetDay || Number(c.day) === targetDay;
@@ -1241,16 +1245,16 @@ async function apply_ai_schedule_action(rawText, toolsEl, opts = {}) {
         autoLogs.push(`已为你打开奖助资格自查`);
         setTimeout(() => window.invoke_campus_tool?.("eligibility", act), 320);
       }
-    } else if (act.type === "import_gpa" && Array.isArray(act.courses) && act.courses.length) {
-      confirmActs.push(act);
-    } else if (act.type === "add_exams" && Array.isArray(act.items) && act.items.length) {
-      confirmActs.push(act);
     } else if (act.type === "add_custom_kb" && me?.role === "admin") {
       autoLogs.push(`已为你打开新增校规文件表单`);
       setTimeout(() => window.open_custom_doc_dialog?.(act), 320);
     } else if (!allowWrite) {
       // 第三道物理安全锁：后端未授权写操作时，前端绝不静默执行任何待办/课表/公告写入
       continue;
+    } else if (act.type === "import_gpa" && Array.isArray(act.courses) && act.courses.length) {
+      confirmActs.push(act);
+    } else if (act.type === "add_exams" && Array.isArray(act.items) && act.items.length) {
+      confirmActs.push(act);
     } else if (act.type === "add_tasks" && Array.isArray(act.items) && act.items.length) {
       const validItems = act.items.slice(0, 6).filter(it => String(it?.title || "").trim());
       if (validItems.length) confirmActs.push({ ...act, items: validItems });

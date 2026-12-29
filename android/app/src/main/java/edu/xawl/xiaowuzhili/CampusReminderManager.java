@@ -441,6 +441,7 @@ public class CampusReminderManager {
             if (payload != null && !payload.trim().isEmpty()) {
                 sched = new JSONObject(payload).optJSONObject("schedule");
             }
+            rescheduleFromCache(ctx);
             scheduleWidgetBoundaryTick(ctx, sched);
         } catch (Exception ignored) {
         }
@@ -449,6 +450,9 @@ public class CampusReminderManager {
     private static void scheduleWidgetBoundaryTick(Context ctx, JSONObject sched) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am == null) return;
+        int[] ids = android.appwidget.AppWidgetManager.getInstance(ctx)
+                .getAppWidgetIds(new android.content.ComponentName(ctx, TodayScheduleWidget.class));
+        if (ids == null || ids.length == 0) return;
         Intent tick = new Intent(ctx, TodayScheduleWidget.class);
         tick.setAction(ACTION_WIDGET_TICK);
         PendingIntent pi = PendingIntent.getBroadcast(

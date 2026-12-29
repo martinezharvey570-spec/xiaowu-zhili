@@ -152,6 +152,9 @@ async function jwtVerify(token, secretStr) {
         const p = token.split(".");
         if (p.length !== 3) return null;
 
+        const hdr = JSON.parse(new TextDecoder().decode(unb64u(p[0])));
+        if (!hdr || hdr.alg !== "HS256") return null;
+
         const key = await getHmacKey(secretStr, "verify");
 
         const ok = await crypto.subtle.verify(
@@ -163,7 +166,8 @@ async function jwtVerify(token, secretStr) {
         if (!ok) return null;
 
         const data = JSON.parse(new TextDecoder().decode(unb64u(p[1])));
-        if (typeof data.exp !== "number" || data.exp < Date.now() / 1000) return null;
+        if (!data || !Number.isSafeInteger(data.sub) || data.sub <= 0) return null;
+        if (typeof data.exp !== "number" || data.exp <= Date.now() / 1000) return null;
         return data;
     } catch {
         return null;
@@ -257,7 +261,7 @@ async function getUser(request, env) {
     ).bind(claims.sub).first();
 
     if (!u) throw err("账号不存在", 401);
-    if (claims.pv !== undefined && claims.pv !== getPasswordVersion(u.password_hash)) {
+    if (typeof claims.pv !== "string" || !timingSafeEqualStr(claims.pv, getPasswordVersion(u.password_hash))) {
         throw err("密码已变更，请重新登录", 401);
     }
     const { password_hash, ...user } = u;
@@ -388,7 +392,13 @@ async function ensureSchema(env) {
         rev INTEGER NOT NULL DEFAULT 0,
         bytes INTEGER NOT NULL DEFAULT 0,
         updated_at TEXT NOT NULL
-      )`)
+      )`),
+            env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_user_notice_uniq ON tasks(user_id, notice_id) WHERE notice_id IS NOT NULL`),
+            env.DB.prepare(`CREATE TABLE IF NOT EXISTS schema_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )`),
+            env.DB.prepare(`INSERT OR IGNORE INTO schema_meta(key, value) VALUES ('version', '1')`)
         ]);
         schemaInitialized = true;
     } catch (error) {
@@ -418,6 +428,8 @@ async function seed(env) {
     }
     await ensureSchema(env);
     await ensureAdmin(env);
+
+    if (env.DEMO_SEED === "0") return;
 
     const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM notices").first();
     if (count?.n === 0) {
@@ -647,16 +659,23 @@ async function loadKnowledgeDataFromR2(env) {
     };
     const cg = await env.KNOWLEDGE_R2.get("knowledge/chunks.json.gz");
     if (cg) {
-        const arr = JSON.parse(await gunzipText(cg));
-        if (Array.isArray(arr) && arr.length) return { chunks: arr };
+        try {
+            const arr = JSON.parse(await gunzipText(cg));
+            if (Array.isArray(arr) && arr.length) return { chunks: arr };
+        } catch (e) { console.warn("[kb] corrupt chunks.json.gz, falling back", e); }
     }
     const cj = await env.KNOWLEDGE_R2.get("knowledge/chunks.json");
     if (cj) {
-        const arr = JSON.parse(await cj.text());
-        if (Array.isArray(arr) && arr.length) return { chunks: arr };
+        try {
+            const arr = JSON.parse(await cj.text());
+            if (Array.isArray(arr) && arr.length) return { chunks: arr };
+        } catch (e) { console.warn("[kb] corrupt chunks.json, falling back", e); }
     }
     const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
-    if (gz) return { text: await gunzipText(gz) };
+    if (gz) {
+        try { return { text: await gunzipText(gz) }; }
+        catch (e) { console.warn("[kb] corrupt base.txt.gz, falling back", e); }
+    }
     const raw = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
     if (!raw) throw new Error("R2 中不存在 knowledge/chunks.json(.gz) 或 knowledge/base.txt(.gz)");
     return { text: await raw.text() };
@@ -687,8 +706,13 @@ async function ensureKnowledgeBase(env) {
                         } catch (e) { /* 回填失败不影响本次加载 */ }
                     }
                 }
-                if (kind === "chunks") { _kbChunks = JSON.parse(payloadText); _kbRawText = null; }
-                else { _kbRawText = payloadText; _kbChunks = null; }
+                if (kind === "chunks") {
+                    try { _kbChunks = JSON.parse(payloadText); _kbRawText = null; }
+                    catch (pe) {
+                        if (cache) { try { await cache.delete(cacheKey); } catch {} }
+                        throw pe;
+                    }
+                } else { _kbRawText = payloadText; _kbChunks = null; }
                 _kbLoadError = null;
             } catch (e) {
                 _kbLoadError = e.message || String(e);
@@ -2087,6 +2111,8 @@ function matchCustomKnowledge(customDocs, query) {
 
 function scrubPiiText(str) {
     return String(str || "")
+        .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[邮箱]")
+        .replace(/\b\d{17}[\dXx]\b/g, "[证件号]")
         .replace(/\b\d{8,18}\b/g, "[已脱敏]")
         .replace(/1[3-9]\d{9}/g, "[手机号]")
         .replace(/\s+/g, " ")
@@ -2624,7 +2650,7 @@ function createStreamingFenceFilter({ stripActions = true, allowWriteActions = f
                 .replace(/<!--\s*AGENT_ACTIONS[\s\S]*?(?:AGENT_ACTIONS)?-->/g, "")
                 .replace(/<!--\s*SCHEDULE_ACTION[\s\S]*?(?:SCHEDULE_ACTION)?-->/g, "");
         } else {
-            out = stripUnauthorizedActions(out, allowWriteActions, allowNavActions);
+            out = stripUnauthorizedActions(out, allowWriteActions, allowNavActions, false);
         }
         return out;
     };
@@ -4805,7 +4831,7 @@ function extractUiMeta(rawText) {
     return { cleanText, uiMeta: lastJson };
 }
 
-function stripUnauthorizedActions(rawText, allowWrite = false, allowNav = false) {
+function stripUnauthorizedActions(rawText, allowWrite = false, allowNav = false, trimOutput = true) {
     if (allowWrite && allowNav) return String(rawText || "");
     let txt = String(rawText || "");
     if (!allowWrite) {
@@ -4826,7 +4852,8 @@ function stripUnauthorizedActions(rawText, allowWrite = false, allowNav = false)
             return "";
         }
     });
-    return txt.replace(/\n{3,}/g, "\n\n").trim();
+    const collapsed = txt.replace(/\n{3,}/g, "\n\n");
+    return trimOutput ? collapsed.trim() : collapsed;
 }
 
 async function planAgentTurn(question, ctx) {
@@ -5482,20 +5509,22 @@ async function handleHealth(env, headers) {
  * 语义：整包替换 + rev 单调递增；base_rev 落后则返回 conflict 与服务端数据，由前端合并后重推。
  * 体积上限 480KB（免费版 D1 单行安全范围），超限 413。
  */
-function sanitizeStudyRecords(input, depth = 0) {
+function sanitizeStudyRecords(input, depth = 0, budget = { nodes: 0 }) {
     if (depth > STUDY_SYNC_MAX_DEPTH) return null;
+    if (++budget.nodes > 40000) return null;
     if (input === null || typeof input !== "object") return null;
     if (Array.isArray(input)) {
         // 数组：只接受原始值或对象，超长截断
         if (input.length > 20000) return null;
         const arr = [];
         for (const item of input) {
+            if (++budget.nodes > 40000) return null;
             if (item === null || typeof item !== "object") {
                 if (typeof item === "string") { if (item.length > 4000) return null; arr.push(item); }
                 else if (typeof item === "number" || typeof item === "boolean" || item === null) arr.push(item);
                 else return null;
             } else {
-                const v = sanitizeStudyRecords(item, depth + 1);
+                const v = sanitizeStudyRecords(item, depth + 1, budget);
                 if (v === null) return null;
                 arr.push(v);
             }
@@ -5505,13 +5534,13 @@ function sanitizeStudyRecords(input, depth = 0) {
     const out = {};
     let keys = 0;
     for (const k of Object.keys(input)) {
-        if (++keys > 5000) return null;
+        if (++keys > 5000 || ++budget.nodes > 40000) return null;
         if (k === "__proto__" || k === "constructor" || k === "prototype") return null;
         const v = input[k];
         if (typeof v === "string") { if (v.length > 20000) return null; out[k] = v; }
         else if (typeof v === "number" || typeof v === "boolean" || v === null) out[k] = v;
         else if (typeof v === "object") {
-            const sv = sanitizeStudyRecords(v, depth + 1);
+            const sv = sanitizeStudyRecords(v, depth + 1, budget);
             if (sv === null) return null;
             out[k] = sv;
         } else return null;
@@ -5550,6 +5579,8 @@ async function handleStudyRoutes(reqCtx) {
         let records = {};
         try { records = JSON.parse(row.records || "{}") || {}; } catch { records = {}; }
         const h = new Headers(headers);
+        h.set("Content-Type", "application/json; charset=utf-8");
+        h.set("Cache-Control", "private, no-cache");
         h.set("ETag", '"sd-' + (Number(row.rev) || 0) + '"');
         return new Response(JSON.stringify({ rev: Number(row.rev) || 0, records, updated_at: row.updated_at || "" }), { status: 200, headers: h });
     }
@@ -5559,7 +5590,9 @@ async function handleStudyRoutes(reqCtx) {
     const raw = x.records;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw err("records 须为对象", 400);
     const subjects = Object.keys(raw);
-    if (!subjects.length) throw err("records 不能为空", 400);
+    if (!subjects.length && !(Number.isSafeInteger(x.base_rev) && x.base_rev > 0)) {
+        throw err("records 不能为空", 400);
+    }
     if (subjects.length > STUDY_SYNC_MAX_SUBJECTS) throw err("学科数量超出上限", 400);
 
     const clean = sanitizeStudyRecords(raw);
@@ -5570,8 +5603,11 @@ async function handleStudyRoutes(reqCtx) {
         throw err("同步数据超出 480KB 上限，请先导出进度备份", 413);
     }
 
-    const baseRaw = Number(x.base_rev);
-    const baseRev = Number.isFinite(baseRaw) && baseRaw > 0 ? Math.floor(baseRaw) : 0;
+    const rawBase = x.base_rev;
+    if (rawBase !== undefined && rawBase !== null && (!Number.isSafeInteger(rawBase) || rawBase < 0)) {
+        throw err("base_rev 须为非负整数", 400);
+    }
+    const baseRev = rawBase == null ? 0 : rawBase;
     const now = new Date().toISOString();
 
     // 受影响行数：兼容 D1 meta.changes / meta.rows_written 以及本地测试桩
@@ -5721,11 +5757,16 @@ async function handleSyncRoutes(reqCtx) {
         readTasks(env, u),
         readSchedule(env, u)
     ]);
+    const partial = [];
+    if (noticesR.status !== "fulfilled") partial.push("notices");
+    if (tasksR.status !== "fulfilled") partial.push("tasks");
+    if (schedR.status !== "fulfilled") partial.push("schedule");
     return json({
         me: publicUser(u),
         notices: noticesR.status === "fulfilled" && Array.isArray(noticesR.value) ? noticesR.value : [],
         tasks: tasksR.status === "fulfilled" && Array.isArray(tasksR.value) ? tasksR.value : [],
-        schedule: schedR.status === "fulfilled" ? schedR.value : null
+        schedule: schedR.status === "fulfilled" ? schedR.value : null,
+        partial
     }, 200, headers);
 }
 
@@ -5789,10 +5830,14 @@ async function handleAuthRoutes(reqCtx) {
                 await checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const username = String(x.username || "").trim();
+                const rawPwd = String(x.password || "");
+                if (!username || !rawPwd || rawPwd.length > 128) {
+                    throw err("用户名或密码错误", 401);
+                }
                 const u = await env.DB.prepare("SELECT * FROM users WHERE username=?")
                     .bind(username).first();
 
-                if (!u || !await verifyPassword(String(x.password || ""), u.password_salt, u.password_hash)) {
+                if (!u || !await verifyPassword(rawPwd, u.password_salt, u.password_hash)) {
                     throw err("用户名或密码错误", 401);
                 }
 
@@ -5822,6 +5867,7 @@ async function handleAuthRoutes(reqCtx) {
                 }
 
                 if (x.new_password) {
+                    await checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, "pwd:" + u.id, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "修改密码尝试过于频繁，请稍后再试");
                     if (typeof x.new_password !== "string" || x.new_password.length < 8 || x.new_password.length > 128) {
                         throw err("新密码长度须为 8-128 位");
                     }
@@ -5884,6 +5930,7 @@ async function handleNoticeRoutes(reqCtx) {
                 ).run();
 
                 const noticeId = r.meta.last_row_id;
+                __noticesListCache = null;
 
                 if (x.create_tasks) {
                     const { results = [] } = await env.DB.prepare(
@@ -5892,15 +5939,13 @@ async function handleNoticeRoutes(reqCtx) {
 
                     const statements = results.map(st =>
                         env.DB.prepare(
-                            "INSERT INTO tasks(user_id,notice_id,title,due_date,status,created_at) VALUES(?,?,?,?,?,?)"
+                            "INSERT OR IGNORE INTO tasks(user_id,notice_id,title,due_date,status,created_at) VALUES(?,?,?,?,?,?)"
                         ).bind(st.id, noticeId, title, deadline, "pending", now)
                     );
                     for (let i = 0; i < statements.length; i += 80) {
                         await env.DB.batch(statements.slice(i, i + 80));
                     }
                 }
-
-                __noticesListCache = null;
 
                 return json({ id: noticeId, message: "通知发布成功" }, 201, headers);
             }
@@ -6095,19 +6140,13 @@ async function handleTaskRoutes(reqCtx) {
             const fromNotice = path.match(/^\/api\/tasks\/from-notice\/(\d+)$/);
             if (fromNotice && request.method === "POST") {
                 const u = await getUser(request, env);
-                const nid = Number(fromNotice[1]);
+                const nid = parsePositiveInt(fromNotice[1], "无效的通知 ID");
                 const n = await env.DB.prepare("SELECT * FROM notices WHERE id=?").bind(nid).first();
 
                 if (!n) throw err("通知不存在", 404);
 
-                const t = await env.DB.prepare(
-                    "SELECT id FROM tasks WHERE user_id=? AND notice_id=?"
-                ).bind(u.id, nid).first();
-
-                if (t) return json({ id: t.id, message: "该通知已加入待办" }, 200, headers);
-
                 const r = await env.DB.prepare(
-                    "INSERT INTO tasks(user_id,notice_id,title,due_date,status,created_at) VALUES(?,?,?,?,?,?)"
+                    "INSERT OR IGNORE INTO tasks(user_id,notice_id,title,due_date,status,created_at) VALUES(?,?,?,?,?,?)"
                 ).bind(
                     u.id,
                     nid,
@@ -6117,6 +6156,13 @@ async function handleTaskRoutes(reqCtx) {
                     new Date().toISOString()
                 ).run();
 
+                if (!r.meta?.changes) {
+                    const existing = await env.DB.prepare(
+                        "SELECT id FROM tasks WHERE user_id=? AND notice_id=?"
+                    ).bind(u.id, nid).first();
+                    return json({ id: existing?.id || 0, message: "该通知已加入待办" }, 200, headers);
+                }
+
                 return json({ id: r.meta.last_row_id, message: "已加入我的待办" }, 201, headers);
             }
 
@@ -6124,7 +6170,7 @@ async function handleTaskRoutes(reqCtx) {
 
             if (taskMatch && request.method === "PATCH") {
                 const u = await getUser(request, env);
-                const taskId = Number(taskMatch[1]);
+                const taskId = parsePositiveInt(taskMatch[1], "无效的待办 ID");
                 const existing = await env.DB.prepare(
                     "SELECT * FROM tasks WHERE id=? AND user_id=?"
                 ).bind(taskId, u.id).first();
@@ -6149,7 +6195,7 @@ async function handleTaskRoutes(reqCtx) {
 
             if (taskMatch && request.method === "DELETE") {
                 const u = await getUser(request, env);
-                const taskId = Number(taskMatch[1]);
+                const taskId = parsePositiveInt(taskMatch[1], "无效的待办 ID");
                 const r = await env.DB.prepare(
                     "DELETE FROM tasks WHERE id=? AND user_id=?"
                 ).bind(taskId, u.id).run();
@@ -6467,7 +6513,8 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                 if (!target) throw err("用户不存在", 404);
 
                 const nextRole = x.role || target.role;
-                const nextName = x.display_name ? String(x.display_name).trim().slice(0, 120) : target.display_name;
+                const trimmedName = x.display_name !== undefined ? String(x.display_name).trim().slice(0, 120) : "";
+                const nextName = trimmedName || target.display_name;
 
                 if (x.reset_password) {
                     if (typeof x.reset_password !== "string" || x.reset_password.length < 8 || x.reset_password.length > 128) {
@@ -6499,6 +6546,7 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                 await env.DB.batch([
                     env.DB.prepare("DELETE FROM tasks WHERE user_id=?").bind(id),
                     env.DB.prepare("DELETE FROM user_schedules WHERE user_id=?").bind(id),
+                    env.DB.prepare("DELETE FROM study_sync WHERE user_id=?").bind(id),
                     env.DB.prepare("DELETE FROM ai_query_logs WHERE user_id=?").bind(id),
                     env.DB.prepare("UPDATE notices SET publisher_id=? WHERE publisher_id=?").bind(u.id, id),
                     env.DB.prepare("DELETE FROM users WHERE id=?").bind(id)
@@ -6556,9 +6604,11 @@ async function handleScheduleRoutes(reqCtx) {
             if (path === "/api/schedule" && request.method === "PUT") {
                 const u = await getUser(request, env);
                 const x = await body(request);
-                const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(x.start_date || ""))
-                    ? String(x.start_date)
-                    : "2026-08-31";
+                const rawStart = x.start_date === undefined || x.start_date === null ? "" : String(x.start_date).trim();
+                if (rawStart && !/^\d{4}-\d{2}-\d{2}$/.test(rawStart)) {
+                    return json({ detail: "开学日期格式须为 YYYY-MM-DD" }, 400, headers);
+                }
+                const startDate = rawStart || "2026-08-31";
                 const totalWeeks = Math.min(30, Math.max(1, parseInt(x.total_weeks, 10) || 18));
                 const courses = sanitizeScheduleCourses(x.courses);
                 if (!Array.isArray(x.courses) || (x.courses.length && !courses.length) ||
@@ -6615,6 +6665,7 @@ async function handleScheduleRoutes(reqCtx) {
                     } catch {}
                 }
 
+                if (rawTextInput && rawTextInput.length > 48000) rawTextInput = rawTextInput.slice(0, 48000);
                 if (rawTextInput && /<[a-z][\s\S]*>/i.test(rawTextInput)) {
                     rawTextInput = rawTextInput
                         .replace(/<script[\s\S]*?<\/script>/gi, " ")
@@ -7643,7 +7694,7 @@ async function handleAiRoutes(reqCtx) {
                     show_followups: !isProblemSolve && agentPlan.show_followups === true
                 };
 
-                const activePolicy = (env.ALLOW_EVAL_OVERRIDE === "1" && x.__tgrpo_override && typeof x.__tgrpo_override === "object")
+                const activePolicy = (env.ALLOW_EVAL_OVERRIDE === "1" && aiUser?.role === "admin" && x.__tgrpo_override && typeof x.__tgrpo_override === "object")
                     ? {
                         ...T_GRPO_POLICY,
                         ...x.__tgrpo_override,
@@ -8070,7 +8121,8 @@ AGENT_ACTIONS-->
                             followups: followUps,
                             suggested_actions: buildAgentSuggestedActions(question, knowledgeDocs)
                         }),
-                        sseFrame({ choices: [{ delta: { content: buildOfflineAnswer(question, matchedKnowledge) } }] })
+                        sseFrame({ choices: [{ delta: { content: buildOfflineAnswer(question, matchedKnowledge) } }] }),
+                        "data: [DONE]\n\n"
                     ], headers);
 
                 const explicitProRequested = (requestedModel === "deepseek-v4-pro" || codexMode === "deep") && !images.length;
@@ -8129,8 +8181,19 @@ AGENT_ACTIONS-->
                 const fenceFilter = createStreamingFenceFilter({ stripActions: !(allowWriteActions || allowNavActions), allowWriteActions, allowNavActions });
                 const sseChunkFilter = createSseChunkFilter(fenceFilter);
 
+                const isAdminDebug = x.debug === true && aiUser?.role === "admin";
                 runInBackground(ctx, async () => {
                     let reader = null, heartbeat, sending = false, disconnected = false;
+                    let writeChain = Promise.resolve();
+                    const safeWrite = (payload) => {
+                        if (disconnected) return Promise.resolve();
+                        writeChain = writeChain.then(async () => {
+                            if (disconnected) return;
+                            try { await writer.write(payload); }
+                            catch { disconnected = true; clearInterval(heartbeat); }
+                        });
+                        return writeChain;
+                    };
                     void writer.closed.catch(() => {
                         disconnected = true;
                         clearInterval(heartbeat);
@@ -8147,7 +8210,7 @@ AGENT_ACTIONS-->
                             ui_policy: initialUiPolicy,
                             allow_write_actions: allowWriteActions,
                             allow_nav_actions: allowNavActions,
-                            ...(x.debug === true ? { agent_trace: agentTrace } : {}),
+                            ...(isAdminDebug ? { agent_trace: agentTrace } : {}),
                             sources_label: sourcesLabel,
                             knowledge_sources: knowledgeDocs,
                             knowledge_docs: knowledgeDocs,
@@ -8155,15 +8218,13 @@ AGENT_ACTIONS-->
                             sources,
                             followups: followUps,
                             suggested_actions: buildAgentSuggestedActions(question, knowledgeDocs),
-                            ...(x.debug === true ? { debug: { plan: agentPlan, scene: sceneKey, route_decision: routeDecision, evidence: evidenceDebug, web_decision: webDecision, ...webDebug } } : {})
+                            ...(isAdminDebug ? { debug: { plan: agentPlan, scene: sceneKey, route_decision: routeDecision, evidence: evidenceDebug, web_decision: webDecision, ...webDebug } } : {})
                         });
-                        await writer.write(textEncoder.encode(`data: ${metaFrame}\n\n`));
-                        heartbeat = setInterval(async () => {
+                        await safeWrite(textEncoder.encode(`data: ${metaFrame}\n\n`));
+                        heartbeat = setInterval(() => {
                             if (sending || disconnected) return;
                             sending = true;
-                            try { await writer.write(textEncoder.encode(": keepalive\n\n")); }
-                            catch { clearInterval(heartbeat); }
-                            finally { sending = false; }
+                            safeWrite(textEncoder.encode(": keepalive\n\n")).finally(() => { sending = false; });
                         }, 15000);
                         if (wantSearch || activeModel === "deepseek-v4-pro") {
                             const statusFrame = JSON.stringify({
@@ -8171,15 +8232,16 @@ AGENT_ACTIONS-->
                                 stage: wantSearch ? "synthesizing_web" : "deep_reasoning",
                                 label: wantSearch ? "正在整理检索结果与参考资料…" : "正在进行深度规则推演…"
                             });
-                            await writer.write(textEncoder.encode(`data: ${statusFrame}\n\n`));
+                            await safeWrite(textEncoder.encode(`data: ${statusFrame}\n\n`));
                         }
 
+                        if (disconnected) return;
                         reader = response.body.getReader();
                         const decoder = new TextDecoder();
                         const streamAcc = createStreamAccumulator();
                         let upstreamIdle = false;
                         try {
-                            while (true) {
+                            while (!disconnected) {
                                 let idleTimer = null;
                                 const idle = new Promise((_, rej) => {
                                     idleTimer = setTimeout(() => {
@@ -8200,7 +8262,7 @@ AGENT_ACTIONS-->
                                 // 跨分片行缓冲 + 边缘隐藏标记过滤，杜绝 TCP 分片跨行截断导致掉字
                                 const filteredSse = sseChunkFilter.push(decodedChunk);
                                 if (filteredSse) {
-                                    await writer.write(textEncoder.encode(filteredSse));
+                                    await safeWrite(textEncoder.encode(filteredSse));
                                 }
                             }
                         } catch (readError) {
@@ -8216,12 +8278,12 @@ AGENT_ACTIONS-->
                             streamAcc.push(finalDecoded);
                             const finalSse = sseChunkFilter.push(finalDecoded);
                             if (finalSse) {
-                                try { await writer.write(textEncoder.encode(finalSse)); } catch {}
+                                await safeWrite(textEncoder.encode(finalSse));
                             }
                         }
                         const flushedBeforePost = sseChunkFilter.flush();
                         if (flushedBeforePost) {
-                            try { await writer.write(textEncoder.encode(flushedBeforePost)); } catch {}
+                            await safeWrite(textEncoder.encode(flushedBeforePost));
                         }
                         if (disconnected) return;
                         let collected = streamAcc.finish();
@@ -8256,7 +8318,7 @@ AGENT_ACTIONS-->
                                         .replace(/\[\/?INLINE\]/gi, "")
                                         .trim();
                                     if (rescueTxt) {
-                                        await writer.write(textEncoder.encode(sseFrame({ choices: [{ delta: { content: (collected.answerChars > 0 ? "\n" : "") + rescueTxt } }] })));
+                                        await safeWrite(textEncoder.encode(sseFrame({ choices: [{ delta: { content: (collected.answerChars > 0 ? "\n" : "") + rescueTxt } }] })));
                                         const mergedAns = collected.answerChars > 0 ? `${collected.answer}\n${rescueTxt}` : rescueTxt;
                                         collected = { ...collected, answer: mergedAns, answerChars: mergedAns.length, finishReason: "stop" };
                                         upstreamIdle = false;
@@ -8301,7 +8363,7 @@ AGENT_ACTIONS-->
                                 : followUps)
                             : [];
 
-                        const criticAudit = x.debug === true
+                        const criticAudit = isAdminDebug
                             ? criticVerifyAnswerDraft(guardedAnswer, {
                                 question,
                                 inlineAcademicAudit,
@@ -8310,21 +8372,17 @@ AGENT_ACTIONS-->
                             })
                             : null;
 
-                        try {
-                            await writer.write(textEncoder.encode(
-                                `data: ${JSON.stringify({ type: "ui_meta", ui_policy: finalUiPolicy, followups: finalFollowups, allow_write_actions: allowWriteActions, scene: sceneKey, ...(x.debug === true ? { grounding, critic: criticAudit, web_decision: webDecision } : {}) })}\n\n`
-                            ));
-                        } catch {}
+                        await safeWrite(textEncoder.encode(
+                            `data: ${JSON.stringify({ type: "ui_meta", ui_policy: finalUiPolicy, followups: finalFollowups, allow_write_actions: allowWriteActions, scene: sceneKey, ...(isAdminDebug ? { grounding, critic: criticAudit, web_decision: webDecision } : {}) })}\n\n`
+                        ));
 
                         const truncatedReason = collected.finishReason === "length"
                             ? "length"
                             : (upstreamIdle ? "incomplete" : "");
                         if (truncatedReason) {
-                            try {
-                                await writer.write(textEncoder.encode(
-                                    `data: ${JSON.stringify({ type: "truncated", reason: truncatedReason })}\n\n`
-                                ));
-                            } catch {}
+                            await safeWrite(textEncoder.encode(
+                                `data: ${JSON.stringify({ type: "truncated", reason: truncatedReason })}\n\n`
+                            ));
                         }
 
                         try {
@@ -8337,7 +8395,7 @@ AGENT_ACTIONS-->
                                     aiUser.id,
                                     agentPlan.intent,
                                     verbosity,
-                                    question.slice(0, 80),
+                                    scrubPiiText(question).slice(0, 80),
                                     knowledgeDocs.slice(0, 3).join("|"),
                                     confidence || "",
                                     allowWriteActions ? 1 : 0,
@@ -8352,24 +8410,19 @@ AGENT_ACTIONS-->
                         } catch {}
 
                         if (collected.answerChars === 0) {
-                            try {
-                                await writer.write(textEncoder.encode(
-                                    `data: ${JSON.stringify({ choices: [{ delta: { content: buildOfflineAnswer(question, matchedKnowledge) } }] })}\n\n`
-                                ));
-                            } catch {}
+                            await safeWrite(textEncoder.encode(
+                                `data: ${JSON.stringify({ choices: [{ delta: { content: buildOfflineAnswer(question, matchedKnowledge) } }] })}\n\n`
+                            ));
                         }
-                        try {
-                            await writer.write(textEncoder.encode("data: [DONE]\n\n"));
-                        } catch {}
+                        await safeWrite(textEncoder.encode("data: [DONE]\n\n"));
                     } catch (streamErr) {
                         if (reader) { try { await reader.cancel(); } catch {} }
-                        try {
-                            await writer.write(
-                                textEncoder.encode(`data: ${JSON.stringify({ error: streamErr.message })}\n\n`)
-                            );
-                        } catch {}
+                        await safeWrite(
+                            textEncoder.encode(`data: ${JSON.stringify({ error: streamErr.message })}\n\n`)
+                        );
                     } finally {
                         clearInterval(heartbeat);
+                        try { reader?.releaseLock(); } catch {}
                         try { await writer.close(); } catch {}
                     }
                 });

@@ -651,8 +651,16 @@
     `;
   };
 
-  const PERIOD_START_HM = { 1: [8, 0], 2: [8, 55], 3: [10, 10], 4: [11, 5], 5: [14, 0], 6: [14, 55], 7: [16, 10], 8: [17, 5], 9: [19, 0], 10: [19, 55] };
-  const PERIOD_END_HM = { 1: [8, 50], 2: [9, 50], 3: [11, 0], 4: [12, 0], 5: [14, 50], 6: [15, 50], 7: [17, 0], 8: [18, 0], 9: [19, 50], 10: [20, 50] };
+  const WINTER_START = { 1: [8, 0], 2: [9, 0], 3: [10, 10], 4: [11, 10], 5: [14, 0], 6: [15, 0], 7: [16, 10], 8: [17, 10], 9: [19, 0], 10: [20, 0] };
+  const WINTER_END = { 1: [8, 50], 2: [9, 50], 3: [11, 0], 4: [12, 0], 5: [14, 50], 6: [15, 50], 7: [17, 0], 8: [18, 0], 9: [19, 50], 10: [20, 50] };
+  const SUMMER_START = { 1: [8, 0], 2: [9, 0], 3: [10, 10], 4: [11, 10], 5: [14, 30], 6: [15, 30], 7: [16, 40], 8: [17, 40], 9: [19, 30], 10: [20, 30] };
+  const SUMMER_END = { 1: [8, 50], 2: [9, 50], 3: [11, 0], 4: [12, 0], 5: [15, 20], 6: [16, 20], 7: [17, 30], 8: [18, 30], 9: [20, 20], 10: [21, 20] };
+  const getPeriodHm = (dt, p, isEnd) => {
+    const m = dt.getMonth() + 1;
+    const summer = m >= 5 && m <= 9;
+    const tbl = summer ? (isEnd ? SUMMER_END : SUMMER_START) : (isEnd ? WINTER_END : WINTER_START);
+    return tbl[p] || (isEnd ? [9, 50] : [8, 0]);
+  };
 
   $("exportSchedIcsBtn")?.addEventListener("click", () => {
     const list = Array.isArray(schedState?.courses) ? schedState.courses : [];
@@ -661,14 +669,23 @@
     if (Number.isNaN(baseDate.getTime())) return toast("开学日期格式无效，请先在课表设置中核对");
     const pad2 = n => String(n).padStart(2, "0");
     const fmtIcsDt = (d, hm) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(hm[0])}${pad2(hm[1])}00`;
-    const escIcs = s => String(s || "").replace(/[\\,;]/g, m => "\\" + m).replace(/\n/g, "\\n");
+    const escIcs = s => String(s || "").replace(/\r\n|\r/g, "\n").replace(/[\\,;]/g, m => "\\" + m).replace(/\n/g, "\\n");
 
     const lines = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
       "PRODID:-//XiaoWuZhiLi//Campus Schedule//CN",
       "CALSCALE:GREGORIAN",
-      "X-WR-CALNAME:校务智理超级课表"
+      "X-WR-CALNAME:校务智理超级课表",
+      "BEGIN:VTIMEZONE",
+      "TZID:Asia/Shanghai",
+      "BEGIN:STANDARD",
+      "DTSTART:19700101T000000",
+      "TZOFFSETFROM:+0800",
+      "TZOFFSETTO:+0800",
+      "TZNAME:CST",
+      "END:STANDARD",
+      "END:VTIMEZONE"
     ];
     let evtCount = 0;
     list.forEach((c, idx) => {
@@ -676,10 +693,10 @@
       const sP = Math.min(10, Math.max(1, Number(c.start) || 1));
       const eP = Math.min(10, Math.max(sP, Number(c.end) || sP));
       const wks = typeof schedParseWeeks === "function" ? [...schedParseWeeks(c.weeks || "1-18")] : [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16];
-      const hmS = PERIOD_START_HM[sP] || [8, 0];
-      const hmE = PERIOD_END_HM[eP] || [9, 50];
       wks.forEach(w => {
         const dt = new Date(baseDate.getTime() + ((w - 1) * 7 + (day - 1)) * 86400000);
+        const hmS = getPeriodHm(dt, sP, false);
+        const hmE = getPeriodHm(dt, eP, true);
         evtCount++;
         lines.push(
           "BEGIN:VEVENT",

@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS user_schedules (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_notice_id ON tasks(notice_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_user_notice_uniq ON tasks(user_id, notice_id) WHERE notice_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_notices_created_at ON notices(created_at DESC);
 
 CREATE TABLE IF NOT EXISTS ai_query_logs (

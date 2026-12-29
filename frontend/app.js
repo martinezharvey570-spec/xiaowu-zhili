@@ -472,9 +472,12 @@ function render_chat_sessions_pop() {
   }).join("");
 }
 
+let chatStreamGen = 0;
 function switch_chat_session(sessId) {
   const target = chat_sessions_cache.find(s => s.id === sessId);
   if (!target) return;
+  ++chatStreamGen;
+  if (ai_busy && typeof ai_abort_handler === "function") ai_abort_handler();
   active_chat_session_id = target.id;
   persist_chat_sessions_meta();
   const box = $("messages");
@@ -493,6 +496,7 @@ function switch_chat_session(sessId) {
 }
 
 function start_new_chat_session(showToast = true) {
+  ++chatStreamGen;
   if (ai_busy && typeof ai_abort_handler === "function") ai_abort_handler();
   if (chat_history.length) save_chat_to_local();
   active_chat_session_id = "sess_" + Date.now();
@@ -1526,9 +1530,9 @@ async function refresh() {
         homeSummary = __build_home_summary(sum, homeSummary);
         __sync_summary_from_loaded_lists();
       } else if (sum === null && homeSummary) {
-        /* 摘要刷新整包失败：保留已有有效值，标记待更新 */
-        homeSummary.statsFailed = !homeSummary.goodStats;
-        homeSummary.recentFailed = !(homeSummary.goodRecent && homeSummary.goodRecent.length);
+        /* 摘要刷新整包失败：保留已有有效值，强制标记待更新 */
+        homeSummary.statsFailed = true;
+        homeSummary.recentFailed = true;
         homeSummary.partial = Array.from(new Set([...(homeSummary.partial || []), "stats", "recentNotices"]));
       }
       render_home();
@@ -1773,7 +1777,8 @@ $("markAllDone")?.addEventListener("click", async () => {
   try {
     try {
       await api("/tasks/complete-all", { method: "POST" });
-    } catch {
+    } catch (eAll) {
+      if (eAll && eAll.status === 401) throw eAll;
       await Promise.all(
         pending_list.map(t =>
           api("/tasks/" + t.id, {
@@ -2444,9 +2449,10 @@ async function open_doc_reader(doc_title, highlight_articles = []) {
 
     const link = $("docDialogUrl");
     if (link) {
-      const url = doc.url || "";
-      link.href = url || "#";
-      link.classList.toggle("hide", !url);
+      const rawUrl = String(doc.url || "").trim();
+      const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "";
+      link.href = safeUrl || "#";
+      link.classList.toggle("hide", !safeUrl);
     }
 
     $("docDialog")?.showModal();
@@ -3667,7 +3673,7 @@ function create_message(s, who = "", sources = [], is_restoring = false, reasoni
 
   let tools_el = null;
   if (who !== "user") {
-    tools_el = add_tools(wrap, () => clean_text, "", { allowWrite: true, allowNav: true });
+    tools_el = add_tools(wrap, () => clean_text, "", { allowWrite: false, allowNav: false });
   }
 
   if (sources && sources.length) {
@@ -3680,6 +3686,7 @@ function create_message(s, who = "", sources = [], is_restoring = false, reasoni
 }
 
 const doClearCurrentChat = () => {
+  ++chatStreamGen;
   if (ai_busy && typeof ai_abort_handler === "function") ai_abort_handler();
   chat_history = [];
   if (active_chat_session_id) {
@@ -4190,6 +4197,7 @@ $("askForm").onsubmit = async e => {
   e.preventDefault();
   if (ai_busy) return;
   const askEpoch = sessionEpoch;
+  const myChatGen = chatStreamGen;
   if (pending_ai_files.some(f => f.loading)) {
     toast("文档正在解析中，请稍候 1~2 秒再发送");
     return;
@@ -4618,6 +4626,7 @@ $("askForm").onsubmit = async e => {
     const showSrc = ui_policy ? ui_policy.show_sources === true : (has_links(sources) || (answer_docs && answer_docs.length > 0));
     const showFu = ui_policy ? (ui_policy.show_followups !== false && follow_ups.length > 0) : follow_ups.length > 0;
 
+    if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
     render_streaming_bubble(false);
     chat_history.push({
       role: "校务指南 AI",
@@ -4703,6 +4712,7 @@ $("askForm").onsubmit = async e => {
       cancelAnimationFrame(paint_tick);
       paint_tick = 0;
     }
+    if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
     const partial = clean_links(full_answer.trim(), sources);
     if (!partial) {
       bubble.innerHTML = `<span class="muted">已停止生成</span>`;
@@ -4740,7 +4750,7 @@ $("askForm").onsubmit = async e => {
 
   try {
     await ask_with_continuation();
-    if (askEpoch !== sessionEpoch) return;
+    if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
     if (aborted) {
       handle_stopped();
     } else if (cut_by_timeout && !full_answer.trim()) {
@@ -4756,7 +4766,7 @@ $("askForm").onsubmit = async e => {
       }
     }
   } catch (err) {
-    if (askEpoch !== sessionEpoch) return;
+    if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
     const is_abort = err && (err.name === "AbortError" || /aborted|abort/i.test(String(err.message || "")));
     const is_network_err =
       err instanceof TypeError ||
@@ -4768,15 +4778,22 @@ $("askForm").onsubmit = async e => {
       full_reasoning = "";
       full_answer = "";
       sources = [];
+      sources_label = "";
+      confidence = "";
+      ui_policy = null;
+      agent_trace = null;
+      grounding_info = null;
       finish_reason = "";
       truncated_flag = false;
+      cut_by_timeout = false;
       bubble.innerHTML = `<div class="ai-thinking-status"><span>${ico("refresh", "ico-xs")}网络波动，正在自动重试</span><span class="pulse-dots"><i></i><i></i><i></i></span></div>`;
       try {
         await ask_with_continuation();
-    if (askEpoch !== sessionEpoch) return;
+        if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
         if (aborted) handle_stopped();
         else finalize();
       } catch (err2) {
+        if (askEpoch !== sessionEpoch || myChatGen !== chatStreamGen) return;
         bubble.innerHTML = `<span class="ai-err-inline">${ico("alert", "ico-xs")}请求出错：${esc(friendly_error(err2))}</span>`;
       }
     } else {
@@ -4785,8 +4802,10 @@ $("askForm").onsubmit = async e => {
   } finally {
     if (askEpoch !== sessionEpoch) return;
     wrap.classList.remove("is-generating");
-    ai_abort_handler = null;
-    set_ask_busy(false);
+    if (myChatGen === chatStreamGen) {
+      ai_abort_handler = null;
+      set_ask_busy(false);
+    }
     sync_scroll_btn(true);
   }
 };
@@ -5068,6 +5087,7 @@ document.addEventListener("click", async e => {
     $("submitNoticeBtn").textContent = "保存修改";
     $("nTitle").value = n.title || "";
     $("nCategory").value = n.category || "校园通知";
+    if (typeof sync_xz_select === "function") sync_xz_select($("nCategory"));
     $("nAudience").value = n.audience || "全体学生";
     $("nDeadline").value = n.deadline || "";
     $("nBody").value = n.body || "";
@@ -5082,6 +5102,7 @@ document.addEventListener("click", async e => {
     el.disabled = true;
     try {
       const res = await api("/notices/" + d.deleteNotice, { method: "DELETE" });
+      if (starred_notice_ids.delete(Number(d.deleteNotice))) save_starred_notices();
       toast(res.message || "通知删除成功");
       await refresh();
     } catch (err) {
@@ -6047,9 +6068,15 @@ function schedFmtShort(d) { return (d.getMonth() + 1) + "月" + d.getDate() + "�
 function schedStartOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
 function schedAddDays(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
 function schedParseDate(str) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(str || ""))
-    ? new Date(str + "T00:00:00")
-    : new Date("2026-08-31T00:00:00");
+  const s = String(str || "");
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    const dt = new Date(s + "T00:00:00");
+    if (!Number.isNaN(dt.getTime())) {
+      const p2 = n => String(n).padStart(2, "0");
+      if (`${dt.getFullYear()}-${p2(dt.getMonth() + 1)}-${p2(dt.getDate())}` === s) return dt;
+    }
+  }
+  return new Date("2026-08-31T00:00:00");
 }
 function schedGetWeekNumber(date, startStr) {
   const s = schedStartOfDay(schedParseDate(startStr));
@@ -6072,18 +6099,26 @@ function schedSeasonHtml(seasonKey, short) {
 function schedParseWeeks(str) {
   const set = new Set();
   if (!str) return set;
-  for (let p of String(str).split(/[,，、]/)) {
-    p = p.trim();
+  const maxW = Math.max(30, (typeof schedState !== "undefined" && Number(schedState?.totalWeeks)) || 18);
+  const addRange = (a, b, stepPred) => {
+    const lo = Math.max(1, Math.min(maxW, Number(a) || 0));
+    const hi = Math.max(1, Math.min(maxW, Number(b) || 0));
+    if (hi < lo) return;
+    for (let w = lo; w <= hi; w++) if (!stepPred || stepPred(w)) set.add(w);
+  };
+  for (let p of String(str).split(/[,，、\s]+/)) {
+    p = p.replace(/周$/g, "").trim();
     if (!p) continue;
     let m;
-    if ((m = p.match(/^(\d+)\s*[-–~]\s*(\d+)\s*[（(]\s*单\s*[）)]$/))) {
-      for (let w = +m[1]; w <= +m[2]; w++) if (w % 2 === 1) set.add(w);
-    } else if ((m = p.match(/^(\d+)\s*[-–~]\s*(\d+)\s*[（(]\s*双\s*[）)]$/))) {
-      for (let w = +m[1]; w <= +m[2]; w++) if (w % 2 === 0) set.add(w);
+    if ((m = p.match(/^(\d+)\s*[-–~]\s*(\d+)\s*[（(]?\s*单\s*[）)]?$/))) {
+      addRange(m[1], m[2], w => w % 2 === 1);
+    } else if ((m = p.match(/^(\d+)\s*[-–~]\s*(\d+)\s*[（(]?\s*双\s*[）)]?$/))) {
+      addRange(m[1], m[2], w => w % 2 === 0);
     } else if ((m = p.match(/^(\d+)\s*[-–~]\s*(\d+)$/))) {
-      for (let w = +m[1]; w <= +m[2]; w++) set.add(w);
+      addRange(m[1], m[2]);
     } else if (/^\d+$/.test(p)) {
-      set.add(+p);
+      const w = Number(p);
+      if (w >= 1 && w <= maxW) set.add(w);
     }
   }
   return set;
@@ -7198,10 +7233,11 @@ window.extract_docx_for_ai = (...a) => ensure_sched_ui().then(() => window.extra
 
   const renderSpotlight = async rawQ => {
     if (!bodyEl) return;
+    const reqSeq = ++spReqSeq;
     /* T2c：摘要模式下 Ctrl+K 搜索前按需补齐完整通知与待办 */
     if (typeof window.ensure_summary_lists === "function") { try { await window.ensure_summary_lists(); } catch {} }
     if (rawQ && typeof window.ensure_campus_tools === "function") { try { await window.ensure_campus_tools(); } catch {} }
-    const reqSeq = ++spReqSeq;
+    if (reqSeq !== spReqSeq) return;
     const q = String(rawQ || "").trim();
     const ql = q.toLowerCase();
     const buildItems = kbList => {
@@ -7729,15 +7765,17 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
     if (runBtn) { runBtn.disabled = true; runBtn.innerHTML = `${ico("sparkles")}正在智能拆解…`; }
     stopBtn?.classList.remove("hide");
     try {
-      const today = new Date().toISOString().slice(0, 10);
+      const _d = new Date();
+      const today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`;
       const res = await fetch(`${api_base}/ai/parse-notice`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ text, images: npImages, today }),
         signal: npAbortCtrl.signal
       });
+      if (res.status === 401) { handle_session_expired(); return; }
       const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.error || "拆解失败，请稍后重试");
+      if (!res.ok) throw new Error(j.detail || j.error || "拆解失败，请稍后重试");
       renderNpResult(j);
     } catch (e) {
       if (e.name !== "AbortError") toast(e.message || "拆解失败");
@@ -8720,7 +8758,7 @@ function study_escape(s) {
 function study_post(msg) {
   const f = study_el("studyFrame");
   if (!f || !f.contentWindow) return;
-  try { f.contentWindow.postMessage(Object.assign({ source: "xz-host" }, msg), "*"); } catch (e) {}
+  try { f.contentWindow.postMessage(Object.assign({ source: "xz-host" }, msg), window.location.origin); } catch (e) {}
 }
 
 function study_cmd(cmd, value) { study_post({ type: "xz-cmd", cmd: cmd, value: value }); }
@@ -8959,6 +8997,8 @@ function study_toggle_fullscreen() {
 }
 
 window.addEventListener("message", ev => {
+  const f = study_el("studyFrame");
+  if (!f || ev.source !== f.contentWindow || ev.origin !== window.location.origin) return;
   const d = ev && ev.data;
   if (!d || typeof d !== "object" || d.source !== "studydesk") return;
   if (d.type === "sd-content-ready") {

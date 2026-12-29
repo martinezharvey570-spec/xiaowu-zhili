@@ -140,7 +140,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.036";
+    private String appVersionName = "1.040";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -311,11 +311,15 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 if (uri == null) return false;
                 String scheme = uri.getScheme();
-                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
-                    String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+                if ("https".equalsIgnoreCase(scheme)) {
+                    String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
                     if (host.equals("messageweb.xyz") || host.equals("www.messageweb.xyz")) {
                         return false;
                     }
+                    openExternalBrowser(uri.toString());
+                    return true;
+                }
+                if ("http".equalsIgnoreCase(scheme)) {
                     openExternalBrowser(uri.toString());
                     return true;
                 }
@@ -339,8 +343,9 @@ public class MainActivity extends Activity {
             public void onPermissionRequest(final PermissionRequest request) {
                 if (request == null) return;
                 Uri origin = request.getOrigin();
-                String host = origin != null && origin.getHost() != null ? origin.getHost().toLowerCase() : "";
-                if (!host.equals("messageweb.xyz") && !host.equals("www.messageweb.xyz")) {
+                String scheme = origin != null && origin.getScheme() != null ? origin.getScheme() : "";
+                String host = origin != null && origin.getHost() != null ? origin.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+                if (!"https".equalsIgnoreCase(scheme) || (!host.equals("messageweb.xyz") && !host.equals("www.messageweb.xyz"))) {
                     request.deny();
                     return;
                 }
@@ -1145,6 +1150,17 @@ public class MainActivity extends Activity {
                 if (id != -1L && id == lastDownloadId) {
                     DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
                     if (dm != null) {
+                        boolean ok = false;
+                        try (android.database.Cursor c = dm.query(new DownloadManager.Query().setFilterById(id))) {
+                            if (c != null && c.moveToFirst()) {
+                                int statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                                ok = statusIdx >= 0 && c.getInt(statusIdx) == DownloadManager.STATUS_SUCCESSFUL;
+                            }
+                        } catch (Exception ignored) {}
+                        if (!ok) {
+                            runOnUiThread(() -> Toast.makeText(MainActivity.this, "下载失败，请稍后重试", Toast.LENGTH_SHORT).show());
+                            return;
+                        }
                         Uri fileUri = dm.getUriForDownloadedFile(id);
                         if (fileUri != null) {
                             if ("application/vnd.android.package-archive".equalsIgnoreCase(lastDownloadMime)) {
@@ -1249,9 +1265,9 @@ public class MainActivity extends Activity {
 
                     PackageInfo pInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
                     long localCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P ? pInfo.getLongVersionCode() : pInfo.versionCode;
-                    if (remoteCode > localCode && apkUrl.startsWith("https://")) {
+                    if (remoteCode > localCode && isAllowedApkUrl(apkUrl)) {
                         runOnUiThread(() -> {
-                            if (isFinishing() || webView == null) return;
+                            if (isFinishing() || isDestroyed() || webView == null) return;
                             String jsCall = "window.__onAppUpdateAvailable && window.__onAppUpdateAvailable("
                                     + JSONObject.quote(remoteName) + ","
                                     + JSONObject.quote(apkUrl) + ","
@@ -1267,9 +1283,26 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void openExternalBrowser(String url) {
+    private boolean isAllowedApkUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            Uri u = Uri.parse(url);
+            return "https".equalsIgnoreCase(u.getScheme())
+                    && "messageweb.xyz".equalsIgnoreCase(u.getHost());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void openExternalBrowser(String url) {
+        if (url == null || url.trim().isEmpty()) return;
+        try {
+            Uri uri = Uri.parse(url.trim());
+            String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+            if (!"https".equals(scheme) && !"http".equals(scheme) && !"mailto".equals(scheme) && !"tel".equals(scheme)) {
+                return;
+            }
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
         } catch (Exception ignored) {
@@ -1432,6 +1465,12 @@ public class MainActivity extends Activity {
         public void clearAuthData() {
             try {
                 getSharedPreferences("xiaowu_auth_prefs", MODE_PRIVATE).edit().remove("auth_cred").apply();
+                Context appCtx = getApplicationContext();
+                getSharedPreferences(TodayScheduleWidget.PREFS_NAME, MODE_PRIVATE).edit().remove(TodayScheduleWidget.KEY_PAYLOAD).apply();
+                CampusReminderManager.scheduleUpcomingReminders(appCtx, "{}");
+                android.app.NotificationManager nm = (android.app.NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.cancel(CampusReminderManager.NOTIF_LIVE_CARD_ID);
+                TodayScheduleWidget.refreshAllWidgets(appCtx);
             } catch (Exception ignored) {}
         }
 
@@ -1512,10 +1551,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void startAppUpdate(String apkUrl, String versionName) {
-            if (apkUrl != null && apkUrl.startsWith("https://")) {
+            if (isAllowedApkUrl(apkUrl)) {
+                String safeVer = (versionName != null ? versionName : "new").replaceAll("[^0-9A-Za-z._-]", "");
+                if (safeVer.isEmpty()) safeVer = "new";
+                final String targetFile = "校务智理_v" + safeVer + ".apk";
                 runOnUiThread(() -> enqueueSystemDownload(
                         apkUrl, "XiaowuZhiliApp",
-                        "校务智理_v" + (versionName != null ? versionName : "new") + ".apk",
+                        targetFile,
                         "application/vnd.android.package-archive"
                 ));
             }
@@ -1547,7 +1589,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void saveBytesToDownloads(byte[] data, String fileName, String mimeType) throws IOException {
+    private String sanitizeDownloadFileName(String rawName) {
+        String name = rawName == null ? "" : rawName.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) name = name.substring(slash + 1);
+        name = name.replaceAll("[\\r\\n\\t:*?\"<>|]", "_").replace("..", "_").trim();
+        if (name.isEmpty() || ".".equals(name)) name = "download_" + System.currentTimeMillis();
+        return name;
+    }
+
+    private void saveBytesToDownloads(byte[] data, String rawFileName, String mimeType) throws IOException {
+        String fileName = sanitizeDownloadFileName(rawFileName);
         Uri savedUri = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ContentResolver resolver = getContentResolver();
@@ -1556,15 +1608,21 @@ public class MainActivity extends Activity {
             values.put(MediaStore.Downloads.MIME_TYPE, mimeType);
             values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
             savedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-            if (savedUri != null) {
-                try (OutputStream os = resolver.openOutputStream(savedUri)) {
-                    if (os != null) os.write(data);
-                }
+            if (savedUri == null) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "保存失败：无法创建下载文件", Toast.LENGTH_LONG).show());
+                return;
+            }
+            try (OutputStream os = resolver.openOutputStream(savedUri)) {
+                if (os == null) throw new IOException("无法打开输出流");
+                os.write(data);
             }
         } else {
             File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
             if (!dir.exists()) dir.mkdirs();
             File out = new File(dir, fileName);
+            if (!out.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
+                throw new IOException("非法文件名");
+            }
             try (FileOutputStream fos = new FileOutputStream(out)) {
                 fos.write(data);
             }
@@ -1582,13 +1640,19 @@ public class MainActivity extends Activity {
             if (resultCode == Activity.RESULT_OK) {
                 if (data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
                     int cnt = data.getClipData().getItemCount();
-                    results = new Uri[cnt];
-                    for (int i = 0; i < cnt; i++) results[i] = data.getClipData().getItemAt(i).getUri();
+                    java.util.ArrayList<Uri> list = new java.util.ArrayList<>(cnt);
+                    for (int i = 0; i < cnt; i++) {
+                        Uri u = data.getClipData().getItemAt(i).getUri();
+                        if (u != null) list.add(u);
+                    }
+                    if (!list.isEmpty()) results = list.toArray(new Uri[0]);
                 } else if (data != null && data.getDataString() != null) {
                     results = new Uri[]{Uri.parse(data.getDataString())};
                 } else if (cameraPhotoUri != null) {
                     results = new Uri[]{cameraPhotoUri};
                 }
+            } else if (cameraPhotoUri != null) {
+                try { getContentResolver().delete(cameraPhotoUri, null, null); } catch (Exception ignored) {}
             }
             uploadMessage.onReceiveValue(results);
             uploadMessage = null;
@@ -1636,8 +1700,16 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
-        if (hideSplashRunnable != null) mainHandler.removeCallbacks(hideSplashRunnable);
+        mainHandler.removeCallbacksAndMessages(null);
+        if (splashOverlay != null) splashOverlay.animate().cancel();
+        if (pendingWebPermissionRequest != null) {
+            try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}
+            pendingWebPermissionRequest = null;
+        }
+        if (uploadMessage != null) {
+            try { uploadMessage.onReceiveValue(null); } catch (Exception ignored) {}
+            uploadMessage = null;
+        }
         if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
         if (bootBookView != null) bootBookView.stopAnimation();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backInvokedCallbackObj instanceof OnBackInvokedCallback) {

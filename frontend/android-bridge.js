@@ -268,13 +268,15 @@
         }
       };
 
+      var safeVer = String(versionName || "").replace(/[^0-9A-Za-z._-]/g, "");
       var sideBottom = document.querySelector("#sidebar .sidebottom");
       if (sideBottom && !document.getElementById("appSideUpdateBtn")) {
         var ubtn = document.createElement("button");
         ubtn.type = "button";
         ubtn.id = "appSideUpdateBtn";
-        ubtn.title = "点击更新到 v" + versionName;
-        ubtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>新版本 v' + versionName + '</span><i class="update-dot"></i>';
+        ubtn.title = "点击更新到 v" + safeVer;
+        ubtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span></span><i class="update-dot"></i>';
+        ubtn.querySelector("span").textContent = "新版本 v" + safeVer;
         ubtn.onclick = openUpdateDialog;
         sideBottom.insertBefore(ubtn, sideBottom.firstChild);
       }
@@ -284,11 +286,12 @@
         bar.id = "appUpdateBanner";
         bar.className = "app-update-banner";
         bar.innerHTML =
-          '<span class="app-update-banner-txt">发现新版本 v' + versionName + '</span>' +
+          '<span class="app-update-banner-txt"></span>' +
           '<div class="app-update-banner-actions">' +
           '<button type="button" class="app-update-go">查看更新</button>' +
           '<button type="button" class="app-update-close" aria-label="关闭">×</button>' +
           '</div>';
+        bar.querySelector(".app-update-banner-txt").textContent = "发现新版本 v" + safeVer;
         document.body.appendChild(bar);
         bar.querySelector(".app-update-go").onclick = function () {
           bar.classList.remove("show");
@@ -402,17 +405,17 @@
   // ---------------------------------------------------------
   // 2. 安卓物理返回键 / 全面屏侧滑返回智能处理
   // ---------------------------------------------------------
-  window.__xiaowuHandleBack = function () {
+  window.__onAndroidBack = window.__xiaowuHandleBack = function () {
     try {
       var openDialogs = document.querySelectorAll("dialog[open]");
       if (openDialogs && openDialogs.length > 0) {
         openDialogs[openDialogs.length - 1].close();
-        return "closed_dialog";
+        return "handled";
       }
       var sidebar = document.getElementById("sidebar");
       if (sidebar && sidebar.classList.contains("open")) {
         sidebar.classList.remove("open");
-        return "closed_sidebar";
+        return "handled";
       }
       var authSec = document.getElementById("auth");
       var isLoggedIn = authSec && authSec.classList.contains("hide");
@@ -421,7 +424,7 @@
         var homeNav = document.querySelector('.nav[data-page="home"]');
         if (homeNav) {
           homeNav.click();
-          return "navigated_home";
+          return "handled";
         }
       }
     } catch (e) {}

@@ -44,6 +44,7 @@ function getSubjRec(sid) {
   return r;
 }
 let lastRecordJSON=deskStorage.getItem(STORAGE_KEY);
+window.__sdSyncLastRecordJSON = raw => { lastRecordJSON = raw; };
 function saveRecords() {
  const json=JSON.stringify(allRecords);
  if(deskStorage.setItem(STORAGE_KEY,json)){lastRecordJSON=json;return true}
@@ -2827,8 +2828,16 @@ function ensureExamTimerTick() {
     if (__neededBlocksForQuestions((curSubject().questions || []).filter(q => q.chapter === state.chapter)).length) return; // 本卷题块完整前不启动计时
     const ps = getPaperState(state.chapter);
     if (ps.mode !== 'exam' || ps.submitted || !ps.timerRunning) return;
+    const limitSec = (Number(ps.limitMin) || 120) * 60;
+    if (ps.timerMode === 'countdown' && (ps.elapsedSec || 0) >= limitSec) {
+      ps.timerRunning = false;
+      saveRecords();
+      paintExamTimerPill(ps);
+      showToast('考试倒计时已结束');
+      return;
+    }
     ps.elapsedSec = (ps.elapsedSec || 0) + 1;
-    if (ps.elapsedSec % 5 === 0) saveRecords();
+    if (ps.elapsedSec % 30 === 0) saveRecords();
     paintExamTimerPill(ps);
   }, 1000);
 }
@@ -3620,7 +3629,8 @@ function pickOpt(id, letter) {
     if (set.has(letter)) set.delete(letter); else set.add(letter);
     const next = [...set].sort().join('');
     if (next) rec.userAns[id] = next; else delete rec.userAns[id];
-    if (next && isChoiceRight(q, next)) { delete rec.manualWrong[id]; rec.done[id] = true; } else delete rec.done[id];
+    const revealed = state.studyMode === 'study' || !!(state.openMap && state.openMap[id] === true);
+    if (revealed && next && isChoiceRight(q, next)) { delete rec.manualWrong[id]; rec.done[id] = true; } else delete rec.done[id];
     saveRecords(); patchSingleCard(id);
     return;
   }
@@ -4884,7 +4894,7 @@ const __SEARCH_TIMEOUT_MS = 12000;
 function __errMsg(e) { return (e && e.message) || String(e || '未知错误'); }
 function __postHost(msg) {
   try {
-    if (window.parent && window.parent !== window) window.parent.postMessage(Object.assign({ source: 'studydesk' }, msg), '*');
+    if (window.parent && window.parent !== window) window.parent.postMessage(Object.assign({ source: 'studydesk' }, msg), window.location.origin);
   } catch (e) {}
 }
 function __sdProgress(phase, label) { __postHost({ type: 'sd-progress', phase: phase, label: label }); }
