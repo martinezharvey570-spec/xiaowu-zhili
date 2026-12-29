@@ -5559,11 +5559,10 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   .sched-desktop-wrap { display: none; }
   .sched-mobile-wrap { display: block; }
   .sched-m-sticky {
-    position: sticky;
-    top: 0;
-    z-index: 20;
-    margin: -14px -14px 14px;
-    padding: 10px 14px 8px;
+    position: static;
+    z-index: auto;
+    margin: 0 0 12px;
+    padding: 0;
   }
   .sched-m-toprow {
     display: flex;
@@ -6337,8 +6336,10 @@ body { background-color: var(--bg); }
   .mobile-tabbar { border-top: 1px solid var(--lg-border-outer); }
   .mobile-tabbar .tab-item.active i { border-radius: 999px; }
   .sched-m-sticky {
-    background: var(--lg-surface-1);
-    border-bottom: 1px solid var(--lg-border-outer);
+    background: transparent !important;
+    border: 0;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
   }
 }
 #auth form { border-radius: 22px; }
@@ -6570,12 +6571,7 @@ html.dark .ai-todo-item, html.dark .stat-bar-row {
   transition: background 0.15s ease, transform 0.14s var(--lg-spring);
 }
 .ask-attach-pop button:active { transform: scale(0.98); }
-@media (max-width: 960px) {
-  .sched-m-sticky {
-    border-radius: 0 0 22px 22px;
-    box-shadow: var(--lg-shadow-card), var(--lg-border-inner);
-  }
-}
+
 .taskrow:has(.xz-select.open), .user-row:has(.xz-select.open) {
   position: relative !important;
   z-index: 80 !important;
@@ -8138,11 +8134,11 @@ html.dark .scroll-bottom-btn { color: #93c5fd; }
     overscroll-behavior: contain;
   }
   .sched-m-sticky {
-    position: sticky;
-    top: calc(58px + var(--safe-top));
-    z-index: 18;
-    margin: -14px -14px 14px;
-    padding: 10px 14px 8px;
+    position: static;
+    top: auto;
+    z-index: auto;
+    margin: 0 0 12px;
+    padding: 0;
   }
   dialog#docDialog.doc-dialog .doc-reader { padding-top: calc(10px + var(--safe-top)); }
   .mobile-tabbar, body.on-ai-page .mobile-tabbar { bottom: calc(8px + var(--safe-bottom)) !important; }
@@ -11454,13 +11450,13 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   background: transparent !important;
   box-shadow: none !important;
 }
-body.on-ai-page .chat-topbar, body.on-ai-page .suggestions-bar, .sched-m-sticky, html.dark body.on-ai-page .chat-topbar, html.dark body.on-ai-page .suggestions-bar, html.dark .sched-m-sticky {
+body.on-ai-page .chat-topbar, body.on-ai-page .suggestions-bar, html.dark body.on-ai-page .chat-topbar, html.dark body.on-ai-page .suggestions-bar {
   background: var(--pearl-l2-bg) !important;
   backdrop-filter: blur(24px) saturate(165%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(165%);
   border-color: rgba(15, 23, 42, 0.055) !important;
 }
-html.dark body.on-ai-page .chat-topbar, html.dark body.on-ai-page .suggestions-bar, html.dark .sched-m-sticky {
+html.dark body.on-ai-page .chat-topbar, html.dark body.on-ai-page .suggestions-bar {
   border-color: rgba(255, 255, 255, 0.08) !important;
 }
 .home-sched-strip { padding: 12px 16px; }
