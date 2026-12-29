@@ -9063,6 +9063,43 @@ function study_init_toolbar() {
 }
 study_init_toolbar();
 
+/* 任务 4.5：悬停 / 键盘聚焦 / 触摸自习室入口时，以低优先级预热入口 HTML 与轻量目录索引（每页最多一次、使用最终 URL）。
+   不预取任何整科/整卷；saveData / prefers-reduced-data / 已进入或正在加载自习室时跳过，不改变首屏关键请求 */
+let study_prewarm_state = 0; // 0 未触发；1 已触发；-1 跳过（省流量或已在自习室）
+function study_prewarm() {
+  if (study_prewarm_state !== 0) return;
+  if (cur_page === "study" || study_loaded || study_ready) { study_prewarm_state = -1; return; }
+  let skip = false;
+  try {
+    if (navigator.connection && navigator.connection.saveData) skip = true;
+    if (!skip && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-data: reduce)").matches) skip = true;
+  } catch (e) {}
+  if (skip) { study_prewarm_state = -1; return; }
+  if (navigator.onLine === false) return; // 离线不标记，恢复联网后再次悬停/聚焦可重试
+  study_prewarm_state = 1;
+  const seen = new Set();
+  const warm = path => {
+    let href;
+    try { href = new URL(path, document.baseURI).href; } catch (e) { return; }
+    if (seen.has(href)) return;
+    seen.add(href);
+    try {
+      const p = fetch(href, { priority: "low", credentials: "same-origin" });
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (e) {}
+  };
+  warm("studydesk/");
+  warm("studydesk/data/catalog/index.json");
+}
+(function bind_study_prewarm() {
+  const targets = document.querySelectorAll('[data-page="study"], [data-goto="study"]');
+  targets.forEach(el => {
+    el.addEventListener("pointerenter", study_prewarm);
+    el.addEventListener("focusin", study_prewarm);
+    el.addEventListener("touchstart", study_prewarm, { passive: true });
+  });
+})();
+
 // 切换到其他页面时关闭全屏与浮层锁，避免遮挡
 if (typeof go === "function" && !go.__studyPatched) {
   const study_orig_go = go;

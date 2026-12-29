@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1231";
+const CACHE_NAME = "xiaowu-zhili-v1233";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -7,9 +7,9 @@ const CORE_ASSETS = [
   "/pearl.css?v=1b363cd3",
   "/controls.css?v=ab27b8b4",
   "/slider.js?v=22f4d107",
-  "/style.css?v=2c7e37c8",
-  "/page-misc.css?v=cc89c066",
-  "/app.js?v=9052a2d6",
+  "/style.css?v=48ba76d3",
+  "/page-misc.css?v=ddc86942",
+  "/app.js?v=e42fb00a",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=b8481482",
   "/manifest.json"
@@ -18,19 +18,19 @@ const OPTIONAL_ASSETS = [
   "/icon-192.png",
   "/icon-512.png",
   "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=6b63acbf",
-  "/studydesk/sd-theme-bridge.css?v=d8a16971",
-  "/studydesk/sd-app.js?v=5bbd14fc",
-  "/studydesk/sd-host.js?v=885a07ac",
+  "/studydesk/sd-core.css?v=348f5e79",
+  "/studydesk/sd-theme-bridge.css?v=3815cd66",
+  "/studydesk/sd-app.js?v=a571d24e",
+  "/studydesk/sd-host.js?v=a2aa5530",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
   "/app-schools.js?v=322c17b0",
   "/app-tools.js?v=a96aa1bb",
   "/app-sched-ui.js?v=490ef152",
-  "/page-ai.css?v=aeebd3cf",
-  "/page-knowledge.css?v=68d97b5d",
-  "/page-schedule.css?v=64fdfcc0",
-  "/page-admin.css?v=171499a8"
+  "/page-ai.css?v=596bace1",
+  "/page-knowledge.css?v=2f0fa5a0",
+  "/page-schedule.css?v=e734320d",
+  "/page-admin.css?v=d19366c9"
 ];
 
 function cacheVersion(name) {
@@ -40,11 +40,13 @@ function cacheVersion(name) {
 function olderCaches(keys, current) {
   return keys.filter(k => k.startsWith(CACHE_PREFIX) && k !== current).sort((a, b) => cacheVersion(b) - cacheVersion(a));
 }
-// 带可靠版本（?v=）或内容哈希分科/目录文件的 URL 才享受缓存优先；旧缓存保留给升级前已打开的页面继续取旧模块
+// 带可靠版本（?v=）或内容哈希分科/目录/讲义章/搜索索引文件的 URL 才享受缓存优先；旧缓存保留给升级前已打开的页面继续取旧模块
 function isImmutableUrl(url) {
   return url.searchParams.has("v")
     || /^\/studydesk\/data\/subjects\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.js$/.test(url.pathname)
-    || /^\/studydesk\/data\/catalog\/assets\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
+    || /^\/studydesk\/data\/catalog\/assets\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
+    || /^\/studydesk\/data\/kb\/[A-Za-z0-9_]+\.[A-Za-z0-9_-]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
+    || /^\/studydesk\/data\/search\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
 }
 async function matchAnyCache(req) {
   const cur = await caches.open(CACHE_NAME);
@@ -59,25 +61,108 @@ async function matchAnyCache(req) {
   return null;
 }
 
+/* 任务 4：缓存写入只接受同源 basic 且 ok 的响应；克隆在返回响应前同步完成，
+   put 的配额不足/中止等错误全部吞掉（返回 false / undefined），不覆盖旧缓存、不影响 fetch 响应，也不产生未处理 rejection */
+function isCacheableResponse(resp) {
+  return !!(resp && resp.ok && resp.type === "basic");
+}
+function cloneForCache(resp) {
+  if (!isCacheableResponse(resp)) return null;
+  try { return resp.clone(); } catch (err) { return null; }
+}
+async function safeCachePut(cache, key, resp) {
+  const copy = cloneForCache(resp);
+  if (!copy) return false;
+  try {
+    await cache.put(key, copy);
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+/* 网络响应立即交还页面，缓存写入放到后台并纳入 event.waitUntil；网络失败返回 null 且不覆盖缓存 */
+function refreshInBackground(e, cache, req, keys) {
+  const targets = keys && keys.length ? keys : [req];
+  let resolveNet;
+  const responsePromise = new Promise(r => { resolveNet = r; });
+  const job = (async () => {
+    let resp = null;
+    try { resp = await fetch(req); } catch (err) { resp = null; }
+    const copy = resp ? cloneForCache(resp) : null;
+    resolveNet(resp);
+    if (copy) {
+      for (const key of targets) {
+        try { await cache.put(key, copy.clone()); } catch (err) { /* 配额/中止：保留已有缓存，忽略失败 */ }
+      }
+    }
+    return resp;
+  })();
+  try { e.waitUntil(job); } catch (err) {}
+  return responsePromise;
+}
+/* 缓存优先路径（?v= / 内容哈希）未命中时的运行时写入：不阻塞也不影响本次响应 */
+function cacheInBackground(e, key, resp) {
+  const copy = cloneForCache(resp);
+  if (!copy) return;
+  const job = (async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      await cache.put(key, copy);
+    } catch (err) {}
+  })();
+  try { e.waitUntil(job); } catch (err) {}
+}
+
+const PRECACHE_OPTIONAL_CONCURRENCY = 4;
+/* 可选预缓存：最多 4 个并发，逐个校验 basic/ok 并写入；单项失败（网络/非 2xx/配额）只跳过该项 */
+async function precacheOptional(cache, urls) {
+  let next = 0;
+  const worker = async () => {
+    while (next < urls.length) {
+      const url = urls[next++];
+      try {
+        const resp = await fetch(url);
+        if (!isCacheableResponse(resp)) continue;
+        await cache.put(url, resp);
+      } catch (err) {}
+    }
+  };
+  const n = Math.min(PRECACHE_OPTIONAL_CONCURRENCY, urls.length);
+  await Promise.all(Array.from({ length: n }, () => worker()));
+}
+
 self.addEventListener("install", e => {
-  self.skipWaiting();
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(async cache => {
+  e.waitUntil((async () => {
+    let existed = true;
+    try { existed = (await caches.keys()).includes(CACHE_NAME); } catch (err) {}
+    const cache = await caches.open(CACHE_NAME);
+    try {
+      /* 核心外壳必须全部成功：addAll 失败 => 本次安装失败、skipWaiting 不执行、旧 SW 继续接管，旧缓存原样保留 */
       await cache.addAll(CORE_ASSETS);
-      await Promise.allSettled(OPTIONAL_ASSETS.map(u => cache.add(u)));
-    })
-  );
+      await precacheOptional(cache, OPTIONAL_ASSETS);
+    } catch (err) {
+      /* 安装失败时清掉本次新建的半成品缓存（失败不影响旧 SW）；避免后续 activate 把半成品误当成“上一版”保留 */
+      if (!existed) { try { await caches.delete(CACHE_NAME); } catch (err2) {} }
+      throw err;
+    }
+    /* 新缓存完整登记成功后才接管 */
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", e => {
-  /* 新版准备完整后接管；保留上一版缓存（旧标签页仍可取到旧 ?v= 模块），再旧的清掉 */
-  e.waitUntil(
-    caches.keys().then(keys => {
+  /* 新版准备完整后接管；保留上一版缓存（旧标签页仍可取到旧 ?v= 模块），再旧的清掉。
+     旧缓存删除失败或 claim 失败均忽略，不阻止新版接管 */
+  e.waitUntil((async () => {
+    try {
+      const keys = await caches.keys();
       const old = olderCaches(keys, CACHE_NAME);
       const keep = new Set([CACHE_NAME, ...old.slice(0, 1)]);
-      return Promise.all(keys.filter(k => k.startsWith(CACHE_PREFIX) && !keep.has(k)).map(k => caches.delete(k)));
-    }).then(() => self.clients.claim())
-  );
+      const stale = keys.filter(k => k.startsWith(CACHE_PREFIX) && !keep.has(k));
+      await Promise.all(stale.map(k => caches.delete(k).catch(() => false)));
+    } catch (err) {}
+    try { await self.clients.claim(); } catch (err) {}
+  })());
 });
 
 self.addEventListener("fetch", e => {
@@ -94,15 +179,10 @@ self.addEventListener("fetch", e => {
   if (isAppShell) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match("/index.html");
-      const network = fetch(req).then(resp => {
-        if (resp && resp.ok) cache.put("/index.html", resp.clone());
-        return resp;
-      }).catch(() => null);
-      if (cached) {
-        e.waitUntil(network);
-        return cached;
-      }
+      let cached = null;
+      try { cached = await cache.match("/index.html"); } catch (err) {}
+      const network = refreshInBackground(e, cache, req, ["/index.html"]);
+      if (cached) return cached;
       const fresh = await network;
       return fresh || Response.error();
     })());
@@ -114,18 +194,11 @@ self.addEventListener("fetch", e => {
   if (isDeskShell) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cached = (await cache.match(req)) || (await cache.match("/studydesk/index.html"));
-      const network = fetch(req).then(resp => {
-        if (resp && resp.ok) {
-          cache.put("/studydesk/index.html", resp.clone());
-          if (url.pathname === "/studydesk/") cache.put(req, resp.clone());
-        }
-        return resp;
-      }).catch(() => null);
-      if (cached) {
-        e.waitUntil(network);
-        return cached;
-      }
+      let cached = null;
+      try { cached = (await cache.match(req)) || (await cache.match("/studydesk/index.html")); } catch (err) {}
+      const keys = url.pathname === "/studydesk/" ? ["/studydesk/index.html", req] : ["/studydesk/index.html"];
+      const network = refreshInBackground(e, cache, req, keys);
+      if (cached) return cached;
       const fresh = await network;
       return fresh || Response.error();
     })());
@@ -137,15 +210,10 @@ self.addEventListener("fetch", e => {
   if (url.pathname === "/studydesk/data/subjects/index.json" || url.pathname === "/studydesk/data/catalog/index.json") {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
-      const cached = await cache.match(req);
-      const network = fetch(req).then(resp => {
-        if (resp && resp.ok) cache.put(req, resp.clone());
-        return resp;
-      }).catch(() => null);
-      if (cached) {
-        e.waitUntil(network);
-        return cached;
-      }
+      let cached = null;
+      try { cached = await cache.match(req); } catch (err) {}
+      const network = refreshInBackground(e, cache, req);
+      if (cached) return cached;
       const fresh = await network;
       return fresh || Response.error();
     })());
@@ -155,14 +223,12 @@ self.addEventListener("fetch", e => {
   // 带版本号的静态资源（?v= 与内容哈希分科文件）：缓存优先，命中零网络；旧标签页可回退到保留的上一版缓存
   if (isImmutableUrl(url)) {
     e.respondWith((async () => {
-      const cached = await matchAnyCache(req);
+      let cached = null;
+      try { cached = await matchAnyCache(req); } catch (err) {}
       if (cached) return cached;
       try {
         const resp = await fetch(req);
-        if (resp && resp.ok && resp.type === "basic") {
-          const cache = await caches.open(CACHE_NAME);
-          cache.put(req, resp.clone());
-        }
+        if (resp) cacheInBackground(e, req, resp);
         return resp;
       } catch (err) {
         return Response.error();
@@ -174,15 +240,10 @@ self.addEventListener("fetch", e => {
   // 其余同源静态资源（未带版本）：Stale-While-Revalidate —— 先回缓存，后台刷新
   e.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(req);
-    const network = fetch(req).then(resp => {
-      if (resp && resp.ok && resp.type === "basic") cache.put(req, resp.clone());
-      return resp;
-    }).catch(() => null);
-    if (cached) {
-      e.waitUntil(network);
-      return cached;
-    }
+    let cached = null;
+    try { cached = await cache.match(req); } catch (err) {}
+    const network = refreshInBackground(e, cache, req);
+    if (cached) return cached;
     const fresh = await network;
     return fresh || Response.error();
   })());

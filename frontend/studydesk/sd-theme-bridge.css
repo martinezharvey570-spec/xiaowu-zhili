@@ -125,29 +125,33 @@ body {
 input[type="search"],
 .exam-draft-input,
 .reason-input,
+.q-card.is-paper-item .reason-input,
 .wrong-meta-note,
 .mynotes textarea,
 .code-box,
 .prog-track,
 .meter,
+.rows > .meter,
 .fraction {
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  border-color: transparent !important;
+  background: var(--pearl-l1-bg);
+  box-shadow: var(--pearl-l1-shadow);
+  border-color: transparent;
 }
-input[type="search"] { border: 0 !important; border-radius: var(--r-pill) !important; }
+input[type="search"] { border: 0; border-radius: var(--r-pill); }
 .exam-draft-input,
 .reason-input,
+.q-card.is-paper-item .reason-input,
 .wrong-meta-note,
-.mynotes textarea { border: 0 !important; border-radius: var(--r-textarea) !important; }
+.mynotes textarea { border: 0; border-radius: var(--r-textarea); }
 input[type="search"]:focus,
 .exam-draft-input:focus,
 .reason-input:focus,
+.q-card.is-paper-item .reason-input:focus,
 .wrong-meta-note:focus,
 .mynotes textarea:focus {
-  background: var(--pearl-l1-focus-bg) !important;
-  box-shadow: var(--pearl-l1-focus-shadow) !important;
-  border-color: transparent !important;
+  background: var(--pearl-l1-focus-bg);
+  box-shadow: var(--pearl-l1-focus-shadow);
+  border-color: transparent;
 }
 
 /* L2 内容：承载内容的卡片。.reading 不裁阴影（overflow:visible） */
@@ -168,8 +172,8 @@ input[type="search"]:focus,
   border: 0 !important;
   border-radius: var(--r-card) !important;
   /* 性能：讲义/题卡/列表都是大面积表面，禁用逐面背景模糊（规范：长列表不逐项叠加模糊） */
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .reading { overflow: visible; }
 /* 首页主卡的装饰 SVG 动画比卡片大 —— 卡片自身裁切到圆角内（生产站行为），
@@ -258,37 +262,36 @@ header.topbar,
 .focus-dock,
 .self-grade-bar,
 .exam-mode-bar {
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  border-color: transparent !important;
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  border-color: transparent;
   -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
   backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
 }
 .pill-btn,
-.mode-btn,
 .subj-seg,
 .icon-btn,
 .tool-btn,
 .reveal-btn,
 .redo-btn,
 .scope-pill,
-.tag,
-.go {
-  border-radius: var(--r-pill) !important;
+.tag {
+  border-radius: var(--r-pill);
   border-color: transparent !important;
 }
 .pill-btn:not(.primary):not(.danger):not(.active),
 .subj-seg.active {
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
 }
 .go,
 button.go {
   /* 与主站主行动一致：蓝宝石（pearl gem-blue，与超级课表同配方） */
-  background: var(--pearl-gem-blue) !important;
-  box-shadow: var(--pearl-gem-blue-shadow) !important;
-  color: #ffffff !important;
-  border: 0 !important;
+  background: var(--pearl-gem-blue);
+  box-shadow: var(--pearl-gem-blue-shadow);
+  color: #ffffff;
+  border: 0;
+  border-radius: var(--r-pill);
 }
 button.go:hover { filter: brightness(1.04); }
 
@@ -381,22 +384,18 @@ html[data-theme="dark"] .q-tools .tool-btn.active-ok { color: #6ee7b7; }
 html[data-theme="dark"] .tag.tag-muted,
 html[data-theme="dark"] .tag.tag-score { color: var(--text-sec); }
 
-/* 排版面板等分段：轨道 L1；未接滑块的组选中项珍珠白上凸，
-   已接滑块的组（lg-slide-host）选中面由唯一蓝色滑块绘制 */
-.seg {
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  border-color: transparent !important;
-}
+/* 排版面板等分段：轨道与滑块统一由 controls.css + XZSlider 绘制；
+   未接滑块时保留 L3 选中回退 */
+.seg { border-color: transparent; }
 .seg:not(.lg-slide-host) > button.active {
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  color: var(--accent) !important;
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  color: var(--accent);
 }
 .seg.lg-slide-host > button.active {
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #ffffff !important;
+  background: transparent;
+  box-shadow: none;
+  color: #ffffff;
 }
 /* 讲义宽度/栏数快捷段（与主站 单节/全章 同一组件：ai-seg + 滑块） */
 .kb-seg { height: auto; }
@@ -405,19 +404,19 @@ html[data-theme="dark"] .tag.tag-score { color: var(--text-sec); }
 /* 讲义导航（小节范围）与自评下拉：筛选语境 → L3 珍珠胶囊，替换旧 8px 方框 */
 .bookNav select,
 .self-grade-bar select {
-  border: 0 !important;
-  border-radius: var(--r-pill) !important;
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  color: var(--text) !important;
-  font-weight: 600 !important;
-  padding: 7px 16px !important;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  color: var(--text);
+  font-weight: 600;
+  padding: 7px 16px;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
 }
 .bookNav select:hover,
-.self-grade-bar select:hover { box-shadow: var(--pearl-l3-shadow-hover) !important; }
+.self-grade-bar select:hover { box-shadow: var(--pearl-l3-shadow-hover); }
 
 /* 键盘快捷键提示：轻量 keycap 胶囊组，贴合珍珠白 L3 语言 */
 .kbd-hint {
@@ -442,13 +441,13 @@ html[data-theme="dark"] .tag.tag-score { color: var(--text-sec); }
   font-weight: 600;
   line-height: 1.35;
   color: var(--text-sec);
-  background: var(--pearl-l3-bg) !important;
-  border: 0 !important;
+  background: var(--pearl-l3-bg);
+  border: 0;
   border-radius: 7px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 html[data-theme="dark"] .kbd-hint kbd {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.3) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1px rgba(255, 255, 255, 0.10), 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 /* 整卷单题：卷子卡 → 翻页 dock → 快捷键提示 之间留呼吸间距（此前零间距贴边压影） */
@@ -463,27 +462,27 @@ html[data-theme="dark"] .kbd-hint kbd {
   position: relative;
   gap: 2px;
   padding: 2px;
-  background: var(--pearl-l1-bg) !important;
-  box-shadow: var(--pearl-l1-shadow) !important;
-  border-color: transparent !important;
-  border-radius: var(--r-pill) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+  background: var(--pearl-l1-bg);
+  box-shadow: var(--pearl-l1-shadow);
+  border-color: transparent;
+  border-radius: var(--r-pill);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .mode-switch > .mode-btn {
   position: relative;
   z-index: 1;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  border-radius: var(--r-pill) !important;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: var(--r-pill);
   font-family: inherit;
   cursor: pointer;
 }
 .mode-switch > .mode-btn.active {
-  background: transparent !important;
-  box-shadow: none !important;
-  color: #ffffff !important;
+  background: transparent;
+  box-shadow: none;
+  color: #ffffff;
 }
 
 /* L4 浮层：抽屉 / 弹窗 / 气泡 / 菜单 */
@@ -492,39 +491,46 @@ html[data-theme="dark"] .kbd-hint kbd {
 .appear-pop,
 .menu-pop,
 .sheet {
-  background: var(--pearl-l4-bg) !important;
-  box-shadow: var(--pearl-l4-shadow) !important;
-  border-color: transparent !important;
+  background: var(--pearl-l4-bg);
+  box-shadow: var(--pearl-l4-shadow);
+  border-color: transparent;
   -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(170%);
   backdrop-filter: blur(var(--glass-blur-lg)) saturate(170%);
 }
 
-/* 焦点环与宿主一致 */
+/* 焦点环与宿主一致；按钮/选择器需压过 controls 中更高权重的阴影状态 */
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: none !important;
+  outline: none;
+}
+button:focus-visible,
+select:focus-visible {
   box-shadow: var(--xz-focus-ring) !important;
+}
+input:focus-visible,
+textarea:focus-visible {
+  box-shadow: var(--xz-focus-ring);
 }
 
 /* 顶栏 / 侧边导航（独立打开时用；嵌入态被去框化隐藏） */
 html body header.topbar {
-  background: var(--header-bg) !important;
+  background: var(--header-bg);
   -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
   backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
-  border-bottom: 1px solid var(--border) !important;
+  border-bottom: 1px solid var(--border);
 }
 html body aside.app-rail {
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
   -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
   backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
 }
 html body .rail-nav .rail-link.active {
-  background: var(--accent-soft) !important;
-  color: var(--accent) !important;
-  box-shadow: inset 0 0 0 1px var(--accent-border) !important;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
 }
 
 /* =========================================================
@@ -533,14 +539,14 @@ html body .rail-nav .rail-link.active {
 
 /* L0 画布：iframe 自身不铺底色，由宿主画布接管 */
 html.sd-embedded,
-html.sd-embedded body { background: transparent !important; overflow: hidden !important; }
+html.sd-embedded body { background: transparent; overflow: hidden; }
 
 /* 滚动链：嵌入态必须允许滚动传给宿主 */
 html.sd-embedded,
-html.sd-embedded body { overscroll-behavior: auto !important; }
+html.sd-embedded body { overscroll-behavior: auto; }
 html.sd-embedded .rail-tree,
 html.sd-embedded .sheet-grid-wrap,
-html.sd-embedded .modal-body { overscroll-behavior: auto !important; }
+html.sd-embedded .modal-body { overscroll-behavior: auto; }
 
 /* 字阶对齐宿主（宿主 body 14px）；仅收敛默认档 */
 html.sd-embedded[data-size="md"] {
@@ -564,23 +570,23 @@ html.sd-embedded #appearBtn,
 html.sd-embedded #appearBody .pref-theme,
 html.sd-embedded #appearBody .pref-size,
 html.sd-embedded #appearBody .pref-global {
-  display: none !important;
+  display: none;
 }
 
 /* 抽屉：未打开时 display:none，避免视口外节点在宿主页右侧露黑框 */
-html.sd-embedded .side-drawer:not(.open) { display: none !important; }
-html.sd-embedded .side-drawer.open { display: flex !important; max-width: 100% !important; }
-html.sd-embedded .side-drawer.kb-quick-drawer.open { width: min(460px, 100%) !important; }
+html.sd-embedded .side-drawer:not(.open) { display: none; }
+html.sd-embedded .side-drawer.open { display: flex; max-width: 100%; }
+html.sd-embedded .side-drawer.kb-quick-drawer.open { width: min(460px, 100%); }
 html.sd-embedded .workspace { min-height: 0; display: block; }
 html.sd-embedded main.main-stage {
   width: 100%;
   max-width: var(--doc-max);
   margin: 0 auto;
-  padding: 4px 2px 24px !important;
+  padding: 4px 2px 24px;
 }
 html.sd-embedded body.focus-narrow main.main-stage { max-width: 920px; }
-/* 宽度属性与嵌入标记同在根元素 —— 用同根条件切换（不再用后代选择器） */
-html.sd-embedded[data-kbwidth="wide"] main.main-stage { max-width: 1320px; }
+/* 宽度属性与嵌入标记同在根元素；档位尺寸与 sd-core 共用根变量 */
+html.sd-embedded[data-kbwidth="wide"] main.main-stage { max-width: var(--kb-stage-wide); }
 html.sd-embedded[data-kbwidth="full"] main.main-stage { max-width: 100%; }
 html.sd-embedded .home { max-width: none; }
 
@@ -589,18 +595,18 @@ html.sd-embedded .focus-stage.is-split-viewport { height: auto; min-height: 0; }
 html.sd-embedded .focus-stage.is-split-viewport .split-pane { height: auto; max-height: none; overflow: visible; }
 /* 双栏侧栏跟随正文：同根条件（data-kblayout 在根元素上） */
 html.sd-embedded[data-kblayout="dual"] .reading-side {
-  position: static !important;
-  max-height: none !important;
-  overflow: visible !important;
-  padding-right: 0 !important;
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
 }
-html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); padding: 4px 2px 24px !important; }
+html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); padding: 4px 2px 24px; }
 
 /* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 html.sd-embedded .toast { top: 14px; }
 
 /* 整卷模式条随内容滚动（非吸顶），背景是静止画布 —— 不加模糊（滚动性能） */
-.exam-mode-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.exam-mode-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* 筛选与排序浮层不加灰色遮罩（需要看着题列表调整条件）；答题卡等其他浮层仍正常压暗 */
 #backdrop.no-dim { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -617,14 +623,14 @@ html.sd-embedded .toast { top: 14px; }
 
 /* 理由输入框：占位文字离左边太近（sd-core 的 6px 4px 是搜索框内嵌场景） */
 .q-card.is-paper-item .reason-input,
-.reason-input { padding: 10px 16px !important; }
+.reason-input { padding: 10px 16px; }
 
 @media (max-width: 900px) {
-  html.sd-embedded main.main-stage { padding: 4px 0 20px !important; }
+  html.sd-embedded main.main-stage { padding: 4px 0 20px; }
   html.sd-embedded .toast { top: 10px; }
 }
 @media (max-width: 600px) {
-  html.sd-embedded main.main-stage { padding: 2px 0 16px !important; }
+  html.sd-embedded main.main-stage { padding: 2px 0 16px; }
 }
 
 

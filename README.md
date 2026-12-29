@@ -85,6 +85,7 @@
 - **嵌入自习室**：`sd-theme-bridge.css` 只做主题别名、材质映射（引用 `--pearl-*`）与嵌入布局/滚动协调，不自创色号、不重复定义 token。
 - **静态校验**：`node docs/glass/check.mjs gate out.json`（要求：共享样式零 `!important`、`!important` 总数 < 4971、双入口三件套同版本、`data-glass` 标记存在、缓存名已更新、无 `kb-mini-seg` / `#studyPage .search-box` 旧覆盖）。
 - **第二轮 CSS 规则检查**：`node docs/glass/css-rules-check.mjs`（默认输出 JSON 报告；`--strict` 有违规退出 1；`--baseline <json>` / `--max-important N` 可覆盖预算；检查逐文件 `!important`、共享文件零强制、未定义 `--pearl-*` / 旧 `--pearl-l2-inner-*`、宽泛 `.toolbar input`、新 `@layer`、页面/弹窗专属材质覆盖与 `data-glass` 字面量）。组件归属与运行时待采集项见 `docs/glass/css-component-inventory.md`（静态清单，不等于运行时覆盖）。
+- **第二轮清理结果**：10 份 CSS `!important` 4944 → 约 2600（≤3000 目标达成；`pearl.css`/`controls.css` 0，`legacyInner` 0；仍保留 21 条基线存量规则：宽泛 toolbar input 10 + 页面/弹窗专属材质 11）。移动端 AI 顶栏（≤760px）在 `page-ai.css` 末尾统一为贴紧全局顶栏的整宽轻量吸顶、去内部多余分割线并对齐内容边距，**不改动任何胶囊按钮的材质、圆角、阴影、尺寸与交互**。
 - **拆分脚本**：`tools/split-studydesk.mjs` 的入口模板已同步共享三件套与版本号；禁止对拆分后的源码直接重拆。
 
 ---
@@ -148,11 +149,18 @@ xiaowu-zhili/
 ### 1. 前端（Cloudflare Pages）
 
 - Pages 项目 `frontend-code-for-the-school-administration` 已绑定本仓库，生产分支 `main`，构建输出目录 `/frontend`，自定义域名 `messageweb.xyz`
-- 发版提醒（T4 内容哈希版本化）：改完前端资源后运行 `node tools/sync-web-assets.mjs`（CI/自检可用 `--check` 仅校验）。脚本以 `tools/web-assets.manifest.json` 为单一清单，按每个文件内容 sha256 前 8 位写入 `?v=<hash>`（未改文件 URL 不变，复用旧缓存），并回写两个入口 HTML、`index.html` 内联懒加载映射（`window.__XZ_LAZY_ASSETS`，`app.js` 不内嵌分包哈希，只改懒加载文件时 `app.js` URL 不变）与 `sw.js` 的 `CACHE_NAME` / `CORE_ASSETS` / `OPTIONAL_ASSETS`；任一预缓存 URL 变化时缓存序号自动 +1
+- 发版提醒（T4 内容哈希版本化）：改完前端资源后运行 `node tools/sync-web-assets.mjs`（CI/自检可用 `--check` 仅校验）。脚本以 `tools/web-assets.manifest.json` 为单一清单，按每个文件内容 sha256 前 8 位写入 `?v=<hash>`（未改文件 URL 不变，复用旧缓存），并回写两个入口 HTML、`index.html` 内联懒加载映射（`window.__XZ_LAZY_ASSETS`，`app.js` 不内嵌分包哈希，只改懒加载文件时 `app.js` URL 不变）与 `sw.js` 的 `CACHE_NAME` / `CORE_ASSETS` / `OPTIONAL_ASSETS`；发布摘要同时覆盖入口 HTML 回写后的最终字节、无版本清单与 `manifest.watch` 文件，任一变化缓存序号自动 +1（重复运行幂等）
 - 按需加载分包：JS `app-tools.js` / `app-sched-ui.js` / `app-schools.js`（首次进入对应功能时加载）；CSS `page-ai.css` / `page-knowledge.css` / `page-schedule.css` / `page-admin.css`（进入对应页面时加载，未就绪先隐藏页面再揭示）；`page-misc.css`（首页/通知/待办/自习室/工具页共用）随主入口加载。`style.css` 仅保留基础/共享/跨页规则
 - 首页摘要（T2c，默认开启）：首屏只请求 `POST /api/sync/home`，通知/待办完整列表在进入对应页面、搜索或 AI 操作时按需加载；`/?home_summary=0` 或 `localStorage.setItem("xz_home_summary","0")` 可关闭回退旧 `/api/sync/boot`；旧后端 404/405/501 时本会话自动回退一次。若 `partial` 标明部分区块失败：首次失败显示占位与重试（不把未知写成 0/暂无），有上次有效值时保留旧值并提示「待更新」
 - 页面样式按需加载失败或 2.5s 超时会移除失效 `<link>`、重置状态并提示，再次进入可重试；打开制度原文弹窗会显式准备 `page-knowledge.css`
-- 自习室启动与数据：`studydesk/index.html` 内联启动清单（`#sd-boot-manifest`，约 1.2KB gzip，正常路径不再等待 `data/subjects/index.json` 请求）；单科文件 `data/subjects/<id>.<hash>.js` 按最终字节哈希并保留上一代供旧标签页过渡；轻量目录 `data/catalog/assets/<id>.<hash>.json`（`tools/split-subjects.mjs` 生成，独立 `assets/` 只放哈希文件便于整目录长缓存；应用暂未消费，为第二阶段总览独立于整科预留入口）；加载占位 2s 后提示具体阶段、8s 后给出重试/回到总览，致命失败经 `sd-fatal` 展示错误页（不进入正常 ready）；`sw.js` 对哈希目录 JSON / 分科 JS 缓存优先，对无版本清单先用缓存并后台刷新。`frontend/_headers` 只对内容哈希文件设一年 immutable，固定名 `index.json` / 入口保持可重新验证
+- 自习室启动与数据（任务 1～3）：
+  - `studydesk/index.html` 内联启动清单 `#sd-boot-manifest`（约 2.3KB gzip，正常路径不请求 `data/subjects/index.json`），每科含 `path/hash/catalog/kb/search/papers/hasKb/questions` 等元数据（`tools/split-subjects.mjs` 生成，幂等；保留上一代文件供旧标签页过渡）。
+  - **总览只取目录**：`data/catalog/assets/<id>.<hash>.json`（独立 `assets/` 只放哈希文件，整目录长缓存；含章节/讲义小节/整卷映射、题目 `id/chapter/type/a` 最小判题信息与 `topicCounts`，不含题干/选项/解析/正文）；新用户进入只加载当前科目录并直接渲染总览与统计（缺判题信息显示「待计算」，不写 0）；宿主工具条 `hasKb/paperCount/totalQuestions/searchKind` 来自清单元数据，不依赖整科；总览切科只取目录。点击章节/开始刷题/整卷/错题在**同一次点击**内按需加载后续数据后到达目标，失败保留原画面可重试。
+  - **讲义按章分包**：`data/kb/<id>.<chapterId>.<hash8>.json`（物理 6 / Java 14 / 数据库 11 = 31 章）；直接恢复讲义只请求「清单 + 当前科目录 + 目标章」，不请求题库/其他章/搜索索引；跨章导航按需加载缺失章并缓存，迟到响应不覆盖新选择；讲义页不加载题库也可阅读/记笔记/标学完，自测题点击后再懒加载题库，练习计数取自目录。
+  - **题库按需**：`data/subjects/<id>.<hash>.js` 仅含题库/元数据（有讲义学科已剥离讲义正文，保留轻量大纲）；进入分章练习/整卷/错题/继续练习时才加载当前科题库（P1 题块级拆分尚未实施，题库仍为整科单文件）。
+  - **搜索索引按需**：`data/search/<id>.<hash8>.json`（15 科，含完整原搜索字段）；首次在讲义/题库输入搜索词时加载当前科索引，未就绪显示加载中、不误报 0 结果；命中结果与原全文检索一致，点击讲义命中按需加载目标章。索引体积较大（物理/Java/数据库约 414/494/488KB gzip），仅在搜索时获取。
+  - 加载占位 2s 后更新具体阶段、8s 后给出重试/回到总览；致命失败经 `sd-fatal` 展示错误页（不进入正常 ready）；目标脚本/KB 章/搜索索引 404 时每页面至多拉取一次 `subjects/index.json`，版本不同则替换清单重试一次。
+  - `sw.js` 对 `?v=` 与内容哈希文件（分科 JS、目录、KB 章、搜索索引）缓存优先，对无版本清单/外壳先用缓存并后台刷新；所有缓存写入纳入生命周期且吞掉配额错误，核心预缓存失败保留旧版接管；`frontend/_headers` 仅对 `/studydesk/data/{catalog/assets,kb,search}/*` 与哈希分科 JS 设一年 immutable，固定名 `index.json`/入口保持可重新验证；主站自习室入口悬停/聚焦/触摸时仅预热入口 HTML 与 `catalog/index.json`（跳过 save-data/离线，不预取整科）
 - 自习室同步保护（任务 0）：`sd-host.js` 在读取本地进度前校验归属 / rev / 校验和；无有效本地副本强制完整 GET（不依赖 304），恢复失败保留原记录与 verified 并阻止默认 PUT / 退出 flush；仅真实用户修改才置脏并防抖上传；离线修改按账号保存 pending，恢复后与远端合并；冲突保留本地与远端两份、有限次重试后冻结自动推送；切账号 / 登出使迟到响应失效。`PUT /api/study/sync` 改为按 `user_id + base_rev` 原子条件更新 / 首次仅 `INSERT ... ON CONFLICT DO NOTHING`，受影响行数为 0 时返回 `{conflict:true, rev, records, updated_at}`
 - `config.js` 中 `API_BASE` 指向后端：`https://api.messageweb.xyz/api`
 

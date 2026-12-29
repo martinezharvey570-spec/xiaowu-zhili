@@ -39,12 +39,12 @@ html.dark body.on-ai-page #messages .md-content .md-ico-map-pin, html.dark body.
 }
 #askSubmitBtn { transition: background .18s ease, color .18s ease, transform .15s ease; }
 #askSubmitBtn.is-idle {
-  background: #e9eef6 !important;
-  color: #64748b !important;
-  border: 0 !important;
-  box-shadow: none !important;
+  background: #e9eef6;
+  color: #64748b;
+  border: 0;
+  box-shadow: none;
 }
-html.dark #askSubmitBtn.is-idle { background: rgba(255, 255, 255, .10) !important; color: #94a3b8 !important; }
+html.dark #askSubmitBtn.is-idle { background: rgba(255, 255, 255, .10); color: #94a3b8; }
 body.on-ai-page .ask #askSubmitBtn.is-idle { cursor: default; }
 body.on-ai-page .ask #askSubmitBtn:not(.is-idle):not(.is-stop) {
   background: #155EEF !important;
@@ -54,19 +54,19 @@ body.on-ai-page .ask #askSubmitBtn:not(.is-idle):not(.is-stop) {
   cursor: pointer;
 }
 body.on-ai-page .ask #askSubmitBtn:not(.is-idle):not(.is-stop):hover { background: #124fd4 !important; }
-body.on-ai-page .ask #askSubmitBtn.is-idle { border: 0 !important; }
+body.on-ai-page .ask #askSubmitBtn.is-idle { border: 0; }
 #aiSchoolBtn:hover {
   transform: translateY(-1px);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.9), 0 5px 14px rgba(21, 94, 239, 0.16) !important;
 }
 #schoolDialog .school-search-wrap input {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
 }
 #schoolDialog .school-search-wrap input:focus {
   backdrop-filter: none !important;
@@ -166,7 +166,7 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai img, body.on-ai-p
   max-width: 100%;
   height: auto;
 }
-body.on-ai-page #messages .bubble-wrap.msg-ai > .welcome-bubble .welcome-bubble-head p { color: var(--muted) !important; }
+body.on-ai-page #messages .bubble-wrap.msg-ai > .welcome-bubble .welcome-bubble-head p { color: var(--muted); }
 body.on-ai-page #messages > .bubble-wrap.msg-ai > .bubble.msg-ai :where(p, ul, ol, blockquote, table, pre, img, svg, video) {
   max-width: 100%;
 }
@@ -199,7 +199,7 @@ body.on-ai-page #messages > .bubble-wrap.msg-ai > .bubble.msg-ai .ai-reasoning {
 }
 body.on-ai-page #messages > .bubble-wrap.msg-ai > .welcome-bubble .welcome-bubble-head p {
   font-size: 13px;
-  color: var(--muted) !important;
+  color: var(--muted);
   margin: 0 0 12px !important;
 }
 body.on-ai-page #messages .welcome-item:hover {
@@ -229,10 +229,10 @@ body.on-ai-page #messages .welcome-foot {
   color: var(--blue);
   white-space: normal;
   overflow-wrap: anywhere;
-  border: 0 !important;
+  border: 0;
   background: rgba(226, 232, 240, 0.42) !important;
-  backdrop-filter: blur(14px) saturate(175%) !important;
-  -webkit-backdrop-filter: blur(14px) saturate(175%) !important;
+  backdrop-filter: blur(14px) saturate(175%);
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
   box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.86) !important;
 }
 body.on-ai-page #messages .welcome-foot .ico {
@@ -244,16 +244,16 @@ html.dark body.on-ai-page #messages .welcome-foot {
   background: rgba(15, 23, 42, 0.52) !important;
   box-shadow: inset 0 1.5px 4px rgba(0, 0, 0, 0.36) !important;
 }
-#scrollBottomBtn { background-clip: padding-box !important; -webkit-background-clip: padding-box !important; }
+#scrollBottomBtn { background-clip: padding-box; -webkit-background-clip: padding-box; }
 body.on-ai-page .ask #askSubmitBtn.is-idle {
-  background: rgba(15, 23, 42, 0.07) !important;
-  color: #334155 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+  background: rgba(15, 23, 42, 0.07);
+  color: #334155;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 html.dark body.on-ai-page .ask #askSubmitBtn.is-idle {
-  background: rgba(255, 255, 255, 0.14) !important;
-  color: #e2e8f0 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  background: rgba(255, 255, 255, 0.14);
+  color: #e2e8f0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 body.on-ai-page #aiPage .chat-topbar, body.on-ai-page #aiPage .ai-options, body.on-ai-page #aiPage .suggestions-bar {
   border-bottom: 1px solid rgba(15, 23, 42, 0.055) !important;
@@ -263,9 +263,9 @@ html.dark body.on-ai-page #aiPage .chat-topbar, html.dark body.on-ai-page #aiPag
   border-bottom-color: rgba(255, 255, 255, 0.07) !important;
 }
 body.on-ai-page #messages > .bubble-wrap.msg-ai > .msg-meta {
-  align-self: flex-start !important;
-  justify-content: flex-start !important;
-  flex-direction: row !important;
+  align-self: flex-start;
+  justify-content: flex-start;
+  flex-direction: row;
 }
 body.on-ai-page #messages > .bubble-wrap.msg-user, body.on-ai-page #messages > .bubble-wrap.user {
   display: flex !important;
@@ -325,12 +325,12 @@ body.on-ai-page #messages .ai-sources > b {
   gap: 5px !important;
 }
 #scrollBottomBtn, #scrollBottomBtn:hover, #scrollBottomBtn:focus, #scrollBottomBtn:focus-visible, #scrollBottomBtn:active {
-  color: var(--blue) !important;
+  color: var(--blue);
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 245, 255, 0.90) 100%) !important;
   backdrop-filter: blur(24px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-  border: 0 !important;
-  border-radius: 999px !important;
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border: 0;
+  border-radius: 999px;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 0 0 1px rgba(37, 99, 235, 0.22), 0 10px 26px -6px rgba(15, 23, 42, 0.16) !important;
 }
 html.dark #scrollBottomBtn, html.dark #scrollBottomBtn:hover, html.dark #scrollBottomBtn:focus, html.dark #scrollBottomBtn:active {
@@ -462,90 +462,90 @@ html.dark #messages .bubble-tools button.ai-meta-toggle.is-medium {
   flex-shrink: 0;
 }
 body.on-ai-page #aiPage .suggestions-bar, #aiPage .suggestions-bar {
-  display: flex !important;
-  flex-direction: row !important;
-  flex-wrap: nowrap !important;
-  align-items: center !important;
-  gap: 8px !important;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
   padding-top: 6px !important;
   padding-bottom: 6px !important;
-  min-height: 46px !important;
+  min-height: 46px;
 }
 body.on-ai-page #aiPage .suggestions-label, #aiPage .suggestions-label {
-  display: inline-flex !important;
-  align-items: center !important;
-  height: 32px !important;
-  margin: 0 !important;
-  padding: 0 2px !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
-  color: var(--muted) !important;
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--muted);
 }
 body.on-ai-page #aiPage .suggestions button, #aiPage .suggestions button {
-  margin: 0 !important;
-  height: 32px !important;
-  min-height: 32px !important;
-  line-height: 1 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  white-space: nowrap !important;
-  flex-shrink: 0 !important;
+  margin: 0;
+  height: 32px;
+  min-height: 32px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 body.on-ai-page #aiPage .sug-nav-btn, #aiPage .sug-nav-btn {
-  align-self: center !important;
-  flex-shrink: 0 !important;
-  margin: 0 !important;
+  align-self: center;
+  flex-shrink: 0;
+  margin: 0;
 }
 #aiPage #askAttachBtn {
   width: 36px !important;
   height: 36px !important;
-  min-width: 36px !important;
-  max-width: 36px !important;
-  min-height: 36px !important;
-  max-height: 36px !important;
-  padding: 0 !important;
-  aspect-ratio: 1 / 1 !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  min-width: 36px;
+  max-width: 36px;
+  min-height: 36px;
+  max-height: 36px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 36px !important;
-  box-sizing: border-box !important;
+  box-sizing: border-box;
 }
 #aiPage .sug-nav-btn, body.on-ai-page #aiPage .sug-nav-btn {
-  width: 28px !important;
-  height: 28px !important;
-  min-width: 28px !important;
-  max-width: 28px !important;
-  min-height: 28px !important;
-  max-height: 28px !important;
-  padding: 0 !important;
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  max-width: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0;
   border-radius: 50% !important;
-  aspect-ratio: 1 / 1 !important;
-  flex: 0 0 28px !important;
+  aspect-ratio: 1 / 1;
+  flex: 0 0 28px;
 }
 #aiPage .chat-top-actions button:not(.primary):not(.danger) {
   backdrop-filter: blur(20px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(185%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
 }
 #messages .welcome-foot { border-radius: var(--r-pill) !important; color: var(--ink-secondary) !important; }
 #aiPage #askAttachBtn, #aiPage .ask-plus-btn {
   border-radius: 50% !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--ink-secondary) !important;
-  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease !important;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
 }
 #aiPage #askAttachBtn:hover, #aiPage .ask-plus-btn:hover {
   background: rgba(15, 23, 42, 0.06) !important;
   color: var(--ink) !important;
 }
 html.dark #aiPage #askAttachBtn, html.dark #aiPage .ask-plus-btn {
-  background: transparent !important;
-  box-shadow: none !important;
+  background: transparent;
+  box-shadow: none;
   color: #cbd5e1 !important;
 }
 html.dark #aiPage #askAttachBtn:hover, html.dark #aiPage .ask-plus-btn:hover {
@@ -553,17 +553,17 @@ html.dark #aiPage #askAttachBtn:hover, html.dark #aiPage .ask-plus-btn:hover {
   color: #ffffff !important;
 }
 #aiPage #askSubmitBtn.is-idle {
-  border-radius: 50% !important;
-  border: 0 !important;
+  border-radius: 50%;
+  border: 0;
   background: rgba(15, 23, 42, 0.075) !important;
   box-shadow: none !important;
   color: var(--muted) !important;
-  opacity: 0.72 !important;
+  opacity: 0.72;
 }
 #aiPage #askSubmitBtn.is-idle:hover { background: rgba(15, 23, 42, 0.11) !important; opacity: 0.9 !important; }
 html.dark #aiPage #askSubmitBtn.is-idle {
   background: rgba(255, 255, 255, 0.11) !important;
-  box-shadow: none !important;
+  box-shadow: none;
   color: #94a3b8 !important;
 }
 body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai .md-table-wrap, #messages .bubble.msg-ai .md-table-wrap {
@@ -669,7 +669,7 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai tbody tr:last-chi
   font-size: 12.5px !important;
   font-weight: 600 !important;
 }
-#aiOptionsBar .ai-seg .ai-seg-btn.active { color: #ffffff !important; }
+#aiOptionsBar .ai-seg .ai-seg-btn.active { color: #ffffff; }
 #askForm.ask { position: relative; }
 #askForm.ask #aiSlashMenu .ai-slash-item {
   width: 100% !important;
@@ -764,13 +764,13 @@ html.dark #messages .followup-box:not(.knowledge-ref-box) .followup-chips button
 }
 body.on-ai-page #messages .welcome-bubble-head p {
   font-size: 12px !important;
-  margin-bottom: 9px !important;
-  line-height: 1.5 !important;
+  margin-bottom: 9px;
+  line-height: 1.5;
 }
 body.on-ai-page #messages .welcome-item b { font-size: 12px !important; }
-body.on-ai-page #messages .welcome-item small { font-size: 10.5px !important; line-height: 1.3 !important; }
+body.on-ai-page #messages .welcome-item small { font-size: 10.5px; line-height: 1.3 !important; }
 body.on-ai-page #messages .welcome-foot {
-  font-size: 11px !important;
+  font-size: 11px;
   padding: 6px 10px !important;
   border-radius: 11px !important;
 }
@@ -932,11 +932,11 @@ html.dark #askForm #askAttachPreview .ask-att-del {
 }
 #askAttachPop .ask-attach-opt, #askForm.ask #askAttachPop .ask-attach-opt {
   border-radius: var(--r-pill, 999px) !important;
-  padding: 9px 14px !important;
-  border: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease, color 0.14s ease !important;
+  padding: 9px 14px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  transition: background 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease, color 0.14s ease;
 }
 #askAttachPop .ask-attach-opt:hover, #askAttachPop .ask-attach-opt:focus-visible, #askForm.ask #askAttachPop .ask-attach-opt:hover, #askForm.ask #askAttachPop .ask-attach-opt:focus-visible, html.dark #askAttachPop .ask-attach-opt:hover, html.dark #askAttachPop .ask-attach-opt:focus-visible, html.dark #askForm.ask #askAttachPop .ask-attach-opt:hover, html.dark #askForm.ask #askAttachPop .ask-attach-opt:focus-visible {
   background: var(--pearl-l1-bg) !important;
@@ -970,6 +970,66 @@ html.dark #askForm #askAttachPreview .ask-att-del {
 #askForm.ask #aiSlashMenu .ai-slash-item:active, html.dark #askForm.ask #aiSlashMenu .ai-slash-item:active {
   transform: scale(0.985) !important;
 }
-body.on-ai-page #askForm .ask-input-wrap { align-items: stretch !important; }
+body.on-ai-page #askForm .ask-input-wrap { align-items: stretch; }
 #aiHeaderGroup { display: contents; }
 #aiMobileStatus { display: none; }
+
+/* ============================================================================
+   手机端 AI 顶栏视觉精修（≤760px）：贴紧全局顶栏的整宽轻量吸顶 + 对齐整理
+   约束：保留原有全部胶囊按钮效果（四点操作圆钮、模式分段、高校胶囊、状态胶囊、
+        全局搜索/主题/头像圆钮的材质、圆角、阴影、尺寸与交互均不改动）
+   ============================================================================ */
+@media (max-width: 760px) {
+  body.on-ai-page #aiPage #aiHeaderGroup {
+    margin: -14px -14px 0;
+    padding-inline: 16px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(251, 252, 255, 0.91) 100%) !important;
+    backdrop-filter: blur(22px) saturate(150%) !important;
+    -webkit-backdrop-filter: blur(22px) saturate(150%) !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 5px 14px -14px rgba(15, 23, 42, 0.22);
+  }
+  html.dark body.on-ai-page #aiPage #aiHeaderGroup {
+    background: linear-gradient(180deg, rgba(15, 20, 32, 0.95) 0%, rgba(10, 14, 24, 0.91) 100%) !important;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px -18px rgba(0, 0, 0, 0.8);
+  }
+
+  /* 只调整顶行与选项行的留白/对齐：按钮外观、尺寸、光影全部沿用原样式 */
+  body.on-ai-page #aiPage #aiHeaderGroup .chat-topbar {
+    align-items: center;
+    padding: 8px 0 4px !important;
+    gap: 8px !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+  }
+  #aiPage #aiHeaderGroup .chatintro { gap: 7px; }
+  #aiPage #aiHeaderGroup .chatintro-title-row { align-items: center; gap: 6px; }
+  #aiPage #aiHeaderGroup .chatintro-title-row h1 {
+    font-size: 15px !important;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+  }
+
+  body.on-ai-page #aiPage #aiHeaderGroup #aiOptionsBar {
+    padding: 4px 0 9px !important;
+    gap: 8px !important;
+    border-bottom: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  /* 高校选择仅贴右对齐，不改胶囊本身 */
+  #aiHeaderGroup #aiOptionsBar .ai-seg-group:has(#aiSchoolBtn) {
+    justify-content: flex-end;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* 热门提问条与顶栏内容左右对齐（16px），弱化边界；内部按钮/标签外观不变 */
+  body.on-ai-page #aiPage .suggestions-bar {
+    margin-inline: -14px;
+    padding: 6px 16px !important;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.055) !important;
+    background: transparent !important;
+  }
+}

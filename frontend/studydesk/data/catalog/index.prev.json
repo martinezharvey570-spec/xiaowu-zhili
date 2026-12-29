@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "version": "125f5f8102",
+  "count": 15,
+  "subjects": [
+    {
+      "id": "phys_c2",
+      "name": "大学物理",
+      "hash": "05338cff",
+      "path": "data/catalog/assets/phys_c2.05338cff.json",
+      "bytes": 37748
+    },
+    {
+      "id": "gs",
+      "name": "高数",
+      "hash": "c5812621",
+      "path": "data/catalog/assets/gs.c5812621.json",
+      "bytes": 11711
+    },
+    {
+      "id": "xd",
+      "name": "线代",
+      "hash": "e3faff88",
+      "path": "data/catalog/assets/xd.e3faff88.json",
+      "bytes": 7486
+    },
+    {
+      "id": "gl",
+      "name": "概率论",
+      "hash": "e39b7a6c",
+      "path": "data/catalog/assets/gl.e39b7a6c.json",
+      "bytes": 2687
+    },
+    {
+      "id": "java",
+      "name": "Java",
+      "hash": "15da42da",
+      "path": "data/catalog/assets/java.15da42da.json",
+      "bytes": 73687
+    },
+    {
+      "id": "db",
+      "name": "数据库",
+      "hash": "8e338e12",
+      "path": "data/catalog/assets/db.8e338e12.json",
+      "bytes": 45689
+    },
+    {
+      "id": "xdhy",
+      "name": "现代汉语",
+      "hash": "64b003cb",
+      "path": "data/catalog/assets/xdhy.64b003cb.json",
+      "bytes": 2974
+    },
+    {
+      "id": "xlx",
+      "name": "心理学",
+      "hash": "519e4ba5",
+      "path": "data/catalog/assets/xlx.519e4ba5.json",
+      "bytes": 2811
+    },
+    {
+      "id": "kg",
+      "name": "考古",
+      "hash": "ee6c0e0d",
+      "path": "data/catalog/assets/kg.ee6c0e0d.json",
+      "bytes": 3941
+    },
+    {
+      "id": "wl",
+      "name": "文旅",
+      "hash": "9dc8112a",
+      "path": "data/catalog/assets/wl.9dc8112a.json",
+      "bytes": 977
+    },
+    {
+      "id": "my",
+      "name": "马原",
+      "hash": "68775812",
+      "path": "data/catalog/assets/my.68775812.json",
+      "bytes": 2133
+    },
+    {
+      "id": "mg",
+      "name": "毛概",
+      "hash": "5ff2720a",
+      "path": "data/catalog/assets/mg.5ff2720a.json",
+      "bytes": 26407
+    },
+    {
+      "id": "sxdd",
+      "name": "思政",
+      "hash": "f8eb14f9",
+      "path": "data/catalog/assets/sxdd.f8eb14f9.json",
+      "bytes": 39187
+    },
+    {
+      "id": "jds",
+      "name": "近代史",
+      "hash": "64e2245a",
+      "path": "data/catalog/assets/jds.64e2245a.json",
+      "bytes": 32569
+    },
+    {
+      "id": "kx",
+      "name": "跨学科",
+      "hash": "166fa010",
+      "path": "data/catalog/assets/kx.166fa010.json",
+      "bytes": 2288
+    }
+  ]
+}

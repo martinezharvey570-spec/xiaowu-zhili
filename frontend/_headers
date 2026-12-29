@@ -51,6 +51,13 @@
 /studydesk/data/catalog/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# T3 讲义按章与搜索索引：目录内只放内容哈希文件（不可变）；固定清单留在各自父级/目录索引中
+/studydesk/data/kb/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/studydesk/data/search/*
+  Cache-Control: public, max-age=31536000, immutable
+
 /config.js
   Cache-Control: public, max-age=31536000, immutable
 

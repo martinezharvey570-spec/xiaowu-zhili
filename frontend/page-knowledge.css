@@ -57,8 +57,8 @@
   line-height: 1.4;
   letter-spacing: 0.01em;
 }
-#docDialog .doc-paper, #docDialog .doc-paper .doc-p { font-weight: 500 !important; }
-#docDialog .doc-reader-progress { height: 3px !important; }
+#docDialog .doc-paper, #docDialog .doc-paper .doc-p { font-weight: 500; }
+#docDialog .doc-reader-progress { height: 3px; }
 #knowledgePills .pill {
   font-size: 13px;
   font-weight: 600;
@@ -71,10 +71,10 @@ html.dark #knowledgePills .pill.active {
 }
 html.dark #knowledgeGrid .knowledge-card { border-bottom-color: var(--line) !important; }
 #knowledgeGrid .knowledge-card h4 {
-  font-family: var(--doc-title-serif) !important;
-  font-size: 16.5px !important;
-  font-weight: 700 !important;
-  color: #111111 !important;
+  font-family: var(--doc-title-serif);
+  font-size: 16.5px;
+  font-weight: 700;
+  color: #111111;
   letter-spacing: 0.01em;
 }
 #knowledgeGrid .knowledge-card:hover h4 { color: var(--gov-red) !important; }
@@ -90,9 +90,9 @@ html.dark #knowledgeGrid .knowledge-card p { color: #cbd5e1; }
 #knowledgeGrid .knowledge-card .tag, #docDialog .doc-dialog-badges .tag {
   /* 部门/分类标签：蓝宝石 tint（原红底 gov-red 观感与全站宝石语言不统一） */
   background: var(--pearl-tint-blue-bg) !important;
-  color: var(--blue) !important;
-  border: 0 !important;
-  box-shadow: var(--pearl-tint-blue-shadow) !important;
+  color: var(--blue);
+  border: 0;
+  box-shadow: var(--pearl-tint-blue-shadow);
   font-weight: 600;
 }
 #docDialog .doc-mobile-hero-meta .tag {
@@ -107,21 +107,21 @@ html.dark #knowledgeGrid .knowledge-card .tag, html.dark #docDialog .doc-dialog-
   color: #93c5fd !important;
 }
 #knowledgeGrid .doc-index, #docDialog .doc-index {
-  border-radius: 999px !important;
-  background: #f8fafc !important;
-  border-color: #e2e8f0 !important;
-  color: #666666 !important;
+  border-radius: 999px;
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  color: #666666;
 }
 html.dark #docDialog .doc-index {
   background: rgba(255, 255, 255, .06) !important;
   border-color: var(--line) !important;
   color: #94a3b8 !important;
 }
-#docDialog #docReaderScroll { background: #f4f5f7 !important; }
+#docDialog #docReaderScroll { background: #f4f5f7; }
 html.dark #docDialog #docReaderScroll { background: #0f141c !important; }
 #docDialog #docDialogTitle, #docDialog #docMobileHeroTitle {
-  font-family: var(--doc-title-serif) !important;
-  color: #111111 !important;
+  font-family: var(--doc-title-serif);
+  color: #111111;
   letter-spacing: 0.02em;
   padding-bottom: 10px;
   border-bottom: 2px solid var(--gov-red);
@@ -131,12 +131,12 @@ html.dark #docDialog #docDialogTitle, html.dark #docDialog #docMobileHeroTitle {
   border-bottom-color: #dc4c46;
 }
 #docDialog .doc-paper {
-  background: #ffffff !important;
+  background: #ffffff;
   border: 1px solid #e2e8f0 !important;
   border-radius: 4px !important;
   box-shadow: 0 2px 14px rgba(15, 23, 42, .05) !important;
-  color: #262626 !important;
-  font-family: var(--doc-serif) !important;
+  color: #262626;
+  font-family: var(--doc-serif);
   line-height: 1.98 !important;
 }
 html.dark #docDialog .doc-paper {
@@ -210,8 +210,8 @@ dialog:not(#docDialog)::backdrop {
 }
 dialog:not(#docDialog) .dialoghead { align-items: flex-start; gap: 12px; }
 dialog:not(#docDialog) .dialoghead h2 {
-  font-size: 18px !important;
-  font-weight: 700 !important;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: -0.01em;
 }
 dialog:not(#docDialog) .dialoghead small {
@@ -225,14 +225,14 @@ dialog:not(#docDialog) .dialoghead > button[id^="close"]:hover {
   color: var(--ink) !important;
 }
 dialog:not(#docDialog) .ui-modal-msg {
-  margin: 4px 0 6px !important;
-  padding: 14px 16px !important;
+  margin: 4px 0 6px;
+  padding: 14px 16px;
   border-radius: 14px !important;
   background: #f8fafc !important;
   border: 1px solid #e2e8f0 !important;
-  color: #1e293b !important;
-  font-size: 14.5px !important;
-  line-height: 1.65 !important;
+  color: #1e293b;
+  font-size: 14.5px;
+  line-height: 1.65;
 }
 html.dark dialog:not(#docDialog) .ui-modal-msg {
   background: rgba(255, 255, 255, .05) !important;
@@ -263,20 +263,20 @@ dialog:not(#docDialog) input:focus, dialog:not(#docDialog) select:focus, dialog:
   border-color: var(--blue) !important;
   box-shadow: 0 0 0 3px rgba(21, 94, 239, .14) !important;
 }
-dialog:not(#docDialog) .actions { gap: 10px !important; margin-top: 6px !important; }
+dialog:not(#docDialog) .actions { gap: 10px; margin-top: 6px; }
 dialog:not(#docDialog) .actions button {
   min-height: 42px !important;
-  font-size: 14.5px !important;
-  font-weight: 600 !important;
-  padding: 0 18px !important;
+  font-size: 14.5px;
+  font-weight: 600;
+  padding: 0 18px;
 }
 dialog:not(#docDialog) .dialoghead button[id^="close"] {
-  width: 34px !important;
-  height: 34px !important;
-  min-height: 34px !important;
-  padding: 0 !important;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
   border-radius: 50% !important;
-  border: 0 !important;
+  border: 0;
   background: var(--surface) !important;
   color: var(--muted) !important;
   display: inline-flex;
@@ -285,19 +285,19 @@ dialog:not(#docDialog) .dialoghead button[id^="close"] {
   flex-shrink: 0;
 }
 dialog:not(#docDialog) .actions button.secondary {
-  background: #f1f5f9 !important;
-  color: #334155 !important;
-  border: 0 !important;
+  background: #f1f5f9;
+  color: #334155;
+  border: 0;
 }
 dialog:not(#docDialog) .actions button.secondary:hover { background: #e2e8f0 !important; }
 html.dark dialog:not(#docDialog) .actions button.secondary {
-  background: rgba(255, 255, 255, .10) !important;
-  color: #e2e8f0 !important;
+  background: rgba(255, 255, 255, .10);
+  color: #e2e8f0;
 }
 dialog:not(#docDialog) .actions button.primary {
   background: #155EEF !important;
-  color: #ffffff !important;
-  border: 0 !important;
+  color: #ffffff;
+  border: 0;
 }
 dialog:not(#docDialog) .actions button.danger {
   background: #dc2626 !important;
@@ -317,8 +317,8 @@ dialog:not(#docDialog) { border-radius: 20px; }
 }
 #docDialog .doc-outline {
   background: rgba(255, 255, 255, 0.72) !important;
-  backdrop-filter: blur(26px) saturate(195%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(195%) !important;
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
   border: 1px solid rgba(255, 255, 255, 0.88) !important;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 14px 36px -10px rgba(15, 23, 42, 0.09) !important;
   padding: 14px !important;
@@ -330,16 +330,16 @@ html.dark #docDialog .doc-outline {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px -8px rgba(0, 0, 0, 0.46) !important;
 }
 dialog:not(#docDialog) input:not([type="checkbox"]):not([type="radio"]), dialog:not(#docDialog) select {
-  background: rgba(226, 232, 240, 0.48) !important;
+  background: rgba(226, 232, 240, 0.48);
   backdrop-filter: blur(16px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.88) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.88);
 }
 dialog:not(#docDialog) textarea {
-  background: rgba(226, 232, 240, 0.42) !important;
-  border: 1px solid rgba(15, 23, 42, 0.08) !important;
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.06) !important;
+  background: rgba(226, 232, 240, 0.42);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.06);
 }
 html.dark dialog:not(#docDialog) input:not([type="checkbox"]):not([type="radio"]), html.dark dialog:not(#docDialog) select, html.dark dialog:not(#docDialog) textarea {
   background: rgba(15, 23, 42, 0.58) !important;
@@ -349,43 +349,43 @@ html.dark dialog:not(#docDialog) input:not([type="checkbox"]):not([type="radio"]
 #docDialog .doc-reader-bar, #docDialog .doc-reader-foot, #docDialog .doc-mobile-nav {
   background: var(--lg-surface-1) !important;
   border-color: var(--lg-border-outer) !important;
-  box-shadow: var(--lg-border-inner) !important;
+  box-shadow: var(--lg-border-inner);
 }
 dialog:not(#docDialog) .school-search-wrap input {
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 dialog:not(#docDialog) {
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 24px 60px -12px rgba(15, 23, 42, 0.24) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 24px 60px -12px rgba(15, 23, 42, 0.24);
 }
 html.dark dialog:not(#docDialog) {
   border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 26px 64px -10px rgba(0, 0, 0, 0.62) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 26px 64px -10px rgba(0, 0, 0, 0.62);
 }
 dialog:not(#docDialog) {
-  backdrop-filter: blur(28px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(185%) !important;
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
 }
 html.dark dialog:not(#docDialog) {
-  backdrop-filter: blur(28px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
 dialog:not(#docDialog) {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 248, 255, 0.92) 100%) !important;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 248, 255, 0.92) 100%);
 }
 html.dark dialog:not(#docDialog) {
-  background: linear-gradient(160deg, rgba(24, 33, 52, 0.96) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
+  background: linear-gradient(160deg, rgba(24, 33, 52, 0.96) 0%, rgba(15, 23, 42, 0.92) 100%);
 }
 dialog:not(#docDialog) .school-search-wrap input {
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
   padding: 6px 4px !important;
-  min-height: 36px !important;
+  min-height: 36px;
 }
 dialog:not(#docDialog) .school-search-wrap input:focus {
   background: transparent !important;
@@ -409,18 +409,18 @@ html.dark #knowledgeGrid .knowledge-card:hover {
 }
 #knowledgeGrid .knowledge-card h3 { color: var(--ink) !important; }
 #knowledgeGrid .kb-actions, #knowledgePage .knowledge-card-actions {
-  display: flex !important;
-  align-items: center !important;
-  gap: 10px !important;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 #knowledgeGrid .kb-top { gap: 8px !important; }
 #docBackTopBtn {
-  width: 38px !important;
-  height: 38px !important;
-  min-width: 38px !important;
-  max-width: 38px !important;
-  min-height: 38px !important;
-  max-height: 38px !important;
-  padding: 0 !important;
-  aspect-ratio: 1 / 1 !important;
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  max-width: 38px;
+  min-height: 38px;
+  max-height: 38px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
 }

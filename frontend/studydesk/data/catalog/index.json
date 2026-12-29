@@ -1,112 +1,112 @@
 {
   "schema": 1,
-  "version": "51a6211a73",
+  "version": "daae0ef930",
   "count": 15,
   "subjects": [
     {
       "id": "phys_c2",
       "name": "大学物理",
-      "hash": "02bcb28e",
-      "path": "data/catalog/assets/phys_c2.02bcb28e.json",
-      "bytes": 36120
+      "hash": "a5db080d",
+      "path": "data/catalog/assets/phys_c2.a5db080d.json",
+      "bytes": 43361
     },
     {
       "id": "gs",
       "name": "高数",
-      "hash": "d223ea0e",
-      "path": "data/catalog/assets/gs.d223ea0e.json",
-      "bytes": 11171
+      "hash": "5fe49196",
+      "path": "data/catalog/assets/gs.5fe49196.json",
+      "bytes": 11809
     },
     {
       "id": "xd",
       "name": "线代",
-      "hash": "3ffb21bc",
-      "path": "data/catalog/assets/xd.3ffb21bc.json",
-      "bytes": 7074
+      "hash": "c103d5cc",
+      "path": "data/catalog/assets/xd.c103d5cc.json",
+      "bytes": 7584
     },
     {
       "id": "gl",
       "name": "概率论",
-      "hash": "f3c0ca21",
-      "path": "data/catalog/assets/gl.f3c0ca21.json",
-      "bytes": 2563
+      "hash": "a62eae9b",
+      "path": "data/catalog/assets/gl.a62eae9b.json",
+      "bytes": 2785
     },
     {
       "id": "java",
       "name": "Java",
-      "hash": "effe8405",
-      "path": "data/catalog/assets/java.effe8405.json",
-      "bytes": 70099
+      "hash": "76a48dfb",
+      "path": "data/catalog/assets/java.76a48dfb.json",
+      "bytes": 84039
     },
     {
       "id": "db",
       "name": "数据库",
-      "hash": "e3fa6934",
-      "path": "data/catalog/assets/db.e3fa6934.json",
-      "bytes": 43589
+      "hash": "603a2761",
+      "path": "data/catalog/assets/db.603a2761.json",
+      "bytes": 46891
     },
     {
       "id": "xdhy",
       "name": "现代汉语",
-      "hash": "7eab54f2",
-      "path": "data/catalog/assets/xdhy.7eab54f2.json",
-      "bytes": 2818
+      "hash": "0e46f821",
+      "path": "data/catalog/assets/xdhy.0e46f821.json",
+      "bytes": 3074
     },
     {
       "id": "xlx",
       "name": "心理学",
-      "hash": "114284c2",
-      "path": "data/catalog/assets/xlx.114284c2.json",
-      "bytes": 2583
+      "hash": "1423d32b",
+      "path": "data/catalog/assets/xlx.1423d32b.json",
+      "bytes": 2909
     },
     {
       "id": "kg",
       "name": "考古",
-      "hash": "62cfdea6",
-      "path": "data/catalog/assets/kg.62cfdea6.json",
-      "bytes": 3929
+      "hash": "f4951343",
+      "path": "data/catalog/assets/kg.f4951343.json",
+      "bytes": 4039
     },
     {
       "id": "wl",
       "name": "文旅",
-      "hash": "08435d10",
-      "path": "data/catalog/assets/wl.08435d10.json",
-      "bytes": 870
+      "hash": "99188260",
+      "path": "data/catalog/assets/wl.99188260.json",
+      "bytes": 1074
     },
     {
       "id": "my",
       "name": "马原",
-      "hash": "8460bddf",
-      "path": "data/catalog/assets/my.8460bddf.json",
-      "bytes": 1963
+      "hash": "a4cfabcd",
+      "path": "data/catalog/assets/my.a4cfabcd.json",
+      "bytes": 2230
     },
     {
       "id": "mg",
       "name": "毛概",
-      "hash": "40b59f83",
-      "path": "data/catalog/assets/mg.40b59f83.json",
-      "bytes": 23589
+      "hash": "e4fee1ff",
+      "path": "data/catalog/assets/mg.e4fee1ff.json",
+      "bytes": 26506
     },
     {
       "id": "sxdd",
       "name": "思政",
-      "hash": "1ab18a88",
-      "path": "data/catalog/assets/sxdd.1ab18a88.json",
-      "bytes": 35001
+      "hash": "a3ba7f3c",
+      "path": "data/catalog/assets/sxdd.a3ba7f3c.json",
+      "bytes": 39288
     },
     {
       "id": "jds",
       "name": "近代史",
-      "hash": "5f099990",
-      "path": "data/catalog/assets/jds.5f099990.json",
-      "bytes": 30095
+      "hash": "a3bffc17",
+      "path": "data/catalog/assets/jds.a3bffc17.json",
+      "bytes": 32669
     },
     {
       "id": "kx",
       "name": "跨学科",
-      "hash": "4e97c09c",
-      "path": "data/catalog/assets/kx.4e97c09c.json",
-      "bytes": 2065
+      "hash": "01f69265",
+      "path": "data/catalog/assets/kx.01f69265.json",
+      "bytes": 2385
     }
   ]
 }

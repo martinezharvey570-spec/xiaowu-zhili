@@ -1213,21 +1213,30 @@
     var cur = null;
     for (var i = 0; i < subs.length; i++) if (subs[i].id === st.subjectId) { cur = subs[i]; break; }
     if (!cur) cur = subs[0] || null;
-    var hasKb = !!(cur && cur.knowledgeBase && cur.knowledgeBase.length);
+    var sid = st.subjectId || (cur && cur.id) || "";
+    /* 优先读取 sd-app 暴露的清单元数据（只加载目录/当前科为占位时也能得到工具条所需能力） */
+    var meta = null;
+    try { if (typeof window.__sdGetSubjectMeta === "function") meta = window.__sdGetSubjectMeta(sid); } catch (e) {}
+    if (!meta && cur && cur.__meta) meta = cur.__meta;
+    var hasKb = meta && typeof meta.hasKb === "boolean" ? meta.hasKb : !!(cur && cur.knowledgeBase && cur.knowledgeBase.length);
     var paperCount = 0;
-    if (cur && cur.chapters) {
+    if (meta && typeof meta.papers === "number") {
+      paperCount = meta.papers;
+    } else if (cur && cur.chapters) {
       for (var j = 0; j < cur.chapters.length; j++) {
         try { if (typeof window.isPaperChapter === "function" && window.isPaperChapter(cur.chapters[j])) paperCount++; } catch (e) {}
       }
     }
+    var totalQuestions = meta && typeof meta.questions === "number" ? meta.questions : (cur && cur.questions ? cur.questions.length : 0);
+    var subjectName = (meta && meta.name) || (cur ? cur.name : "");
     var view = st.view || "overview";
     var quiz = view === "bank" || view === "papers" || view === "wrong";
     var canResult = false;
     try { canResult = typeof window.canUsePracticeResult === "function" ? !!window.canUsePracticeResult() : false; } catch (e) {}
     var kbSide = (view === "overview" || view === "kb") && hasKb;
     return {
-      subjectId: st.subjectId || "",
-      subjectName: cur ? cur.name : "",
+      subjectId: sid,
+      subjectName: subjectName,
       view: view,
       hasKb: hasKb,
       paperCount: paperCount,
@@ -1237,9 +1246,13 @@
       kbExpandMode: st.kbExpandMode || "compact",
       search: kbSide ? (st.kbSearchKw || "") : (st.searchKw || ""),
       searchKind: kbSide ? "kb" : "bank",
-      totalQuestions: cur && cur.questions ? cur.questions.length : 0,
-      totalSubjects: subs.length,
-      subjects: subs.map(function (x) { return { id: x.id, name: x.name, shortName: x.shortName || x.name }; })
+      totalQuestions: totalQuestions,
+      totalSubjects: subs.length || (meta ? 1 : 0),
+      subjects: subs.map(function (x) {
+        var xm = null;
+        try { if (typeof window.__sdGetSubjectMeta === "function") xm = window.__sdGetSubjectMeta(x.id); } catch (e) {}
+        return { id: x.id, name: (xm && xm.name) || x.name, shortName: (xm && xm.shortName) || x.shortName || x.name };
+      })
     };
   }
 
