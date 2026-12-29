@@ -844,18 +844,25 @@ document.addEventListener("click", e => {
 
 // 全局快捷键 Ctrl+K / Cmd+K 由下方 Spotlight 聚合搜索弹窗统一接管
 
-$("toggleAiConfig")?.addEventListener("click", () => {
-  if (window.innerWidth >= 761) return;
+const set_ai_config_open = (is_open) => {
   const bar = $("aiOptionsBar");
-  if (!bar) return;
-  const is_open = bar.classList.toggle("open");
-  $("toggleAiConfig").classList.toggle("added", is_open);
-  $("toggleAiConfig").setAttribute("aria-expanded",String(is_open));
+  const sug = document.querySelector("#aiPage .suggestions-bar");
+  bar?.classList.toggle("open", is_open);
+  // 参数行与下方热门提问功能行一起收放
+  $("toggleAiConfig")?.classList.toggle("added", is_open);
+  $("toggleAiConfig")?.setAttribute("aria-expanded", String(is_open));
   if (is_open) {
     requestAnimationFrame(() => window.sync_nav_sliders?.());
     setTimeout(() => window.sync_nav_sliders?.(), 60);
   }
+};
+$("toggleAiConfig")?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  if (window.innerWidth >= 761) return;
+  const is_open = !($("aiOptionsBar")?.classList.contains("open"));
+  set_ai_config_open(is_open);
 });
+window.__set_ai_config_open = set_ai_config_open;
 
 document.querySelectorAll(".nav, .tab-item").forEach(b => {
   b.onclick = () => go(b.dataset.page);
