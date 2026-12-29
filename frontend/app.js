@@ -331,19 +331,19 @@ function welcome_html(is_reset = false) {
         <p>支持切换全国任意高校，结合校内规章制度与官网实时检索，为您梳理清晰的办事指南：</p>
       </div>
       <div class="welcome-grid">
-        <div class="welcome-item">
+        <div class="welcome-item" data-glass="3">
           <span>${ico("clipboard")}</span>
           <div><b>材料清单</b><small>明确申请表与证明材料</small></div>
         </div>
-        <div class="welcome-item">
+        <div class="welcome-item" data-glass="3">
           <span>${ico("route")}</span>
           <div><b>办理流程</b><small>理清找谁审、去哪办</small></div>
         </div>
-        <div class="welcome-item">
+        <div class="welcome-item" data-glass="3">
           <span>${ico("pin")}</span>
           <div><b>制度依据</b><small>定位具体文件与条款</small></div>
         </div>
-        <div class="welcome-item">
+        <div class="welcome-item" data-glass="3">
           <span>${ico("alert")}</span>
           <div><b>关键提醒</b><small>预警门槛与时间节点</small></div>
         </div>
@@ -1677,7 +1677,7 @@ function render_notices() {
       .map(n => {
         const already_in_task = task_notice_ids.has(Number(n.id));
         const is_starred = starred_notice_ids.has(Number(n.id));
-        return `<article class="notice-card ${is_starred ? "starred" : ""}">
+        return `<article class="notice-card ${is_starred ? "starred" : ""}" data-glass="2">
           <div class="notice-top">
             <div class="notice-tags">
               <span class="tag">${esc(n.category)}</span>
@@ -2125,7 +2125,7 @@ function render_knowledge_grid(docs, matched_chunks = [], q = "") {
     matched_list.innerHTML = matched_chunks
       .map(c => {
         const text = clip_snippet(c.content, c.docTitle || c.name);
-        return `<article class="notice-card">
+        return `<article class="notice-card" data-glass="2">
           <div class="notice-top">
             <div class="notice-tags">
               <span class="tag">${esc(c.dept || "学校制度")}</span>
@@ -2151,7 +2151,7 @@ function render_knowledge_grid(docs, matched_chunks = [], q = "") {
     grid.innerHTML =
       docs
         .map(
-          d => `<article class="knowledge-card${d.is_custom ? " is-custom-doc" : ""}">
+          d => `<article class="knowledge-card${d.is_custom ? " is-custom-doc" : ""}" data-glass="2">
             <div>
               <div class="notice-top knowledge-card-top">
                 <span class="tag">${esc(d.dept || "学校部门")}</span>
@@ -2823,7 +2823,7 @@ function format_markdown_safe(text) {
     const qLabel = isWarnQ ? "注意事项" : (looksLikeTemplate ? "话术模板" : (isQuestionQ ? "原题还原" : "重点摘录"));
     const cleanCopyTxt = rawJoined.replace(/^[“"「]+|[”"」]+$/g, "").trim();
     const copyBtn = isCopyable
-      ? `<button type="button" class="md-copy-snippet-btn" data-copy-snippet="${esc(cleanCopyTxt)}" title="一键复制这段话术或模板">${ico("copy", "ico-xs")}<span>复制此段</span></button>`
+      ? `<button type="button" class="md-copy-snippet-btn" data-glass="3" data-copy-snippet="${esc(cleanCopyTxt)}" title="一键复制这段话术或模板">${ico("copy", "ico-xs")}<span>复制此段</span></button>`
       : "";
     out.push(
       `<blockquote class="md-quote${isWarnQ ? " is-warn" : ""}${isCopyable ? " is-copyable" : ""}${isQuestionQ ? " is-question" : ""}"><div class="md-quote-head"><span class="md-quote-badge">${qIco}<span>${qLabel}</span></span>${copyBtn}</div><div class="md-quote-body">${bodyHtml}</div></blockquote>`
@@ -2880,7 +2880,7 @@ function format_markdown_safe(text) {
       } else {
         const codeTxt = code_lines.join("\n");
         const preCopyBtn = codeTxt.trim().length >= 8
-          ? `<button type="button" class="md-copy-snippet-btn is-pre" data-copy-snippet="${esc(codeTxt)}" title="复制这段内容">${ico("copy", "ico-xs")}<span>复制</span></button>`
+          ? `<button type="button" class="md-copy-snippet-btn is-pre" data-glass="3" data-copy-snippet="${esc(codeTxt)}" title="复制这段内容">${ico("copy", "ico-xs")}<span>复制</span></button>`
           : "";
         out.push(`<div class="md-pre-wrap">${preCopyBtn}<pre class="md-pre"><code>${esc(codeTxt)}</code></pre></div>`);
         in_code_block = false;
@@ -3050,7 +3050,7 @@ function format_markdown_safe(text) {
   }
   if (in_code_block && code_lines.length) {
     const codeTxt = code_lines.join("\n");
-    out.push(`<div class="md-pre-wrap"><button type="button" class="md-copy-snippet-btn is-pre" data-copy-snippet="${esc(codeTxt)}" title="复制这段内容">${ico("copy", "ico-xs")}<span>复制</span></button><pre class="md-pre"><code>${esc(codeTxt)}</code></pre></div>`);
+    out.push(`<div class="md-pre-wrap"><button type="button" class="md-copy-snippet-btn is-pre" data-glass="3" data-copy-snippet="${esc(codeTxt)}" title="复制这段内容">${ico("copy", "ico-xs")}<span>复制</span></button><pre class="md-pre"><code>${esc(codeTxt)}</code></pre></div>`);
   }
   flush_quote();
   flush_list();
@@ -3431,6 +3431,7 @@ function add_follow_ups(parent_el, items) {
   list.forEach(text => {
     const btn = document.createElement("button");
     btn.type = "button";
+    btn.dataset.glass = "3";
     btn.innerHTML = `<span class="fu-arr" aria-hidden="true">↗</span><span>${esc(text)}</span>`;
     btn.onclick = () => {
       const q = $("question");
@@ -3468,6 +3469,7 @@ function add_doc_chips(parent_el, titles, citations_map = {}) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "doc-ref-chip";
+    btn.dataset.glass = "3";
     btn.textContent = arts.length ? `${title} · ${arts[0]}` : title;
     btn.title = arts.length ? `查看制度原文并定位 ${arts.join("、")}` : "查看制度原文";
     btn.onclick = () => {
@@ -3543,6 +3545,8 @@ function add_ai_footer_meta(wrap_el, tools_el, opts = {}) {
 function add_tools(wrap_el, text_getter, retry_question = "", action_opts = {}) {
   const tools = document.createElement("div");
   tools.className = "bubble-tools";
+  const __origAppend = tools.appendChild.bind(tools);
+  tools.appendChild = (node) => { if (node && node.tagName === "BUTTON") node.dataset.glass = "3"; return __origAppend(node); };
 
   const copy_btn = document.createElement("button");
   copy_btn.type = "button";
@@ -3636,7 +3640,7 @@ function create_message(s, who = "", sources = [], is_restoring = false, reasoni
   if (who === "user" && clean_text) {
     const userOps = document.createElement("div");
     userOps.className = "user-msg-ops";
-    userOps.innerHTML = `<button type="button" class="user-msg-op-btn" data-user-edit title="修改并重新发送">${ico("edit", "ico-xs")}<span>编辑</span></button><button type="button" class="user-msg-op-btn" data-user-copy title="复制我的提问">${ico("copy", "ico-xs")}<span>复制</span></button>`;
+    userOps.innerHTML = `<button type="button" class="user-msg-op-btn" data-glass="3" data-user-edit title="修改并重新发送">${ico("edit", "ico-xs")}<span>编辑</span></button><button type="button" class="user-msg-op-btn" data-glass="3" data-user-copy title="复制我的提问">${ico("copy", "ico-xs")}<span>复制</span></button>`;
     userOps.querySelector("[data-user-edit]").onclick = () => {
       const qBox = $("question");
       if (!qBox) return;
@@ -4815,7 +4819,7 @@ async function load_users() {
     $("userList").innerHTML =
       list
         .map(
-          u => `<div class="taskrow user-row">
+          u => `<div class="taskrow user-row is-tight" data-glass="2">
             <span class="tag">${u.role === "admin" ? "管理员" : "学生"}</span>
             <div class="tasktext">
               <b>${esc(u.display_name)}</b>
@@ -5501,6 +5505,28 @@ document.querySelectorAll("[data-goto-task]").forEach(b => {
 })();
 
 /* ---- v58: 移动端侧边栏遮罩点击关闭与层级同步 ---- */
+/* 第四轮：侧栏角色随断点同步——>1000px 桌面固定导航（不套 L4/抽屉圆角），≤1000px 移动抽屉 L4 */
+/* 第四轮：桌面登录左卡 ≥901px 标 L2，≤900px 移除（不套桌面材质到手机） */
+(function sync_auth_hero_glass_role() {
+  const hero = document.querySelector("#auth .hero");
+  if (!hero) return;
+  const apply = () => { if (window.innerWidth >= 901) hero.dataset.glass = "2"; else delete hero.dataset.glass; };
+  apply();
+  window.addEventListener("resize", apply, { passive: true });
+})();
+
+(function sync_sidebar_glass_role() {
+  const sb = $("sidebar");
+  if (!sb) return;
+  const apply = () => {
+    const drawer = window.innerWidth <= 1000;
+    if (drawer) { sb.dataset.glass = "4"; sb.classList.add("lg-drawer"); }
+    else { delete sb.dataset.glass; sb.classList.remove("lg-drawer"); }
+  };
+  apply();
+  window.addEventListener("resize", apply, { passive: true });
+})();
+
 (function init_sidebar_backdrop() {
   const sb = $("sidebar");
   const bd = $("sidebarBackdrop");
@@ -6281,7 +6307,7 @@ function schedBuildTimelineNodes(courses, now, weekNo, day, isToday) {
       else if (nowMin >= eMin) cls += " past";
     }
     const color = SCHED_TYPE_COLOR[c.type] || SCHED_TYPE_COLOR["理论"];
-    html += `<div class="${cls}" data-edit-idx="${c._idx}">
+    html += `<div class="${cls} is-tight" data-glass="2" data-edit-idx="${c._idx}">
       <div class="sched-lesson-time"><span class="t">${s.s}</span><span class="p"><b>下课</b>${e.e}</span></div>
       <div class="sched-lesson-bar" data-type="${schedEsc(c.type || "理论")}" style="background:${color}"></div>
       <div class="sched-lesson-body">
@@ -6320,7 +6346,7 @@ function render_schedule_desktop(now) {
   if (dwStrip) {
     let wh = "";
     for (let w = 1; w <= schedState.totalWeeks; w++) {
-      wh += `<button type="button" class="sched-week-chip${w === weekNo ? " on" : ""}${w === todayWeek ? " cur" : ""}" data-w="${w}">第${w}周</button>`;
+      wh += `<button type="button" class="sched-week-chip${w === weekNo ? " on" : ""}${w === todayWeek ? " cur" : ""}"${w === weekNo ? "" : ' data-glass="3"'} data-w="${w}">第${w}周</button>`;
     }
     dwStrip.innerHTML = wh;
   }
@@ -6332,7 +6358,7 @@ function render_schedule_desktop(now) {
     for (let d = 1; d <= 7; d++) {
       const cd = schedGetDateOf(weekNo, d, schedState.startDate);
       const isT = weekNo === todayWeek && d === todayDay;
-      dh += `<button type="button" class="sched-date-chip${d === day ? " on" : ""}${isT ? " today" : ""}" data-d="${d}">
+      dh += `<button type="button" class="sched-date-chip${d === day ? " on" : ""}${isT ? " today" : ""}"${d === day ? "" : ' data-glass="3"'} data-d="${d}">
         <span class="dw">${SCHED_DAY_SHORT[d]}</span>
         <span class="dd">${cd.getMonth() + 1}/${cd.getDate()}</span>
       </button>`;
@@ -6412,7 +6438,7 @@ function render_schedule_mobile(now) {
   if (wStrip) {
     let wh = "";
     for (let w = 1; w <= schedState.totalWeeks; w++) {
-      wh += `<button type="button" class="sched-week-chip${w === weekNo ? " on" : ""}${w === todayWeek ? " cur" : ""}" data-w="${w}">第${w}周</button>`;
+      wh += `<button type="button" class="sched-week-chip${w === weekNo ? " on" : ""}${w === todayWeek ? " cur" : ""}"${w === weekNo ? "" : ' data-glass="3"'} data-w="${w}">第${w}周</button>`;
     }
     wStrip.innerHTML = wh;
     const sel = wStrip.querySelector(".sched-week-chip.on");
@@ -6429,7 +6455,7 @@ function render_schedule_mobile(now) {
     for (let d = 1; d <= 7; d++) {
       const cd = schedGetDateOf(weekNo, d, schedState.startDate);
       const isT = weekNo === todayWeek && d === todayDay;
-      dh += `<button type="button" class="sched-date-chip${d === day ? " on" : ""}${isT ? " today" : ""}" data-d="${d}">
+      dh += `<button type="button" class="sched-date-chip${d === day ? " on" : ""}${isT ? " today" : ""}"${d === day ? "" : ' data-glass="3"'} data-d="${d}">
         <span class="dw">${SCHED_DAY_SHORT[d]}</span>
         <span class="dd">${cd.getMonth() + 1}/${cd.getDate()}</span>
       </button>`;
@@ -8435,7 +8461,7 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
     $("aiWorkspace")?.classList.add("studio-open");
     $("aiStudioDrawer")?.classList.remove("hide");
     $("aiStudioBackdrop")?.classList.remove("hide");
-    $("toggleAiStudio")?.classList.add("is-active");
+    { const ts = $("toggleAiStudio"); if (ts) { ts.classList.add("is-active"); ts.dataset.tone = "primary"; } }
     renderActiveStudioTab(tab, opts);
   };
 
@@ -8446,7 +8472,7 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
     $("aiWorkspace")?.classList.remove("studio-open");
     $("aiStudioDrawer")?.classList.add("hide");
     $("aiStudioBackdrop")?.classList.add("hide");
-    $("toggleAiStudio")?.classList.remove("is-active");
+    { const ts = $("toggleAiStudio"); if (ts) { ts.classList.remove("is-active"); delete ts.dataset.tone; } }
     if (!silent) requestAnimationFrame(() => window.sync_nav_sliders?.());
   };
 

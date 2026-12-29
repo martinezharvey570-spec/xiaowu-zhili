@@ -1,0 +1,40 @@
+优先级	范围	定位	目标归属	决定	判断依据或操作	负责人	结果
+P0	登录	#authThemeToggle	L3 主题	修复位置并保留动效	统一 --safe-top，输入时不压状态栏	B/M	已修复(待真机)：4 组安全区模拟 top=14/46/46/58px；聚焦/切密码/注册/键盘模拟不漂移
+P0	移动导航	#sidebar.open	L4 抽屉	增加遮盖	实底衬加公共高光，导航选中层不动	B/A	已修复(待真机)：保留半透明 L4 抽屉(浅 .72/深 .80+高光+blur(22px) saturate(165%))，桌面 >1000 仍 L3
+P0	抽屉蒙层	#sidebarBackdrop	唯一遮罩	去重	删 100vmax 阴影遮罩，保留关闭行为	B/M	已修复：删 100vmax 阴影遮罩，仅 #sidebarBackdrop 一层；点外侧可关，关后 pointer-events:none
+P1	桌面账户	#userProfileBtn.user	L3 身份	用户指定保护	保留偏左高光、薄边、轻影与日夜效果	A/B	已保留：冷雕迁 pearl 共享 identity，28 状态与基线 0 差异；1120/1121 收缩与暗色保留
+P1	头像与品牌	#avatar / .logo	内容	保护	保留渐变和反光，不给外面套第二层	B	已保留：头像渐变/反光未动，无第二层外框
+P1	登录左栏	#auth .hero ≥901px	桌面 L2	仅改此卡	去蓝底蓝边蓝影，保留布局	B/M	已统一：≥901 左卡公共 L2；≤900 手机保留原蓝底平铺不改
+P1	功能介绍	.hero-list p	平面	去内卡	三行图文，解除旧 360px 约束，保留文案	B	已统一：三行平面图文，去 360px 内卡与图标底影
+P1	右侧与手机	#authForm 与 ≤900px 登录视觉	沿用现状	不改造	右侧表单仍用原 L4，手机仅修开关安全区	B/V	已保留：右侧 #authForm 原 L4；≤900 手机满幅蓝底仅开关安全区位置变化
+P1	登录输入	#username / #password / #displayName	现状	回归	输入正常与按钮安全区分开验证	B/V	回归通过：登录/注册输入框原样式与输入正常
+P1	登录操作	.authbox .tabs / #authSubmit	现状	回归	保留登录注册和演示入口	V	回归通过：tabs 与 #authSubmit 登录/注册/演示入口正常
+P1	账号下方冷雕装饰	#userProfileBtn 的高光与头像邻近区域	L3 身份的一部分	保护	迁移前拍整块带周边，禁止裁掉边缘辉光	B/V	已保留：hover/focus/暗色均走 identity
+P1	自习室工具条	.study-bar	L3 工具条既有特例	用户指定观感	原白色与卡圆角，不吸顶，不向其他面板推广	C/D	已保留：.study-bar 静态流、白 L3、22px、无采样、不吸顶
+P1	自习室同步	.study-sync-pill	状态，沿用 L3 表面	保留	状态字色可区分，无按钮回弹	C	已保留：.study-sync-pill 状态字色保留，无按钮回弹
+P1	选学科	#studySubject	L3 筛选	修正标记	data-xz-purpose=filter，开启时走统一状态	M/A	已修复：#studySubject data-xz-purpose=filter；trigger L3 / 菜单 L4
+P1	自习室搜索	.search-box / #studySearch	L1 外壳	保护	壳内字段透明，内影一致	M/C	已保留：搜索壳 L1(40px/999px/16px 模糊/16px 内边距)，input 透明无阴影
+P1	讲义分段	.kb-seg / .ai-seg / .lg-slide-pill	L1 轨道 + L3 蓝滑块	保护	禁止二次白色选中面	A/D	已保留：轨道 L1 + 唯一 L3 蓝滑块，无二次白色选中面
+P1	讲义与总览	.reading / .bookHero / .rows	L2	用户指定保护	单层阅读，内容留白与暖纸模式	D	已保留：单层 L2 阅读/暖纸，学习路径通过
+P1	题卡与试卷	.q-card / .kb-sec-card / .exam-paper-sheet	L2	保护	独立一张，卷内题目平面，答题功能保留	D	已保留：题卡 L2 单卡，整卷 21 张平面题卡，split pane 透明无模糊
+P1	自习室分科动画	.bookHero > svg.pageArt	独立插画内容	用户指定保护	15 科逐项核 04 表，禁误用 db 兜底	D/V	已保留：15/15 通过(浅/暗/390/切换返回/减少动态)，结果见 fourth-round-pageart.tsv
+P1	其他图标和图表	登录图标 / AI 星标 / 统计环	普通内容	常规回归	不得替代分科动画验收	各组/V	已保留/回归：统计环 fill/圆点与图标正常；.ring-label 去内卡
+P1	自习室弹层	.modal-sheet / .side-drawer / .appear-pop / .menu-pop	L4	统一	独立与嵌入模式均检查，去重复暗色	D	已统一：公共 L4 26px/边框/材质与 pearl 计算值一致；嵌入态 study-lock iframe 固定铺满不再裁底
+P1	自习室状态	.study-state / .study-state-acts	平面内容 + L3 重试	保留	空态、加载、失败可达	D	已保留：空/加载/错误+重试均可达；.study-state-acts 重试 L3 宝石蓝
+P1	总览	.welcome / .panel / .stats article	L2	统一	无第二张内容卡，整卡可点击才上移	C/M	已统一：首页/统计页 .stats article 补 data-glass=2，L2 单配方，hover 不跨级
+P1	快速入口	.quick / .home-tool-tile	L3	统一	图标内容保留，去局部悬停影	C	已统一：.quick/.home-tool-tile 走公共 L3 变量，彩色图标保留
+P1	总览 AI	#homeAiForm / #homeAiSendBtn	L1 + L3	保护	48px 凹槽，有内容才启用主行动	C/M	已保留：#homeAiForm L1，发送钮 L3 有内容才启用
+P1	搜索	#globalSearchBtn / #taskSearch	宽 L1，窄屏图标 L3	保护	待办 40px 高，16px 内边距，统一焦点	A/C	已保留：待办搜索 L1 胶囊；全局搜索 L3 圆钮
+P1	手机 AI	#aiHeaderGroup	布局 + 原控件	保护	吸顶、16px 对齐、模式高校状态胶囊、圆钮	C	已保留：≤760 贴顶整宽、16px 对齐，原胶囊按钮外观不变
+P1	欢迎入口	.welcome-grid / .welcome-item	平面网格 + L3 快捷操作	保护	350px 与 390px 仍为 2×2，保留彩色图标	C	已保留：350/390 仍 2×2，彩色图标保留；.welcome-item 标 L3
+P1	AI 消息	.md-copy-snippet-btn / .user-msg-op-btn	L3	统一	去重复背景、阴影与整套暗色规则	C/M	已统一：md-copy-snippet / user-msg-op / bubble-tools 全 L3，去私有背景与暗色块
+P1	会话菜单	.chat-sessions-pop	L4 紧凑	统一	覆盖正文仍清晰，菜单项平面	C	已统一：会话菜单 L4 is-menu 18px/blur32，菜单项平面，底部按钮 L3
+P1	待办	.task-panel / .task-item	L2 + 平面行	保护	保留分隔和状态，不复活内卡	C	已保留：外层单一 L2 + 平面行
+P1	通知与制度	.notice-card / .knowledge-card	L2	统一	鼠标悬停不跳到 L3	C/M	已统一：notice/knowledge 卡 data-glass=2，hover 不跨 L3
+P1	目录	#docDialog .doc-outline	固定平面或临时 L4	按用途拆分	去固定目录私有高光，不影响手机浮层	C	已按用途拆分：固定目录去白底/边/影，手机临时浮层保留定位
+P1	课表	.sched-card-item / .sched-date-chip	日程内容，日期 L3	保留语义色	课程类型与今日蓝宝石保留，去类型专属阴影	C	已保留/已统一：课程语义色取公共宝石变量、去类型专属阴影；非激活周次/日期 chip L3
+P1	管理员	.user-row / .stat-ring	独立 L2，图表内容	保护	保留统计 SVG，标签无内卡	C	已保留：user-row L2 is-tight；统计环标签无内卡，SVG 保留
+P1	弹窗	dialog / .dialog-close / .ui-modal-box	L4 + L3	保护	关闭圆钮 34px，紧凑弹窗空消息折叠，操作等分	A/C	已保留/已统一：dialog L4、关闭圆钮 34px、紧凑弹窗与操作等分
+P1	菜单与下拉	.xz-select-trigger / .xz-select-menu	筛选 L3，录入 L1，菜单 L4	统一	无混合材质，禁用和焦点一致	A/M	已统一：筛选 trigger L3/菜单 L4；录入字段 L1；无混合材质
+P1	导航选中与角标	.is-nav-glass / .nav-badge	L3 滑块与状态内容	保护	保留导航光泽和红宝石角标	A/B	已保留：导航选中光泽/滑块与红宝石角标未动
+P1	其他未确认效果	新增清单行后再操作	待分类	先留证再处理	优先迁移到公共层或保留为内容，禁止直接删	各组/V	已盘点：本轮未发现需新增登记的未确认材质效果；真机/弱网见交付报告

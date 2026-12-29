@@ -1,0 +1,150 @@
+{
+  "css": {
+    "controls.css": {
+      "bytes": 15395,
+      "lines": 440,
+      "important": 0,
+      "shadows": 26,
+      "blurRules": 8,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "page-admin.css": {
+      "bytes": 4891,
+      "lines": 148,
+      "important": 26,
+      "shadows": 3,
+      "blurRules": 1,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "page-ai.css": {
+      "bytes": 41950,
+      "lines": 1011,
+      "important": 456,
+      "shadows": 56,
+      "blurRules": 9,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "page-knowledge.css": {
+      "bytes": 11444,
+      "lines": 347,
+      "important": 90,
+      "shadows": 8,
+      "blurRules": 3,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "page-misc.css": {
+      "bytes": 8483,
+      "lines": 225,
+      "important": 19,
+      "shadows": 4,
+      "blurRules": 0,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "page-schedule.css": {
+      "bytes": 12679,
+      "lines": 267,
+      "important": 98,
+      "shadows": 21,
+      "blurRules": 2,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "pearl.css": {
+      "bytes": 25828,
+      "lines": 298,
+      "important": 0,
+      "shadows": 12,
+      "blurRules": 8,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "studydesk/sd-core.css": {
+      "bytes": 86701,
+      "lines": 1219,
+      "important": 10,
+      "shadows": 15,
+      "blurRules": 1,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "studydesk/sd-theme-bridge.css": {
+      "bytes": 22527,
+      "lines": 557,
+      "important": 1,
+      "shadows": 46,
+      "blurRules": 8,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    },
+    "style.css": {
+      "bytes": 446998,
+      "lines": 14071,
+      "important": 1743,
+      "shadows": 390,
+      "blurRules": 101,
+      "legacyGlass": 0,
+      "legacySegments": 0
+    }
+  },
+  "important": 2443,
+  "pages": [
+    "homePage",
+    "noticesPage",
+    "tasksPage",
+    "aiPage",
+    "knowledgePage",
+    "usersPage",
+    "analyticsPage",
+    "schedulePage",
+    "parserPage",
+    "academicPage",
+    "guidePage",
+    "schedtoolsPage",
+    "studyPage"
+  ],
+  "dialogs": [
+    "aiTodoDialog",
+    "editTaskDialog",
+    "dialog",
+    "docDialog",
+    "schoolDialog",
+    "uiConfirmDialog",
+    "uiPromptDialog",
+    "profileDialog",
+    "scheduleCourseDialog",
+    "scheduleTimetableDialog",
+    "scheduleAiImportDialog",
+    "globalSearchDialog",
+    "customDocDialog"
+  ],
+  "cache": "xiaowu-zhili-v1238",
+  "entries": [
+    [
+      "/pearl.css?v=95532fe4",
+      "/controls.css?v=5aa8bbf4",
+      "/style.css?v=d4c2f7fe",
+      "/page-misc.css?v=0fbaba5a",
+      "/slider.js?v=f90a7248",
+      "/android-bridge.js?v=b8481482",
+      "/config.js?v=2a246464",
+      "/app.js?v=40b6eab6"
+    ],
+    [
+      "/pearl.css?v=95532fe4",
+      "/studydesk/sd-core.css?v=66c7bea1",
+      "/controls.css?v=5aa8bbf4",
+      "/studydesk/sd-theme-bridge.css?v=6b95ccf6",
+      "/slider.js?v=f90a7248",
+      "/studydesk/sd-app.js?v=dede7e23",
+      "/studydesk/sd-host.js?v=123605a7"
+    ]
+  ],
+  "markers": 119,
+  "errors": [],
+  "scope": "Static hints only. Review computed styles and run cases."
+}

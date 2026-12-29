@@ -148,12 +148,9 @@ input[type="search"]:focus,
    由模板 data-glass="2" 声明、pearl.css 唯一绘制；本层不再按类重绘或覆写背景/阴影/圆角。
    整卷内题卡由模板取消 data-glass 且 sd-core 的 .q-card.is-paper-item 天然平面，不再需要回收规则。 */
 
-/* 单题/分栏对照（split-board）：整块是一张 L2 主卡，左右两栏为卡内平面分栏，
-   修复「中间缺一大块卡片」（此前左右各自成卡、中缝露画布） */
+/* 单题/分栏对照（split-board）：整块由模板 data-glass="2" + pearl 绘制 L2 主卡，
+   左右两栏为卡内平面分栏；本层只负责关闭静态大面的背景采样（性能守则） */
 .focus-stage .split-board {
-  background: var(--pearl-l2-bg);
-  box-shadow: var(--pearl-l2-shadow);
-  border-radius: var(--r-card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -319,8 +316,6 @@ html[data-theme="dark"] .q-tools .tool-btn.active-ok { color: #6ee7b7; }
 /* 题型/分值标签：恢复胶囊内边距后统一上蓝宝石 tint（此前被压成 0 padding 挤成小框） */
 .tag.tag-muted,
 .tag.tag-score { background: var(--pearl-tint-blue-bg); box-shadow: var(--pearl-tint-blue-shadow); border-color: transparent; color: var(--text-sec); padding: 2px 10px; line-height: 1.5; }
-html[data-theme="dark"] .tag.tag-muted,
-html[data-theme="dark"] .tag.tag-score { color: var(--text-sec); }
 
 /* 排版面板等分段：轨道与滑块统一由 controls.css + XZSlider 绘制；
    未接滑块时保留 L3 选中回退 */
@@ -393,17 +388,14 @@ html[data-theme="dark"] .kbd-hint kbd {
 #qContainer > .focus-dock { margin-top: 0; }
 #qContainer > .focus-dock + .kbd-hint { margin-top: 14px; padding: 2px 0 4px; }
 
-/* 整卷模式切换（闭卷自测/核对精读）：与全站分段同款 —— L1 轨道 + 唯一蓝色滑块 */
+/* 整卷模式切换（闭卷自测/核对精读）：与全站分段同款 —— 轨道 data-glass="1" L1 + 唯一蓝色滑块；
+   本层只补排列与静态画布去采样，材质由 pearl 绘制 */
 .mode-switch {
   display: inline-flex;
   align-items: center;
   position: relative;
   gap: 2px;
   padding: 2px;
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
-  border-color: transparent;
-  border-radius: var(--r-pill);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -423,18 +415,9 @@ html[data-theme="dark"] .kbd-hint kbd {
   color: #ffffff;
 }
 
-/* L4 浮层：抽屉 / 弹窗 / 气泡 / 菜单 */
-.modal-sheet,
-.side-drawer,
-.appear-pop,
-.menu-pop,
-.sheet {
-  background: var(--pearl-l4-bg);
-  box-shadow: var(--pearl-l4-shadow);
-  border-color: transparent;
-  -webkit-backdrop-filter: blur(var(--glass-blur-lg)) saturate(170%);
-  backdrop-filter: blur(var(--glass-blur-lg)) saturate(170%);
-}
+/* L4 浮层（.modal-sheet / .side-drawer / .appear-pop / 菜单 .menu-pop.is-menu）
+   由模板 data-glass="4" 声明、pearl.css 唯一绘制（含 26px/18px 圆角与 L4 模糊）；
+   本层不再按类重绘背景/阴影/模糊，也不保留重复的暗色覆写。 */
 
 /* 键盘焦点统一由 pearl.css 绘制：非 L1 控件用 2px outline（var(--pearl-focus-ring)），
    L1 外壳用 focus-within 保留凹槽内影；本层不再覆盖 box-shadow 材质，也不清除 outline。 */

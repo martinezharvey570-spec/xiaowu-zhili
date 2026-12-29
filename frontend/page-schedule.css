@@ -11,7 +11,7 @@
   min-height: 0;
 }
 #schedulePage .sched-week-chip { border-radius: 999px; box-shadow: var(--lg-border-inner); }
-#schedulePage .sched-date-chip { border-radius: 16px !important; box-shadow: var(--lg-border-inner); }
+#schedulePage .sched-date-chip { border-radius: var(--r-pill) !important; box-shadow: var(--lg-border-inner); }
 #schedulePage .sched-m-ibtn, #schedulePage .sched-step-btn, #schedulePage .sched-wk-btn, #schedulePage .sched-radio-pill {
   border-radius: 999px;
 }
@@ -22,49 +22,26 @@
 #schedulePage .sched-hero::before {
   background: radial-gradient(circle, rgba(59, 130, 246, 0.14), transparent 65%);
 }
-#schedulePage .sched-week-chip:not(.on):hover {
-  border-color: rgba(21, 94, 239, 0.30) !important;
-  transform: translateY(-1px);
-}
-#schedulePage .sched-date-chip:not(.on):hover {
-  border-color: rgba(21, 94, 239, 0.30) !important;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 5px 14px rgba(21, 94, 239, 0.12) !important;
-  transform: translateY(-1px);
-}
-#schedulePage .sched-week-stepper {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-html.dark #schedulePage .sched-week-stepper {
-  background: rgba(15, 23, 42, 0.56) !important;
-  border: 1px solid rgba(255, 255, 255, 0.10) !important;
-  box-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.08) !important;
-}
 #schedulePage .sched-card-item, #schedulePage .sched-badge { border: 1px solid rgba(255, 255, 255, 0.34) !important; }
 #schedulePage .sched-card-item { border-radius: 13px !important; position: relative; }
+/* 课程语义色统一取公共宝石变量；不再按类型各造投影 */
 #schedulePage .sched-card-item[data-type="理论"], #schedulePage .sched-badge[data-type="理论"], #schedulePage .sched-lesson-bar[data-type="理论"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(15, 23, 42, 0.24), 0 6px 16px -4px rgba(37, 99, 235, 0.38) !important;
+  background: var(--pearl-gem-blue) !important;
 }
 #schedulePage .sched-card-item[data-type="实验"], #schedulePage .sched-badge[data-type="实验"], #schedulePage .sched-lesson-bar[data-type="实验"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #34d399 0%, #10b981 52%, #047857 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(6, 78, 59, 0.26), 0 6px 16px -4px rgba(16, 185, 129, 0.38) !important;
+  background: var(--pearl-gem-green) !important;
 }
 #schedulePage .sched-card-item[data-type="上机"], #schedulePage .sched-badge[data-type="上机"], #schedulePage .sched-lesson-bar[data-type="上机"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fbbf24 0%, #f59e0b 52%, #d97706 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(120, 53, 15, 0.25), 0 6px 16px -4px rgba(245, 158, 11, 0.38) !important;
+  background: var(--pearl-gem-amber) !important;
 }
 #schedulePage .sched-card-item[data-type="线上"], #schedulePage .sched-badge[data-type="线上"], #schedulePage .sched-lesson-bar[data-type="线上"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #22d3ee 0%, #06b6d4 52%, #0e7490 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(22, 78, 99, 0.26), 0 6px 16px -4px rgba(6, 182, 212, 0.38) !important;
+  background: var(--pearl-gem-cyan) !important;
 }
 #schedulePage .sched-card-item[data-type="体育"], #schedulePage .sched-badge[data-type="体育"], #schedulePage .sched-lesson-bar[data-type="体育"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #fb7185 0%, #ef4444 50%, #dc2626 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24), inset 0 -3px 7px rgba(127, 29, 29, 0.30), 0 6px 16px -4px rgba(220, 38, 38, 0.38) !important;
+  background: var(--pearl-gem-red) !important;
 }
 #schedulePage .sched-card-item[data-type="其他"], #schedulePage .sched-badge[data-type="其他"], #schedulePage .sched-lesson-bar[data-type="其他"] {
-  background: radial-gradient(120% 85% at 22% 0%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.05) 48%, transparent 66%), linear-gradient(155deg, #a78bfa 0%, #8b5cf6 52%, #6d28d9 100%) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), inset 0 -3px 7px rgba(76, 29, 149, 0.28), 0 6px 16px -4px rgba(139, 92, 246, 0.38) !important;
+  background: var(--pearl-gem-purple) !important;
 }
 #schedulePage .sched-lesson-bar { box-shadow: none !important; border: 0 !important; }
 #schedulePage .sched-card-item {
@@ -76,9 +53,10 @@ html.dark #schedulePage .sched-week-stepper {
   filter: brightness(1.06);
 }
 #schedulePage .sched-card-item:active { transform: scale3d(0.96, 0.96, 1) !important; }
-#schedDateStrip > .lg-slide-pill { border-radius: 16px; }
+/* 日期胶囊（含当日/选中态与滑块）统一全圆角，选中时不再变成 16px 圆角矩形 */
+#schedDateStrip > .lg-slide-pill { border-radius: var(--r-pill); }
 #schedDateStrip .sched-date-chip, #schedDateStrip .sched-date-chip.today {
-  border-radius: 16px;
+  border-radius: var(--r-pill);
   border: 0 !important;
   background-clip: padding-box;
   -webkit-background-clip: padding-box;
@@ -88,46 +66,33 @@ html.dark #schedulePage .sched-week-stepper {
   box-shadow: var(--pearl-sapphire-shadow) !important;
 }
 #scheduleAiImportDialog { width: min(600px, calc(100vw - 24px)); max-height: min(88dvh, 820px); }
+/* 导入预览直接落在弹窗 L4 上，不再套第二张内容卡（平面列表） */
 #scheduleAiImportDialog .sched-ai-preview {
   margin-top: 12px;
   padding: 12px;
-  border-radius: 18px;
-  background: radial-gradient(110% 80% at 15% 0%, rgba(255, 255, 255, 0.88) 0%, transparent 62%), linear-gradient(180deg, rgba(248, 250, 252, 0.88) 0%, rgba(241, 245, 249, 0.72) 100%);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 6px 18px -6px rgba(15, 23, 42, 0.08);
   display: flex;
   flex-direction: column;
   gap: 10px;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
-html.dark #scheduleAiImportDialog .sched-ai-preview {
-  background: radial-gradient(110% 80% at 15% 0%, rgba(148, 163, 184, 0.14) 0%, transparent 62%), linear-gradient(180deg, rgba(30, 41, 59, 0.82) 0%, rgba(15, 23, 42, 0.72) 100%);
-  border-color: rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 22px -6px rgba(0, 0, 0, 0.42);
-}
+/* 编辑字段：只保留紧凑几何，材质走公共 L1（dialog 表单域） */
 #scheduleAiImportDialog .sched-ai-ed-field input, #scheduleAiImportDialog .sched-ai-ed-field select {
   width: 100% !important;
   min-width: 0 !important;
   height: 36px !important;
   min-height: 36px !important;
   padding: 0 11px !important;
-  border-radius: 12px !important;
-  border: 1px solid rgba(15, 23, 42, 0.12) !important;
-  background: rgba(255, 255, 255, 0.94) !important;
-  color: var(--ink) !important;
   font-size: 13px !important;
   font-weight: 500 !important;
   line-height: normal !important;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04) !important;
   box-sizing: border-box !important;
 }
 #scheduleAiImportDialog .sched-ai-ed-field select {
   padding-right: 26px !important;
-  background-position: right 8px center !important;
-}
-html.dark #scheduleAiImportDialog .sched-ai-ed-field input, html.dark #scheduleAiImportDialog .sched-ai-ed-field select {
-  background: rgba(30, 41, 59, 0.90) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  color: var(--ink) !important;
 }
 #scheduleAiImportDialog .sched-dlg-actions button {
   white-space: nowrap;

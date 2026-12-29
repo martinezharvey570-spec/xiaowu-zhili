@@ -688,10 +688,10 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="pearl.css?v=95532fe4" fetchpriority="high">
+  <link rel="stylesheet" href="pearl.css?v=5ea64390" fetchpriority="high">
 <link rel="stylesheet" href="controls.css?v=5aa8bbf4">
-<link rel="stylesheet" href="style.css?v=d4c2f7fe" fetchpriority="high">
-<link rel="stylesheet" href="page-misc.css?v=0fbaba5a">
+<link rel="stylesheet" href="style.css?v=ee238a64" fetchpriority="high">
+<link rel="stylesheet" href="page-misc.css?v=31dba653">
   <!-- T1.4：KaTeX 改为按需加载（app.js ensure_katex：出现公式时才拉取，失败保留原文兜底） -->
   </head>
 <body>
@@ -943,7 +943,7 @@
           <kbd class="gs-kbd">Ctrl K</kbd>
         </button>
         <button type="button" id="themeToggle" class="icon-btn" title="切换深色/浅色模式"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" id="userProfileBtn" class="user" title="个人资料与密码设置">
+        <button type="button" id="userProfileBtn" class="user" data-glass="3" data-finish="identity" title="个人资料与密码设置">
           <span id="avatar">同</span>
           <div><b id="userName">同学</b><small id="userRole">学生用户</small></div>
         </button>
@@ -964,16 +964,16 @@
         <div id="homeScheduleStrip" class="home-sched-strip hide" role="button" tabindex="0" title="点击进入超级课表"></div>
 
         <div class="stats stats-4">
-          <article class="clickable-card" data-goto="notices" title="点击查看全部通知">
+          <article class="clickable-card" data-glass="2" data-goto="notices" title="点击查看全部通知">
             <span><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg></span><small>通知公告</small><b id="statNotices">—</b>
           </article>
-          <article class="clickable-card" data-goto-task="pending" title="点击查看待处理事项">
+          <article class="clickable-card" data-glass="2" data-goto-task="pending" title="点击查看待处理事项">
             <span class="amber"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span><small>待办事项</small><b id="statPending">—</b>
           </article>
-          <article class="clickable-card" data-goto-task="completed" title="点击查看已完成事项">
+          <article class="clickable-card" data-glass="2" data-goto-task="completed" title="点击查看已完成事项">
             <span class="green"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg></span><small>已完成</small><b id="statDone">—</b>
           </article>
-          <article class="clickable-card" data-goto="knowledge" data-kb-count-title title="点击查阅校规制度原文">
+          <article class="clickable-card" data-glass="2" data-goto="knowledge" data-kb-count-title title="点击查阅校规制度原文">
             <span class="purple"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg></span><small>校规制度库</small><b id="statKnowledge">…</b>
           </article>
         </div>
@@ -1115,23 +1115,23 @@
               </div>
             </div>
             <div class="chat-top-actions">
-              <button type="button" id="newChatBtn" class="outline" title="开始一段新对话"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span>新对话</span></button>
-              <button type="button" id="chatHistoryBtn" class="outline" title="切换历史对话" aria-expanded="false"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>历史</span></button>
-              <button type="button" id="exportChat" class="outline hide-sm-action" title="导出当前对话记录"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>导出</span></button>
-              <button type="button" id="clearChat" class="outline hide-sm-action" title="清空当前对话"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span>清空</span></button>
+              <button type="button" id="newChatBtn" class="outline" title="开始一段新对话" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span>新对话</span></button>
+              <button type="button" id="chatHistoryBtn" class="outline" title="切换历史对话" aria-expanded="false" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>历史</span></button>
+              <button type="button" id="exportChat" class="outline hide-sm-action" title="导出当前对话记录" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>导出</span></button>
+              <button type="button" id="clearChat" class="outline hide-sm-action" title="清空当前对话" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span>清空</span></button>
               <span class="chat-top-sep hide-sm-action" aria-hidden="true"></span>
-              <button type="button" id="toggleAiStudio" class="outline ai-studio-toggle-btn" title="打开/收起 AI 一体化工具舱（通知拆解 / 学业奖助 / 办事向导 / 课表 / 待办）"><svg class="ico" aria-hidden="true"><use href="#i-layout-grid"/></svg><span>工具舱</span></button>
-              <button type="button" id="toggleAiConfig" aria-controls="aiOptionsBar" aria-expanded="false" title="收起/展开模式切换与热门提问" class="outline config-toggle-btn"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>参数</span></button>
+              <button type="button" id="toggleAiStudio" class="outline ai-studio-toggle-btn" title="打开/收起 AI 一体化工具舱（通知拆解 / 学业奖助 / 办事向导 / 课表 / 待办）" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-layout-grid"/></svg><span>工具舱</span></button>
+              <button type="button" id="toggleAiConfig" aria-controls="aiOptionsBar" aria-expanded="false" title="收起/展开模式切换与热门提问" class="outline config-toggle-btn" data-glass="3"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><span>参数</span></button>
             </div>
-            <div id="chatSessionsPop" class="chat-sessions-pop hide" role="dialog" aria-label="历史对话列表">
+            <div id="chatSessionsPop" class="chat-sessions-pop is-menu hide" data-glass="4" role="dialog" aria-label="历史对话列表">
               <div class="chat-sess-head">
                 <b>历史对话</b>
-                <button type="button" id="chatSessNewBtn" class="chat-sess-mini-btn"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-plus"/></svg><span>新对话</span></button>
+                <button type="button" id="chatSessNewBtn" class="chat-sess-mini-btn" data-glass="3" data-tone="primary"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-plus"/></svg><span>新对话</span></button>
               </div>
               <div id="chatSessionsList" class="chat-sess-list"></div>
               <div class="chat-sess-foot">
-                <button type="button" id="chatSessExportBtn" class="chat-sess-foot-btn"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-download"/></svg><span>导出当前</span></button>
-                <button type="button" id="chatSessClearBtn" class="chat-sess-foot-btn is-danger"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-trash"/></svg><span>清空当前</span></button>
+                <button type="button" id="chatSessExportBtn" class="chat-sess-foot-btn" data-glass="3"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-download"/></svg><span>导出当前</span></button>
+                <button type="button" id="chatSessClearBtn" class="chat-sess-foot-btn is-danger" data-glass="3"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-trash"/></svg><span>清空当前</span></button>
               </div>
             </div>
           </div>
@@ -1158,7 +1158,7 @@
             </div>
 
             <div class="ai-seg-group" role="group" aria-label="检索高校">
-              <button type="button" id="aiSchoolBtn" class="ai-seg-school" title="切换检索高校">
+              <button type="button" id="aiSchoolBtn" class="ai-seg-school" data-glass="3" title="切换检索高校">
                 <svg class="ico" aria-hidden="true"><use href="#i-graduation"/></svg>
                 <span id="aiSchoolLabel">西安文理学院</span>
                 <svg class="ico ico-xs" aria-hidden="true"><use href="#i-chevron-right"/></svg>
@@ -1197,19 +1197,19 @@
                   <p>支持切换全国任意高校，结合校内规章制度与官网实时检索，为您梳理清晰的办事指南：</p>
                 </div>
                 <div class="welcome-grid">
-                  <div class="welcome-item">
+                  <div class="welcome-item" data-glass="3">
                     <span><svg class="ico" aria-hidden="true"><use href="#i-clipboard"/></svg></span>
                     <div><b>材料清单</b><small>明确申请表与证明材料</small></div>
                   </div>
-                  <div class="welcome-item">
+                  <div class="welcome-item" data-glass="3">
                     <span><svg class="ico" aria-hidden="true"><use href="#i-route"/></svg></span>
                     <div><b>办理流程</b><small>理清找谁审、去哪办</small></div>
                   </div>
-                  <div class="welcome-item">
+                  <div class="welcome-item" data-glass="3">
                     <span><svg class="ico" aria-hidden="true"><use href="#i-pin"/></svg></span>
                     <div><b>制度依据</b><small>定位具体文件与条款</small></div>
                   </div>
-                  <div class="welcome-item">
+                  <div class="welcome-item" data-glass="3">
                     <span><svg class="ico" aria-hidden="true"><use href="#i-alert"/></svg></span>
                     <div><b>关键提醒</b><small>预警门槛与时间节点</small></div>
                   </div>
@@ -1219,7 +1219,7 @@
             </div>
           </div>
 
-          <button type="button" id="scrollBottomBtn" class="scroll-bottom-btn hide"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-arrow-down"/></svg>回到底部</button>
+          <button type="button" id="scrollBottomBtn" class="scroll-bottom-btn hide" data-glass="3"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-arrow-down"/></svg>回到底部</button>
 
           <form id="askForm" class="ask">
             <div id="aiSlashMenu" class="ai-slash-menu hide" role="listbox" aria-label="快捷指令面板"></div>
@@ -1369,9 +1369,9 @@
           </div>
         </div>
         <div class="stats">
-          <article><span><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg></span><small>通知总数</small><b id="aNotices">0</b></article>
-          <article><span class="amber"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><small>注册学生</small><b id="aStudents">0</b></article>
-          <article><span class="green"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg></span><small>任务完成率</small><b id="aCompletion">0%</b></article>
+          <article data-glass="2"><span><svg class="ico" aria-hidden="true"><use href="#i-bell"/></svg></span><small>通知总数</small><b id="aNotices">0</b></article>
+          <article data-glass="2"><span class="amber"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><small>注册学生</small><b id="aStudents">0</b></article>
+          <article data-glass="2"><span class="green"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg></span><small>任务完成率</small><b id="aCompletion">0%</b></article>
         </div>
         <article class="panel">
           <div class="panelhead">
@@ -1729,7 +1729,7 @@
 
         <div class="study-bar" id="studyBar">
           <div class="toolbar">
-            <select id="studySubject" class="hide" aria-label="选择学科"></select>
+            <select id="studySubject" class="hide" data-xz-purpose="filter" aria-label="选择学科"></select>
             <div class="search-box" data-glass="1">
               <input id="studySearch" class="xz-search-input" type="search" placeholder="搜题干、知识点或题号…" autocomplete="off" aria-label="搜索知识点或题目">
               <button type="button" id="studySearchClear" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -2191,9 +2191,9 @@
 <script src="slider.js?v=f90a7248"></script>
 <script src="android-bridge.js?v=b8481482"></script>
 <script src="config.js?v=2a246464"></script>
-<script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=03cbd179","page-knowledge.css":"/page-knowledge.css?v=7f64f29b","page-schedule.css":"/page-schedule.css?v=e734320d","page-admin.css":"/page-admin.css?v=d19366c9","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=a96aa1bb","app-sched-ui.js":"/app-sched-ui.js?v=190987a5"};/* @xz-lazy-assets:end */</script>
+<script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=c24ab69a","page-knowledge.css":"/page-knowledge.css?v=0a9f4794","page-schedule.css":"/page-schedule.css?v=1d96369a","page-admin.css":"/page-admin.css?v=c3b09063","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=a96aa1bb","app-sched-ui.js":"/app-sched-ui.js?v=35264bf2"};/* @xz-lazy-assets:end */</script>
 <script>/* @xz-study-catalogs:start */window.__XZ_STUDY_CATALOGS = {"phys_c2":"/studydesk/data/catalog/assets/phys_c2.ac63cc3b.json","gs":"/studydesk/data/catalog/assets/gs.ecff5442.json","xd":"/studydesk/data/catalog/assets/xd.c91c16e0.json","gl":"/studydesk/data/catalog/assets/gl.38ae93aa.json","java":"/studydesk/data/catalog/assets/java.d078c934.json","db":"/studydesk/data/catalog/assets/db.b82b72ca.json","xdhy":"/studydesk/data/catalog/assets/xdhy.89b0b18c.json","xlx":"/studydesk/data/catalog/assets/xlx.ac1a7133.json","kg":"/studydesk/data/catalog/assets/kg.cd782625.json","wl":"/studydesk/data/catalog/assets/wl.53ca2b2b.json","my":"/studydesk/data/catalog/assets/my.005d412a.json","mg":"/studydesk/data/catalog/assets/mg.bab93b7d.json","sxdd":"/studydesk/data/catalog/assets/sxdd.38e877b4.json","jds":"/studydesk/data/catalog/assets/jds.db9966ab.json","kx":"/studydesk/data/catalog/assets/kx.684b27f8.json"};/* @xz-study-catalogs:end */</script>
-<script src="app.js?v=40b6eab6"></script>
+<script src="app.js?v=96568dee"></script>
 
 
 </body>

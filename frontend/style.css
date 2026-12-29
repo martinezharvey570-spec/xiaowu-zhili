@@ -42,6 +42,8 @@
   --lg-spring: cubic-bezier(0.32, 0.72, 0.3, 1);
   --safe-top: max(env(safe-area-inset-top, 0px), var(--xz-safe-top, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--xz-safe-bottom, 0px));
+  --auth-toggle-gap: 14px;
+  --auth-toggle-right: 14px;
   --r-ctrl: 12px;
   --ink: #0b1220;
   --muted: #475569;
@@ -212,43 +214,13 @@ html.dark .green-text { color: #34d399 !important; }
   grid-template-columns: 1.08fr 1fr;
 }
 .hero {
-  background: radial-gradient(circle at 85% 15%, rgba(96, 165, 250, 0.38) 0%, transparent 45%), radial-gradient(circle at 12% 88%, rgba(30, 64, 175, 0.65) 0%, transparent 50%), linear-gradient(145deg, #0c2563 0%, #155eef 62%, #2e90fa 100%);
-  color: #ffffff;
-  padding: 9vh 8vw;
   display: flex;
   flex-direction: column;
   justify-content: center;
   position: relative;
   overflow: hidden;
 }
-.hero h1 {
-  font-size: 44px;
-  letter-spacing: 2px;
-  margin: 22px 0 10px;
-  font-weight: 800;
-}
-.hero > p { color: #d1e0ff; font-size: 16px; }
-.hero-list {
-  margin: 32px 0 48px;
-  display: grid;
-  gap: 14px;
-  font-weight: 600;
-  font-size: 15px;
-}
-.hero-list p {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  padding: 11px 16px;
-  border-radius: 12px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  max-width: 360px;
-}
-.hero small {
-  color: #93c5fd;
-  letter-spacing: 2.5px;
-  font-weight: 700;
-}
+.hero h1 { font-weight: 800; }
 .authbox {
   width: min(400px, 88vw);
   margin: auto;
@@ -513,13 +485,10 @@ header .user {
   align-items: center;
   padding: 4px 12px 4px 5px;
   border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--line);
   color: var(--ink);
   text-align: left;
   min-height: 40px;
 }
-header .user:hover { border-color: var(--blue-border); background: var(--blue-light); }
 header .user > span {
   width: 32px;
   height: 32px;
@@ -2029,7 +1998,6 @@ dialog.wide-dialog { width: min(760px, calc(100vw - 24px)); }
   }
   #sidebar.open {
     transform: translateX(0);
-    box-shadow: 0 0 0 100vmax rgba(16, 24, 40, 0.5), 12px 0 32px rgba(16, 24, 40, 0.25);
   }
   main { margin-left: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
   header {
@@ -2061,8 +2029,6 @@ dialog.wide-dialog { width: min(760px, calc(100vw - 24px)); }
   }
   header .user {
     padding: 2px;
-    border: 0;
-    background: transparent;
     min-height: 36px;
   }
   header .user > div { display: none; }
@@ -2891,10 +2857,6 @@ dialog.doc-dialog[open] { display: flex; }
     max-height: 52dvh;
     overflow: auto;
     padding: 12px;
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: var(--shadow-lg);
   }
   .doc-paper {
     padding: 26px 18px 34px;
@@ -3066,7 +3028,6 @@ dialog.doc-dialog[open] { display: flex; }
   height: 15px;
   opacity: .75;
 }
-.hero-list p { display: flex; align-items: center; }
 .stats article span .ico { width: 21px; height: 21px; }
 .quick span {
   display: inline-flex;
@@ -3458,15 +3419,6 @@ html.dark .md-section-ask {
 }
 .notice-actions .icon-only.danger { margin-left: 4px; }
 html.dark .md-step > i, html.dark .md-content .md-ol > li::before { background: rgba(96, 165, 250, .2); color: #93c5fd; }
-.hero-list p .ico {
-  width: 15px;
-  height: 15px;
-  padding: 6px;
-  background: rgba(255, 255, 255, .18);
-  color: #e8f0ff;
-  box-sizing: content-box;
-}
-.hero-list p { gap: 11px; }
 @media (max-width: 720px) {
   .chat-top-actions .outline {
     padding: 7px;
@@ -3488,27 +3440,10 @@ html.dark .md-step > i, html.dark .md-content .md-ol > li::before { background: 
 .tab-item[data-page="ai"] .ico { width: 24px; height: 24px; }
 .msg-avatar .ico { width: 15px; height: 15px; }
 .ico-star { width: 1.15em; height: 1.15em; }
-.hero-list p .ico-star {
-  width: 17px;
-  height: 17px;
-  color: #fff;
-  background: rgba(255, 255, 255, .22);
-}
 @media (max-width: 900px) {
   header { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 }
 @media (min-width: 901px) {
-  .hero { padding-top: calc(9vh - 13px); }
-  .hero-list { margin: 24px 0 56px; gap: 12px; }
-  .hero-list p { padding: 12px 18px; }
-  .hero-list p .ico {
-    width: 16px;
-    height: 16px;
-    padding: 8px;
-    border-radius: 10px;
-  }
-  .hero h1 { font-size: 46px; letter-spacing: 1px; }
-  .hero > p { opacity: .94; }
   .authbox input { padding: 12px 14px; }
   .authbox .wide { padding: 11px 16px; }
   .authbox .primary.wide { box-shadow: 0 2px 8px rgba(21, 94, 239, .16); }
@@ -3862,20 +3797,6 @@ html.dark .md-step > i, html.dark .md-content .md-ol > li::before { background: 
 }
 .sidebar-backdrop { display: none; }
 @media (max-width: 760px) {
-  #sidebar { z-index: 999; }
-  .sidebar-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.42);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    z-index: 998;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .22s ease;
-    display: block;
-  }
-  body.sidebar-open .sidebar-backdrop { opacity: 1; pointer-events: auto; }
   .toast { z-index: 1200; }
 }
 @media (min-width: 761px) {
@@ -4924,14 +4845,9 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   #docDialog .doc-reader-body { gap: 22px !important; padding: 20px 24px 28px !important; }
   #docDialog .doc-outline {
     width: 248px;
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
     padding: 14px 12px;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, .03);
     max-height: calc(92dvh - 180px);
   }
-  html.dark #docDialog .doc-outline { background: #181a1f; border-color: #2d333d; }
   #docDialog .doc-paper {
     max-width: 860px;
     padding: 46px 64px 64px;
@@ -5011,13 +4927,6 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-}
-.sched-week-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  border-radius: 11px;
-  padding: 3px;
 }
 .sched-step-btn {
   width: 30px;
@@ -5709,8 +5618,8 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   .sched-week-chip {
     position: relative;
     flex: 0 0 auto;
-    min-width: 48px;
-    padding: 6px 11px;
+    min-width: 54px;
+    padding: 6px 14px;
     border-radius: 10px;
     font-size: 12.5px;
     font-weight: 500;
@@ -6575,7 +6484,7 @@ html.dark .welcome-card, html.dark #auth form {
   border-radius: 20px;
   transition: transform 0.18s var(--lg-spring), box-shadow 0.18s ease, border-color 0.18s ease;
 }
-.user-row:hover, .notice-card:hover, .stats article:hover, .sched-lesson:hover, .welcome-item:hover {
+.user-row:hover, .notice-card:hover, .stats article:hover, .sched-lesson:hover {
   transform: translateY(-1.5px);
   border-color: rgba(21, 94, 239, 0.28) !important;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 10px 24px -6px rgba(21, 94, 239, 0.12) !important;
@@ -6613,18 +6522,7 @@ html.dark .authbox {
   background: rgba(17, 24, 39, 0.74);
   border: 1px solid rgba(255, 255, 255, 0.11);
 }
-.auth .hero {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.85) 0%, rgba(235, 244, 255, 0.80) 100%);
-  backdrop-filter: blur(22px) saturate(190%);
-  -webkit-backdrop-filter: blur(22px) saturate(190%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  border-radius: 24px;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 10px 28px -8px rgba(21, 94, 239, 0.09);
-}
-html.dark .auth .hero {
-  background: linear-gradient(135deg, rgba(30, 41, 59, 0.82) 0%, rgba(23, 37, 84, 0.72) 100%);
-  border-color: rgba(255, 255, 255, 0.14) !important;
-}
+
 .pill-btn, .chat-top-actions button, .authbox .tabs button, .pill-btn.active, #docDialog .doc-outline-item.active {
   border-radius: 999px;
 }
@@ -6642,7 +6540,7 @@ html.dark .md-section-decision, html.dark .md-section-materials, html.dark .md-s
   backdrop-filter: blur(16px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(180%);
 }
-.sched-upload-drop, .sched-ai-preview {
+.sched-upload-drop {
   background: rgba(255, 255, 255, 0.68) !important;
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -6650,7 +6548,7 @@ html.dark .md-section-decision, html.dark .md-section-materials, html.dark .md-s
   border-radius: 18px;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), 0 4px 14px rgba(15, 23, 42, 0.04) !important;
 }
-html.dark .sched-upload-drop, html.dark .sched-ai-preview {
+html.dark .sched-upload-drop {
   background: rgba(30, 41, 59, 0.66) !important;
   border-color: rgba(255, 255, 255, 0.11) !important;
 }
@@ -6779,13 +6677,6 @@ main > header {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.80), 0 4px 18px -6px rgba(15, 23, 42, 0.05);
 }
 html.dark main > header { border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important; }
-#userProfileBtn.user {
-  border-radius: 999px !important;
-  background: radial-gradient(120% 80% at 25% 0%, rgba(255, 255, 255, 0.94) 0%, transparent 60%), linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 249, 0.72) 100%) !important;
-  background-clip: padding-box;
-  -webkit-background-clip: padding-box !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px rgba(15, 23, 42, 0.05) !important;
-}
 #aiSchoolBtn, .ai-seg-school {
   border-radius: 999px;
   padding: 6px 12px;
@@ -6865,8 +6756,6 @@ html.dark body.on-ai-page .msg.ai .msg-bubble {
   line-height: 1;
   box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.48), inset 0 -2px 5px rgba(15, 23, 42, 0.24), 0 4px 12px -2px rgba(37, 99, 235, 0.38);
 }
-#userProfileBtn.user { border: 1px solid rgba(15, 23, 42, 0.08) !important; }
-html.dark #userProfileBtn.user { border-color: rgba(255, 255, 255, 0.14) !important; }
 .school-item { border-radius: 16px !important; padding: 11px 14px !important; }
 .school-item:hover { transform: translateY(-1px); border-color: rgba(21, 94, 239, 0.28) !important; }
 .sched-seg-btn, .sched-dseg-btn { border-radius: 999px; }
@@ -7027,7 +6916,7 @@ button.secondary, button.outline {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.quick, .bubble-tools button, .todo-action-btn, .icon-btn, .chat-top-actions button, .sched-m-ibtn:not(.is-primary), .sched-step-btn, .dialoghead button, .doc-tool-btn, .doc-m-btn:not(.is-ai), #schedulePage .sched-week-chip:not(.on), #schedulePage .sched-date-chip:not(.on):not(.today) {
+.quick, .icon-btn, .sched-m-ibtn:not(.is-primary), .sched-step-btn, .dialoghead button, .doc-tool-btn, .doc-m-btn:not(.is-ai) {
   border: 0;
   background-clip: padding-box;
   -webkit-background-clip: padding-box;
@@ -7036,7 +6925,7 @@ button.secondary, button.outline {
   -webkit-backdrop-filter: blur(18px) saturate(190%);
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.92), inset 0 -1px 2px rgba(15, 23, 42, 0.04), 0 0 0 1px rgba(15, 23, 42, 0.07), 0 3px 10px -2px rgba(15, 23, 42, 0.06);
 }
-button.secondary:hover, button.outline:hover, .sched-btn-ghost:hover, .sched-step-btn:hover, #schedulePage .sched-week-chip:not(.on):hover, #schedulePage .sched-date-chip:not(.on):not(.today):hover {
+button.secondary:hover, button.outline:hover, .sched-btn-ghost:hover, .sched-step-btn:hover {
   background: var(--pearl-l3-bg) !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.98), 0 0 0 1px rgba(37, 99, 235, 0.22), 0 6px 16px -3px rgba(37, 99, 235, 0.14) !important;
 }
@@ -7070,7 +6959,7 @@ html.dark .pill-btn:not(.active) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, html.dark .icon-btn, html.dark .chat-top-actions button, html.dark .sched-m-ibtn:not(.is-primary), html.dark .sched-step-btn, html.dark .dialoghead button, html.dark .doc-tool-btn, html.dark .doc-m-btn:not(.is-ai), html.dark #schedulePage .sched-week-chip:not(.on), html.dark #schedulePage .sched-date-chip:not(.on):not(.today) {
+html.dark .quick, html.dark .icon-btn, html.dark .sched-m-ibtn:not(.is-primary), html.dark .sched-step-btn, html.dark .dialoghead button, html.dark .doc-tool-btn, html.dark .doc-m-btn:not(.is-ai) {
   border: 0;
   background-clip: padding-box;
   -webkit-background-clip: padding-box;
@@ -7078,19 +6967,6 @@ html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, ht
   backdrop-filter: blur(18px) saturate(185%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(185%);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.28) !important;
-}
-.sched-week-stepper {
-  border: 0 !important;
-  background-clip: padding-box !important;
-  -webkit-background-clip: padding-box !important;
-  background: rgba(226, 232, 240, 0.46) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.88), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
-}
-html.dark .sched-week-stepper {
-  background: rgba(15, 23, 42, 0.52) !important;
-  box-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.10) !important;
 }
 @media (max-width: 960px) {
   #userProfileBtn.user {
@@ -7168,17 +7044,9 @@ html.dark .authbox {
 .stat-ring .ring-label {
   inset: 24px;
   border-radius: 50%;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.82) 0%, rgba(241, 246, 255, 0.66) 100%);
-  backdrop-filter: blur(22px) saturate(200%);
-  -webkit-backdrop-filter: blur(22px) saturate(200%);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 3px rgba(15, 23, 42, 0.05), 0 6px 18px -4px rgba(15, 23, 42, 0.10);
 }
 html.dark .stat-ring {
   background: radial-gradient(circle at 50% 50%, rgba(30, 41, 59, 0.56) 0%, rgba(15, 23, 42, 0.42) 100%);
-}
-html.dark .stat-ring .ring-label {
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.82) 0%, rgba(15, 23, 42, 0.70) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px rgba(0, 0, 0, 0.40);
 }
 .stat-bar-track, .progress-track {
   height: 11px;
@@ -7226,29 +7094,6 @@ html.dark .bubble, html.dark .bubble.msg-ai, html.dark .welcome-bubble {
   background: radial-gradient(125% 90% at 24% 0%, rgba(255, 255, 255, 0.34) 0%, transparent 62%), linear-gradient(155deg, #3b82f6 0%, #2563eb 56%, #4f46e5 100%) !important;
   color: #ffffff !important;
   box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.48), 0 10px 26px -6px rgba(37, 99, 235, 0.36) !important;
-}
-.welcome-item {
-  background-clip: padding-box;
-  -webkit-background-clip: padding-box;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.70) 0%, rgba(241, 245, 249, 0.52) 100%);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-html.dark .welcome-item {
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.68) 0%, rgba(15, 23, 42, 0.56) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.09);
-}
-.welcome-foot {
-  border: 0;
-  border-radius: 999px;
-  background: rgba(226, 232, 240, 0.42);
-  backdrop-filter: blur(14px) saturate(175%);
-  -webkit-backdrop-filter: blur(14px) saturate(175%);
-  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.86);
-}
-html.dark .welcome-foot {
-  background: rgba(15, 23, 42, 0.52);
-  box-shadow: inset 0 1.5px 4px rgba(0, 0, 0, 0.36);
 }
 .ask .ask-input-wrap {
   border: 0;
@@ -7451,11 +7296,6 @@ html.dark .school-item.active, html.dark .school-item.selected {
     padding: clamp(22px,3vw,42px);
     background: radial-gradient(ellipse at 12% 8%,rgba(59,130,246,.10),transparent 42%),var(--bg);
   }
-  #auth .hero {
-    min-height: calc(100dvh - 2 * clamp(22px,3vw,42px));
-    border-radius: 30px !important;
-    padding: clamp(42px,6vw,92px) clamp(34px,6vw,88px);
-  }
   #auth .authbox {
     width: min(440px,100%);
     padding: clamp(28px,3.2vw,44px);
@@ -7510,7 +7350,7 @@ html.dark #auth .authbox #username, html.dark #auth .authbox #displayName, html.
   color: var(--ink);
   box-shadow: inset 0 1px 2px rgba(0,0,0,.16) !important;
 }
-@media (max-width: 1000px) {
+@media (max-width: 900px) {
   html:has(#auth:not(.hide)), body:has(#auth:not(.hide)) {
     background: linear-gradient(180deg, #0b2566 0%, #0b2566 190px, var(--bg) 190px) !important;
   }
@@ -7532,7 +7372,6 @@ html.dark #auth .authbox #username, html.dark #auth .authbox #displayName, html.
     width: 124%;
     max-width: none;
     margin-left: -12%;
-    margin-top: calc(-1 * env(safe-area-inset-top, 0px));
     min-height: clamp(295px, 39vh, 360px);
     padding: calc(36px + env(safe-area-inset-top, 0px)) calc(12% + 22px) 92px;
     border: 0 !important;
@@ -7770,16 +7609,8 @@ body.on-ai-page #messages .welcome-item {
   min-height: 0;
   box-sizing: border-box;
   border: 0;
-  background-clip: padding-box;
-  -webkit-background-clip: padding-box;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(15, 23, 42, 0.05), 0 6px 16px -4px rgba(15, 23, 42, 0.06) !important;
   transition: transform 0.18s var(--lg-spring, ease), box-shadow 0.18s ease !important;
   overflow: visible;
-}
-html.dark body.on-ai-page #messages .welcome-item {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.09) !important;
 }
 body.on-ai-page #messages .welcome-item > div { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 760px) {
@@ -7800,7 +7631,6 @@ body.on-ai-page #messages .welcome-item > div { flex: 1 1 auto; min-width: 0; }
     box-shadow: none;
     background: none;
   }
-  #auth .hero { background: linear-gradient(145deg, #102d72 0%, #1d5fe0 56%, #347ff0 100%) !important; }
 }
 #avatar {
   width: 38px;
@@ -7808,13 +7638,6 @@ body.on-ai-page #messages .welcome-item > div { flex: 1 1 auto; min-width: 0; }
   min-width: 38px;
   min-height: 38px;
   font-size: 14.5px;
-}
-#userProfileBtn.user {
-  min-height: 48px;
-  padding: 5px 18px 5px 5px;
-  gap: 10px;
-  backdrop-filter: blur(18px) saturate(190%);
-  -webkit-backdrop-filter: blur(18px) saturate(190%);
 }
 @media (max-width: 960px) {
   #userProfileBtn.user {
@@ -8070,12 +7893,6 @@ body.on-ai-page .ask .ask-input-wrap:focus-within {
   }
   body.on-ai-page .ask-footer-hint { display: none !important; }
 }
-body.on-ai-page #messages .welcome-item {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.86) 0%, rgba(241, 245, 249, 0.78) 100%) !important;
-}
-html.dark body.on-ai-page #messages .welcome-item {
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.84) 0%, rgba(15, 23, 42, 0.76) 100%) !important;
-}
 .xz-date-trigger, .xz-select-btn, .xz-select-trigger {
   background: var(--pearl-l3-bg) !important;
 }
@@ -8229,22 +8046,8 @@ html.dark body.on-ai-page #messages > .bubble-wrap.msg-ai > .bubble.msg-ai, html
   }
 }
 .scroll-bottom-btn { color: var(--blue); border-radius: 999px; }
-.scroll-bottom-btn:hover, .scroll-bottom-btn:focus, .scroll-bottom-btn:active {
-  color: var(--blue) !important;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.95) 0%, rgba(238, 245, 255, 0.90) 100%) !important;
-  backdrop-filter: blur(24px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(190%) !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 0 0 1px rgba(37, 99, 235, 0.22), 0 10px 26px -6px rgba(15, 23, 42, 0.16) !important;
-}
 #scrollBottomBtn .ico, .scroll-bottom-btn .ico { color: currentColor; margin-right: 4px; }
 html.dark .scroll-bottom-btn { color: #93c5fd; }
-html.dark .scroll-bottom-btn:hover {
-  color: #93c5fd !important;
-  background: linear-gradient(155deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.90) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(96, 165, 250, 0.30), 0 12px 28px -6px rgba(0, 0, 0, 0.50) !important;
-}
 @media (max-width: 760px) {
   body.on-ai-page #messages .welcome-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -8759,7 +8562,7 @@ html.dark .sched-ai-refine-row input {
 html.dark .stats article .stat-ico {
   box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.20), 0 0 0 1px rgba(148, 197, 255, 0.12), 0 3px 10px -2px rgba(0, 0, 0, 0.40);
 }
-.welcome-item { border: 0; box-shadow: var(--pearl-l1-shadow); }
+.welcome-item { border: 0; }
 .quick-item:hover {
   background: var(--pearl-l3-bg) !important;
   box-shadow: var(--pearl-l2-shadow-hover) !important;
@@ -8995,11 +8798,14 @@ dialog.task-dialog, #docDialog, .xz-cal-pop { border-radius: var(--r-modal); }
   body.kb-open.on-ai-page #messages { padding-bottom: 84px !important; }
   body.kb-open main { padding-bottom: 16px !important; }
 }
+/* 登录页主题开关：唯一位置规则。≤900px 间距 14px，≥901px 24px（见 --auth-toggle-gap）。
+   position:fixed 相对视口，祖先无 transform/filter/backdrop-filter 时不随滚动或负边距移动；
+   顶部只消费一次 --safe-top（= max(env(safe-area-inset-top), --xz-safe-top)），右侧叠加 env(safe-area-inset-right)。 */
 #auth .auth-theme-btn {
   position: fixed;
-  top: calc(18px + env(safe-area-inset-top, 0px));
-  right: 22px;
-  z-index: 20;
+  top: calc(var(--safe-top) + var(--auth-toggle-gap));
+  right: calc(var(--auth-toggle-right) + env(safe-area-inset-right, 0px));
+  z-index: 40;
   width: 38px;
   height: 38px;
   min-width: 38px;
@@ -9027,15 +8833,23 @@ html.dark #auth .auth-theme-btn { color: #f8fafc !important; }
   #auth .hero-top, #auth .hero-list { display: none; }
   #auth.auth:not(.hide) { padding: 0 !important; }
   #auth.auth:not(.hide) .hero {
-    margin-top: 0 !important;
+    /* 手机端保留原 124% 居中的满幅平铺蓝底：只清上边距，必须保留 margin-left:-12% 抵消两侧外溢；
+       写成 margin:0 会把左偏移清零，导致蓝底右移 12vw（左侧露圆角、右侧文字被裁） */
+    margin: 0 0 0 -12% !important;
     padding: calc(34px + var(--safe-top)) 24px 82px !important;
     border-radius: 0 !important;
     color: #ffffff !important;
+  }
+  /* 手机不继承桌面 L2：断点切换残留 data-glass="2" 时也不采样（背景/阴影/圆角由上方手机蓝底 !important 覆盖） */
+  #auth .hero[data-glass="2"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   #auth.auth:not(.hide) .hero h1 { color: #ffffff !important; text-shadow: 0 2px 12px rgba(10, 22, 62, 0.26) !important; }
   #auth.auth:not(.hide) .hero .hero-copy p { color: rgba(224, 242, 254, 0.92) !important; }
 }
 @media (min-width: 901px) {
+  :root { --auth-toggle-gap: 24px; --auth-toggle-right: 24px; }
   #auth.auth:not(.hide) {
     position: relative;
     display: grid !important;
@@ -9044,155 +8858,144 @@ html.dark #auth .auth-theme-btn { color: #f8fafc !important; }
     gap: clamp(22px, 2.6vw, 30px) !important;
     padding: clamp(28px, 4vw, 56px) !important;
   }
+  /* ---- 桌面登录左卡（≥901px）：中性珍珠 L2，仅此卡；右卡 #authForm 仍为 L4 ----
+     材质由 pearl.css [data-glass="2"] 单独绘制（M 在 ≥901 给 #auth .hero 标 data-glass="2"）；
+     下方 :not([data-glass]) 只用同一组 L2 变量兜底，标记落地后自动让位，不构成第二绘制者。 */
   #auth.auth:not(.hide) .hero {
     position: relative;
-    align-self: stretch !important;
-    width: 100% !important;
-    min-height: 0 !important;
-    height: auto !important;
-    margin: 0 !important;
-    padding: clamp(32px, 3.6vw, 44px) clamp(30px, 3.4vw, 40px) !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    gap: 24px !important;
-    border: 0 !important;
-    color: var(--ink) !important;
+    align-self: stretch;
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    margin: 0;
+    padding: clamp(28px, 3.2vw, 40px);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 0;
+    border: 0;
+    border-radius: var(--r-card);
+    color: var(--ink);
+    text-align: left;
     overflow: hidden;
   }
-  html.dark #auth.auth:not(.hide) .hero { color: #f1f5f9 !important; }
+  #auth .hero:not([data-glass]) {
+    background: var(--pearl-l2-bg);
+    box-shadow: var(--pearl-l2-shadow);
+    -webkit-backdrop-filter: blur(var(--pearl-blur-l2)) saturate(var(--pearl-sat));
+    backdrop-filter: blur(var(--pearl-blur-l2)) saturate(var(--pearl-sat));
+  }
+  /* 品牌区：字标 → 20–24px → 标题 32–38px → 8px → 简介 14.5px */
   #auth .hero-top {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-start;
     gap: 12px;
+    margin: 0 0 22px;
+    padding: 0;
   }
-  #auth .hero-badge {
-    display: inline-flex;
-    align-items: center;
-    height: 28px;
-    padding: 0 12px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: #1d4ed8;
-    background: rgba(59, 130, 246, 0.12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), 0 0 0 1px rgba(37, 99, 235, 0.22);
-  }
-  html.dark #auth .hero-badge {
-    color: #93c5fd;
-    background: rgba(59, 130, 246, 0.20);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.22), 0 0 0 1px rgba(147, 197, 253, 0.28);
-  }
+  #auth .hero-top .logo { margin: 0; }
   #auth.auth:not(.hide) .hero-copy h1 {
-    margin: 0 0 8px !important;
-    font-size: clamp(32px, 2.8vw, 40px) !important;
-    font-weight: 850 !important;
-    letter-spacing: -0.02em !important;
-    color: #0f172a !important;
-    text-shadow: none !important;
+    margin: 0 0 8px;
+    font-size: clamp(32px, 2.8vw, 38px);
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    text-shadow: none;
   }
-  html.dark #auth.auth:not(.hide) .hero-copy h1 { color: #f8fafc !important; }
+  #auth.auth:not(.hide) .hero-copy {
+    margin: 0 0 28px;
+  }
   #auth.auth:not(.hide) .hero-copy p {
-    margin: 0 !important;
-    font-size: 14.5px !important;
-    line-height: 1.65 !important;
-    color: #475569 !important;
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--muted);
   }
-  html.dark #auth.auth:not(.hide) .hero-copy p { color: #94a3b8 !important; }
+  /* 内容分界：公共 --line 细线贴在三行图文组上沿（线后固定 22px）；简介到线至少 28px，
+     卡片被右侧表单（登录/注册）撑高时，多余空间留在品牌组与图文组之间（.hero-list margin-top:auto）。 */
   #auth.auth:not(.hide) .hero-list {
-    display: flex !important;
-    flex-direction: column !important;
-    gap: 10px !important;
-    margin: 0 !important;
-    width: 100% !important;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    margin: auto 0 0;
+    padding: 22px 0 0;
+    border-top: 1px solid var(--line);
+    width: 100%;
+    max-width: none;
+    font-size: 15px;
   }
   #auth.auth:not(.hide) .hero-list p {
-    display: flex !important;
-    align-items: center !important;
-    gap: 12px !important;
-    margin: 0 !important;
-    padding: 12px 14px !important;
-    border-radius: 14px !important;
-    color: var(--ink) !important;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.4;
   }
-  html.dark #auth.auth:not(.hide) .hero-list p { color: #e2e8f0 !important; }
+  /* 图标：20–22px 固定左列（21px），仅保留小面积语义色，不画圆底/阴影 */
   #auth.auth:not(.hide) .hero-list p .ico {
-    width: 20px !important;
-    height: 20px !important;
-    padding: 9px;
-    box-sizing: content-box;
-    border-radius: 50%;
+    width: 21px;
+    height: 21px;
+    padding: 0;
+    margin-top: 1px;
+    box-sizing: border-box;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
     color: #2563eb;
-    background: rgba(59, 130, 246, 0.12);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(59, 130, 246, 0.14);
-    flex-shrink: 0;
+    flex: 0 0 21px;
   }
-  #auth.auth:not(.hide) .hero-list p.hl-schedule .ico {
-    color: #0ea5e9;
-    background: rgba(14, 165, 233, 0.13);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(14, 165, 233, 0.18);
-  }
-  #auth.auth:not(.hide) .hero-list p.hl-tasks .ico {
-    color: #10b981;
-    background: rgba(16, 185, 129, 0.13);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(16, 185, 129, 0.18);
-  }
-  html.dark #auth.auth:not(.hide) .hero-list p .ico {
-    color: #93c5fd;
-    background: rgba(59, 130, 246, 0.22);
-    box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.18), 0 0 0 1px rgba(147, 197, 253, 0.20);
-  }
-  html.dark #auth.auth:not(.hide) .hero-list p.hl-schedule .ico { color: #38bdf8; background: rgba(14, 165, 233, 0.22); }
-  html.dark #auth.auth:not(.hide) .hero-list p.hl-tasks .ico { color: #34d399; background: rgba(16, 185, 129, 0.22); }
+  #auth.auth:not(.hide) .hero-list p.hl-schedule .ico { color: #0ea5e9; }
+  #auth.auth:not(.hide) .hero-list p.hl-tasks .ico { color: #10b981; }
+  html.dark #auth.auth:not(.hide) .hero-list p .ico { color: #93c5fd; }
+  html.dark #auth.auth:not(.hide) .hero-list p.hl-schedule .ico { color: #38bdf8; }
+  html.dark #auth.auth:not(.hide) .hero-list p.hl-tasks .ico { color: #34d399; }
   #auth.auth:not(.hide) .hero-list p span {
-    display: flex !important;
-    flex-direction: column !important;
-    align-items: flex-start !important;
-    justify-content: center !important;
-    flex: 1 1 auto !important;
-    width: auto !important;
-    height: auto !important;
-    gap: 2px !important;
-    min-width: 0 !important;
-    background: transparent !important;
-    border-radius: 0 !important;
-    text-align: left !important;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    flex: 1 1 auto;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    gap: 3px;
+    background: none;
+    border-radius: 0;
+    text-align: left;
   }
   #auth.auth:not(.hide) .hero-list p b {
-    font-size: 13.5px !important;
-    font-weight: 700 !important;
-    line-height: 1.35 !important;
-    color: var(--ink) !important;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: 0;
+    color: var(--ink);
   }
   #auth.auth:not(.hide) .hero-list p small {
-    margin: 0 !important;
-    font-size: 12px !important;
-    line-height: 1.45 !important;
-    letter-spacing: 0 !important;
-    color: var(--muted) !important;
-    opacity: 1 !important;
+    display: block;
+    margin: 0;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.55;
+    letter-spacing: 0;
+    color: var(--muted);
+    opacity: 1;
+    white-space: normal;
   }
-  #auth .hero-foot {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(15, 23, 42, 0.08);
-    font-size: 11.5px;
-    color: #64748b;
-  }
-  html.dark #auth .hero-foot { border-top-color: rgba(148, 197, 255, 0.12); color: #94a3b8; }
-  #auth .hero-foot small {
-    margin: 0 !important;
-    letter-spacing: 1.6px !important;
-    font-weight: 600;
-    color: #2563eb !important;
-    opacity: 0.85 !important;
-  }
-  html.dark #auth .hero-foot small { color: #93c5fd !important; }
   #auth.auth:not(.hide) .authbox {
     align-self: stretch !important;
     width: 100% !important;
@@ -11143,10 +10946,17 @@ html.dark .campus-tool-page .ct-checklist .ct-check-item { border-bottom-color: 
   #schedDeskWeekStrip.sched-d-wstrip .sched-week-chip {
     min-width: 0;
     width: 100%;
-    padding: 6px 2px;
+    padding: 6px 6px;
     font-size: 12px;
     text-align: center;
     white-space: nowrap;
+  }
+}
+/* 桌面窄屏（<1440）：18 周单排时每枚仅约 46px，第 10~18 周文字贴边显短；改为 9×2 均分，胶囊约 95~110px 更舒展 */
+@media (min-width: 961px) and (max-width: 1439px) {
+  #schedDeskWeekStrip.sched-d-wstrip {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+    row-gap: 6px;
   }
 }
 @media (max-width: 960px) {
@@ -11434,8 +11244,6 @@ body::before, html.dark body::before { display: none; content: none; }
 }
 .lg-slide-pill.is-nav-glass {
   background: radial-gradient(120% 90% at 24% 0%, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.10) 52%, transparent 100%), linear-gradient(160deg, rgba(59, 130, 246, 0.13) 0%, rgba(37, 99, 235, 0.20) 100%);
-  backdrop-filter: blur(20px) saturate(190%);
-  -webkit-backdrop-filter: blur(20px) saturate(190%);
   border: 0;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(37, 99, 235, 0.16), 0 0 0 1px rgba(37, 99, 235, 0.26), 0 1px 3px rgba(37, 99, 235, 0.10), 0 5px 14px -4px rgba(37, 99, 235, 0.22);
 }
@@ -11517,14 +11325,12 @@ html.dark #globalSearchDialog #globalSearchInput:focus {
     min-width: 38px;
     min-height: 38px;
   }
+  /* 桌面账户胶囊：仅保留几何；冷雕材质由 pearl.css [data-glass="3"][data-finish="identity"] 单独绘制 */
   main > header #userProfileBtn {
     height: auto;
     min-height: 48px;
     padding: 5px 18px 5px 5px;
     gap: 10px;
-    border: 0;
-    background: var(--pearl-l3-bg);
-    box-shadow: var(--pearl-l3-shadow);
     border-radius: var(--r-pill);
   }
   main > header #userProfileBtn #avatar {
@@ -11619,7 +11425,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   background: var(--pearl-l1-focus-bg) !important;
   box-shadow: var(--pearl-l1-focus-shadow) !important;
 }
-#schedulePage .sched-week-stepper, .progress-track, .stat-bar-track, .gov-bar-track {
+.progress-track, .stat-bar-track, .gov-bar-track {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
@@ -11684,13 +11490,27 @@ html.dark .doc-index, html.dark #knowledgeGrid .doc-index {
     box-shadow: var(--pearl-l2-shadow-hover) !important;
   }
 }
-#sidebar, main > header, html.dark #sidebar, html.dark main > header {
+main > header, html.dark main > header {
   background: var(--pearl-l3-bg) !important;
   backdrop-filter: blur(26px) saturate(165%) !important;
   -webkit-backdrop-filter: blur(26px) saturate(165%);
   border-color: rgba(15, 23, 42, 0.055) !important;
 }
-.outline:not(.icon-only):not(.primary):not(.danger), .secondary:not(.primary):not(.danger), dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary, .sched-btn-ghost, .pill-btn:not(.active), .filter-chip:not(.active), .filter-chips button:not(.active), .toolbar .pill:not(.active), #knowledgePills .pill:not(.active), .mini-chips button:not(.active), .quick-tags button:not(.active), .welcome .date, .home-sched-pill, .panelhead .link, #aiSchoolBtn.ai-seg-school, .ai-seg-school, .sched-sync-badge, #schedulePage .sched-week-chip:not(.on), #schedulePage .sched-date-chip:not(.on):not(.today), #schedulePage .sched-m-ibtn:not(.is-primary), .toolbar select, .toolbar .xz-select-trigger, #noticesPage #category:not(.xz-native-select-hidden), #tasksPage #taskFilter:not(.xz-native-select-hidden), #knowledgePage #knowledgeDept:not(.xz-native-select-hidden), .user-row select, .user-row .xz-select-trigger, #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]), #aiPage .chat-top-actions button:not(.primary):not(.danger), .notice-actions button:not(.primary):not(.danger):not(.icon-only), .kb-actions button:not(.primary):not(.danger), .knowledge-card .kb-actions button:not(.primary):not(.danger), .taskrow button:not(.primary):not(.danger):not(.task-del-btn), .user-row button:not(.primary):not(.danger), .suggestions button, .ai-agent-pill, #messages .bubble-tools button:not(.is-high), html.dark .outline:not(.icon-only):not(.primary):not(.danger), html.dark .secondary:not(.primary):not(.danger), html.dark dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary, html.dark .sched-btn-ghost, html.dark .pill-btn:not(.active), html.dark .filter-chip:not(.active), html.dark .filter-chips button:not(.active), html.dark .toolbar .pill:not(.active), html.dark #knowledgePills .pill:not(.active), html.dark .mini-chips button:not(.active), html.dark .quick-tags button:not(.active), html.dark .welcome .date, html.dark .home-sched-pill, html.dark .panelhead .link, html.dark #aiSchoolBtn.ai-seg-school, html.dark .ai-seg-school, html.dark .sched-sync-badge, html.dark #schedulePage .sched-week-chip:not(.on), html.dark #schedulePage .sched-date-chip:not(.on):not(.today), html.dark #schedulePage .sched-m-ibtn:not(.is-primary), html.dark .toolbar select, html.dark .toolbar .xz-select-trigger, html.dark #noticesPage #category:not(.xz-native-select-hidden), html.dark #tasksPage #taskFilter:not(.xz-native-select-hidden), html.dark #knowledgePage #knowledgeDept:not(.xz-native-select-hidden), html.dark .user-row select, html.dark .user-row .xz-select-trigger, html.dark #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]), html.dark #aiPage .chat-top-actions button:not(.primary):not(.danger), html.dark .knowledge-card .kb-actions button:not(.primary):not(.danger), html.dark .suggestions button, html.dark .ai-agent-pill, html.dark #messages .bubble-tools button:not(.is-high) {
+/* 侧栏材质分离：>1000px 桌面固定导航保留原 L3 底（无圆角）；≤1000px 移动抽屉由 pearl.css 的 L4 贴边抽屉规则绘制 */
+@media (min-width: 1001px) {
+  #sidebar, html.dark #sidebar {
+    background: var(--pearl-l3-bg) !important;
+    border-color: rgba(15, 23, 42, 0.055) !important;
+    border-radius: 0 !important;
+    box-shadow: var(--lg-border-inner);
+  }
+  html.dark #sidebar {
+    background: linear-gradient(180deg, rgba(9, 13, 22, 0.92) 0%, rgba(5, 8, 14, 0.88) 100%) !important;
+    border-color: rgba(255, 255, 255, 0.07) !important;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05);
+  }
+}
+.outline:not(.icon-only):not(.primary):not(.danger), .secondary:not(.primary):not(.danger), dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary, .sched-btn-ghost, .pill-btn:not(.active), .filter-chip:not(.active), .filter-chips button:not(.active), .toolbar .pill:not(.active), #knowledgePills .pill:not(.active), .mini-chips button:not(.active), .quick-tags button:not(.active), .welcome .date, .home-sched-pill, .panelhead .link, #aiSchoolBtn.ai-seg-school, .ai-seg-school, .sched-sync-badge, #schedulePage .sched-week-chip:not(.on), #schedulePage .sched-date-chip:not(.on):not(.today), #schedulePage .sched-m-ibtn:not(.is-primary), #noticesPage #category:not(.xz-native-select-hidden), #tasksPage #taskFilter:not(.xz-native-select-hidden), #knowledgePage #knowledgeDept:not(.xz-native-select-hidden), .user-row select, .user-row .xz-select-trigger, #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]), #aiPage .chat-top-actions button:not(.primary):not(.danger), .notice-actions button:not(.primary):not(.danger):not(.icon-only), .kb-actions button:not(.primary):not(.danger), .knowledge-card .kb-actions button:not(.primary):not(.danger), .taskrow button:not(.primary):not(.danger):not(.task-del-btn), .user-row button:not(.primary):not(.danger), .suggestions button, .ai-agent-pill, #messages .bubble-tools button:not(.is-high), html.dark .outline:not(.icon-only):not(.primary):not(.danger), html.dark .secondary:not(.primary):not(.danger), html.dark dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary, html.dark .sched-btn-ghost, html.dark .pill-btn:not(.active), html.dark .filter-chip:not(.active), html.dark .filter-chips button:not(.active), html.dark .toolbar .pill:not(.active), html.dark #knowledgePills .pill:not(.active), html.dark .mini-chips button:not(.active), html.dark .quick-tags button:not(.active), html.dark .welcome .date, html.dark .home-sched-pill, html.dark .panelhead .link, html.dark #aiSchoolBtn.ai-seg-school, html.dark .ai-seg-school, html.dark .sched-sync-badge, html.dark #schedulePage .sched-week-chip:not(.on), html.dark #schedulePage .sched-date-chip:not(.on):not(.today), html.dark #schedulePage .sched-m-ibtn:not(.is-primary), html.dark #noticesPage #category:not(.xz-native-select-hidden), html.dark #tasksPage #taskFilter:not(.xz-native-select-hidden), html.dark #knowledgePage #knowledgeDept:not(.xz-native-select-hidden), html.dark .user-row select, html.dark .user-row .xz-select-trigger, html.dark #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]), html.dark #aiPage .chat-top-actions button:not(.primary):not(.danger), html.dark .knowledge-card .kb-actions button:not(.primary):not(.danger), html.dark .suggestions button, html.dark .ai-agent-pill, html.dark #messages .bubble-tools button:not(.is-high) {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l3-bg) !important;
@@ -11731,7 +11551,7 @@ html.dark #gpaResetDemoBtn:hover, html.dark #clearDone:hover { color: #fca5a5 !i
     color: #ffffff !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), inset 0 -2px 6px rgba(127, 29, 29, 0.34), 0 0 0 1px rgba(220, 38, 38, 0.28), 0 8px 20px -4px rgba(220, 38, 38, 0.42) !important;
   }
-  .outline:not(.icon-only):not(.primary):not(.danger):hover, .secondary:not(.primary):not(.danger):hover, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary:hover, .sched-btn-ghost:hover, .pill-btn:not(.active):hover, .filter-chip:not(.active):hover, .filter-chips button:not(.active):hover, .toolbar .pill:not(.active):hover, #knowledgePills .pill:not(.active):hover, .mini-chips button:not(.active):hover, .quick-tags button:not(.active):hover, #schedulePage .sched-week-chip:not(.on):hover, #schedulePage .sched-date-chip:not(.on):not(.today):hover, #schedulePage .sched-m-ibtn:not(.is-primary):hover, .panelhead .link:hover, #aiSchoolBtn.ai-seg-school:hover, .toolbar select:hover, .toolbar .xz-select-trigger:hover, .user-row select:hover, .user-row .xz-select-trigger:hover, #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]):hover, #aiPage .chat-top-actions button:not(.primary):not(.danger):hover, .knowledge-card .kb-actions button:not(.primary):not(.danger):hover, .suggestions button:hover, .ai-agent-pill:hover, #messages .bubble-tools button:not(.is-high):hover {
+  .outline:not(.icon-only):not(.primary):not(.danger):hover, .secondary:not(.primary):not(.danger):hover, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .actions button.secondary:hover, .sched-btn-ghost:hover, .pill-btn:not(.active):hover, .filter-chip:not(.active):hover, .filter-chips button:not(.active):hover, .toolbar .pill:not(.active):hover, #knowledgePills .pill:not(.active):hover, .mini-chips button:not(.active):hover, .quick-tags button:not(.active):hover, #schedulePage .sched-week-chip:not(.on):hover, #schedulePage .sched-date-chip:not(.on):not(.today):hover, #schedulePage .sched-m-ibtn:not(.is-primary):hover, .panelhead .link:hover, #aiSchoolBtn.ai-seg-school:hover, .user-row select:hover, .user-row .xz-select-trigger:hover, #docDialog #docOutlineToggle:not(.active):not([aria-expanded="true"]):hover, #aiPage .chat-top-actions button:not(.primary):not(.danger):hover, .knowledge-card .kb-actions button:not(.primary):not(.danger):hover, .suggestions button:hover, .ai-agent-pill:hover, #messages .bubble-tools button:not(.is-high):hover {
     background: var(--pearl-l3-bg) !important;
     background-image: var(--pearl-l3-bg) !important;
     box-shadow: var(--pearl-l3-shadow-hover) !important;
@@ -11807,39 +11627,8 @@ dialog button:focus:not(:focus-visible), #docDialog .doc-font-group button:focus
     backdrop-filter: blur(28px) saturate(170%) !important;
     -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
   }
-  #auth.auth:not(.hide) .hero {
-    border-radius: var(--r-modal) !important;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.08) 38%, rgba(224, 242, 254, 0.18) 72%, rgba(255, 255, 255, 0.42) 100%), linear-gradient(155deg, rgba(219, 238, 255, 0.80) 0%, rgba(235, 245, 255, 0.68) 55%, rgba(208, 232, 255, 0.76) 100%) !important;
-    box-shadow: inset 1.5px 1.5px 0 rgba(255, 255, 255, 0.96), inset -1px -1.5px 6px rgba(147, 197, 253, 0.34), 0 0 0 1px rgba(191, 219, 254, 0.85), 0 18px 42px -12px rgba(37, 99, 235, 0.14), 0 4px 12px rgba(15, 23, 42, 0.04) !important;
-    backdrop-filter: blur(28px) saturate(175%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(175%) !important;
-  }
-  html.dark #auth.auth:not(.hide) .hero {
-    border-radius: var(--r-modal) !important;
-    background: linear-gradient(135deg, rgba(147, 197, 253, 0.14) 0%, rgba(147, 197, 253, 0.02) 45%, rgba(56, 189, 248, 0.08) 100%), linear-gradient(155deg, rgba(24, 48, 88, 0.78) 0%, rgba(17, 33, 64, 0.72) 60%, rgba(20, 40, 76, 0.76) 100%) !important;
-    box-shadow: inset 1.5px 1.5px 0 rgba(191, 219, 254, 0.22), inset -1px -1.5px 6px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(147, 197, 253, 0.20), 0 20px 46px -12px rgba(0, 0, 0, 0.56) !important;
-    backdrop-filter: blur(28px) saturate(170%) !important;
-    -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
-  }
-  #auth.auth:not(.hide) .hero-list p {
-    border: 0 !important;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.12) 48%, rgba(224, 242, 254, 0.36) 100%), linear-gradient(160deg, rgba(232, 245, 255, 0.78) 0%, rgba(214, 236, 255, 0.64) 100%) !important;
-    box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 3px rgba(147, 197, 253, 0.28), 0 0 0 1px rgba(147, 197, 253, 0.52), 0 6px 16px -4px rgba(37, 99, 235, 0.10) !important;
-    backdrop-filter: blur(18px) saturate(165%) !important;
-    -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
-  }
-  html.dark #auth.auth:not(.hide) .hero-list p {
-    border: 0 !important;
-    background: linear-gradient(135deg, rgba(147, 197, 253, 0.15) 0%, rgba(147, 197, 253, 0.03) 55%, rgba(56, 189, 248, 0.08) 100%), linear-gradient(160deg, rgba(36, 68, 118, 0.68) 0%, rgba(25, 49, 90, 0.56) 100%) !important;
-    box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.24), 0 0 0 1px rgba(147, 197, 253, 0.22), 0 8px 18px -6px rgba(0, 0, 0, 0.44) !important;
-  }
-  #auth .auth-theme-btn {
-    position: fixed;
-    top: 24px;
-    right: 24px;
-    z-index: 40;
-  }
 }
+.demo-login-link {}
 .demo-login-link {
   min-height: 36px;
   height: 36px;
@@ -12576,17 +12365,13 @@ html.dark .ai-studio-tabs .ai-st-tab:not(.active) { color: #cbd5e1; }
   }
   #aiPage #toggleAiStudio span { display: none; }
 }
-html.dark #sidebar, html.dark main > header {
+html.dark main > header {
   background: linear-gradient(180deg, rgba(9, 13, 22, 0.92) 0%, rgba(5, 8, 14, 0.88) 100%) !important;
   border-color: rgba(255, 255, 255, 0.07) !important;
 }
 html.dark #sidebar { box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.05); }
 html.dark main > header {
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px -6px rgba(0, 0, 0, 0.55) !important;
-}
-html.dark #userProfileBtn.user {
-  background: radial-gradient(120% 80% at 25% 0%, rgba(255, 255, 255, 0.10) 0%, transparent 60%), linear-gradient(180deg, rgba(22, 29, 44, 0.88) 0%, rgba(12, 17, 27, 0.84) 100%) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.10) !important;
 }
 @media (max-width: 1000px) {
   html.dark .mobile-tabbar {
@@ -12957,9 +12742,6 @@ html.dark .sched-ai-undo-btn { color: #93c5fd; }
   border-radius: 999px !important;
   border: 0 !important;
   white-space: nowrap !important;
-  background: var(--pearl-l3-bg, rgba(255, 255, 255, 0.85)) !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow, 0 1px 4px rgba(15, 23, 42, 0.08)) !important;
   color: var(--ink, #1e293b) !important;
   font-size: 12px !important;
   font-weight: 550 !important;
@@ -12977,15 +12759,8 @@ html.dark .sched-ai-undo-btn { color: #93c5fd; }
 .md-copy-snippet-btn:hover {
   transform: translateY(-1px);
   color: var(--blue, #155eef) !important;
-  box-shadow: var(--pearl-l3-shadow-hover, 0 4px 12px rgba(37, 99, 235, 0.14)) !important;
 }
 .md-copy-snippet-btn.is-copied { color: #059669 !important; }
-html.dark .md-copy-snippet-btn {
-  background: var(--pearl-l3-bg, rgba(30, 41, 59, 0.85)) !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  color: var(--ink, #cbd5e1) !important;
-}
 html.dark .md-copy-snippet-btn:hover { color: #93c5fd !important; }
 html.dark .md-copy-snippet-btn.is-copied { color: #34d399 !important; }
 @media (max-width: 760px) {
@@ -13019,10 +12794,6 @@ html.dark .md-copy-snippet-btn.is-copied { color: #34d399 !important; }
   border-radius: var(--r-pill, 999px) !important;
   border: 0 !important;
   white-space: nowrap !important;
-  background: var(--pearl-l3-bg) !important;
-  background-color: transparent !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
   color: var(--ink) !important;
   font-size: 12px !important;
   font-weight: 550 !important;
@@ -13032,21 +12803,10 @@ html.dark .md-copy-snippet-btn.is-copied { color: #34d399 !important; }
 }
 #messages .user-msg-ops .user-msg-op-btn:hover, .user-msg-op-btn:hover {
   color: var(--blue) !important;
-  background: var(--pearl-l3-bg) !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow-hover) !important;
   transform: translateY(-1px);
-}
-html.dark #messages .user-msg-ops .user-msg-op-btn, html.dark .user-msg-op-btn {
-  background: var(--pearl-l3-bg) !important;
-  background-color: transparent !important;
-  background-image: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  color: var(--ink) !important;
 }
 html.dark #messages .user-msg-ops .user-msg-op-btn:hover, html.dark .user-msg-op-btn:hover {
   color: #93c5fd !important;
-  box-shadow: var(--pearl-l3-shadow-hover) !important;
 }
 @media (max-width: 760px) {
   #messages .user-msg-ops, .user-msg-ops { gap: 5px !important; margin-top: 7px !important; }
@@ -13067,11 +12827,6 @@ html.dark #messages .user-msg-ops .user-msg-op-btn:hover, html.dark .user-msg-op
   display: flex;
   flex-direction: column;
   padding: 12px;
-  border-radius: 20px;
-  background: var(--pearl-l2-bg, rgba(255, 255, 255, 0.92));
-  backdrop-filter: blur(28px) saturate(175%);
-  -webkit-backdrop-filter: blur(28px) saturate(175%);
-  box-shadow: var(--pearl-l2-shadow, 0 18px 48px rgba(15, 23, 42, 0.16));
   z-index: 1200;
 }
 .chat-sess-head {
@@ -13090,7 +12845,6 @@ html.dark .chat-sess-head { color: #f1f5f9; }
   padding: 4px 10px;
   border-radius: 999px;
   border: 0;
-  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
@@ -13173,9 +12927,7 @@ html.dark .chat-sess-open small { color: #94a3b8; }
   justify-content: center;
   gap: 4px;
   padding: 6px 8px;
-  border-radius: 11px;
   border: 0;
-  background: var(--pearl-l3-bg);
   color: var(--ink-secondary, #475569);
   font-size: 11.5px;
   font-weight: 600;
@@ -13240,13 +12992,7 @@ dialog::backdrop { position: fixed; inset: 0; }
   }
 }
 @media (max-width: 900px) {
-  #auth .auth-theme-btn {
-    position: fixed;
-    top: calc(14px + env(safe-area-inset-top, 0px));
-    right: 14px;
-    z-index: 50;
-    display: inline-flex;
-  }
+  #auth .auth-theme-btn { z-index: 50; }
 }
 @media (max-width: 760px) {
   #aiPage .chat-topbar { gap: 5px; padding: 8px 10px; }
@@ -13413,10 +13159,24 @@ body.on-ai-page .ask .ask-input-wrap, body.on-ai-page .ask .ask-attach-pop, body
 }
 @media (max-width: 1000px) {
   #sidebar { z-index: 999; }
+  /* ≤1000px 移动抽屉：保留半透明玻璃与模糊（底色约 0.70–0.76 + 公共 L4 高光 ≈ 85–90% 遮盖，仍透出柔和色彩），
+     底色/高光/圆角 0/边缘投影/模糊由 pearl.css 的 L4 贴边抽屉规则绘制
+     （[data-glass="4"].lg-drawer / #sidebar[data-glass="4"]，属性由 app.js 按断点同步）。
+     style.css 只负责：1) data-glass 落地前/缺失时的同变量兜底；2) 关闭态无残留投影；3) 唯一遮罩 #sidebarBackdrop。 */
+  #sidebar:not([data-glass]) {
+    background-color: var(--pearl-l4-drawer-base, rgba(248, 250, 253, 0.72));
+    background-image: var(--pearl-l4-drawer-image);
+    border: 0;
+    border-radius: 0;
+    -webkit-backdrop-filter: blur(var(--pearl-blur-drawer, 22px)) saturate(var(--pearl-sat, 165%));
+    backdrop-filter: blur(var(--pearl-blur-drawer, 22px)) saturate(var(--pearl-sat, 165%));
+  }
+  #sidebar.open:not([data-glass]) { box-shadow: var(--pearl-l4-drawer-shadow); }
+  #sidebar:not(.open) { box-shadow: none !important; }
   .sidebar-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(15, 23, 42, 0.42);
+    background: rgba(15, 23, 42, 0.36);
     backdrop-filter: blur(2px);
     -webkit-backdrop-filter: blur(2px);
     z-index: 998;
@@ -14055,7 +13815,11 @@ html.study-lock body { overflow: hidden !important; }
   backdrop-filter: none !important;
 }
 
-#sidebar, #sidebar * { -webkit-backdrop-filter: none; backdrop-filter: none !important; }
+#sidebar * { -webkit-backdrop-filter: none; backdrop-filter: none !important; }
+/* 桌面 >1000px 固定导航不采样；≤1000px 抽屉保留玻璃模糊（pearl.css L4 贴边抽屉规则，缺失时由上方 :not([data-glass]) 兜底 blur(22px)） */
+@media (min-width: 1001px) {
+  #sidebar { -webkit-backdrop-filter: none; backdrop-filter: none !important; }
+}
 
 /* 课表矩阵是横向滚动容器（overflow-x:auto 使纵向也变 auto）：
    顶部 padding 0 时今日列表头（蓝宝石玻璃）的圆角/光环被容器顶裁掉 —— 补 8px 顶部留白 */

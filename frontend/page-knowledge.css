@@ -59,16 +59,6 @@
 }
 #docDialog .doc-paper, #docDialog .doc-paper .doc-p { font-weight: 500; }
 #docDialog .doc-reader-progress { height: 3px; }
-#knowledgePills .pill {
-  font-size: 13px;
-  font-weight: 600;
-  border-color: #e2e8f0;
-}
-html.dark #knowledgePills .pill.active {
-  background: rgba(220, 76, 70, .14) !important;
-  color: #fca5a5 !important;
-  border-color: rgba(220, 76, 70, .4) !important;
-}
 html.dark #knowledgeGrid .knowledge-card { border-bottom-color: var(--line) !important; }
 #knowledgeGrid .knowledge-card h4 {
   font-family: var(--doc-title-serif);
@@ -285,25 +275,28 @@ dialog:not(#docDialog) .actions button.danger {
   backdrop-filter: blur(22px) saturate(185%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
 }
-#knowledgePills .pill.active {
-  background: linear-gradient(135deg, var(--blue), #4f46e5) !important;
-  color: #fff !important;
-  border-color: transparent !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 4px 12px rgba(21, 94, 239, 0.26) !important;
+/* 制度目录按用途分层：≥901px 固定分栏为平面导航（不另画玻璃，由弹窗 L4 承载）；
+   ≤900px 为临时浮层，统一走公共 L4 紧凑菜单材质（定位/显隐仍由 style.css 控制） */
+#docDialog .doc-outline { padding: 14px !important; }
+@media (min-width: 901px) {
+  #docDialog .doc-outline {
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
 }
-#docDialog .doc-outline {
-  background: rgba(255, 255, 255, 0.72) !important;
-  backdrop-filter: blur(26px) saturate(195%);
-  -webkit-backdrop-filter: blur(26px) saturate(195%);
-  border: 1px solid rgba(255, 255, 255, 0.88) !important;
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 14px 36px -10px rgba(15, 23, 42, 0.09) !important;
-  padding: 14px !important;
-  border-radius: 20px !important;
-}
-html.dark #docDialog .doc-outline {
-  background: rgba(17, 24, 39, 0.74) !important;
-  border: 1px solid rgba(255, 255, 255, 0.11) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px -8px rgba(0, 0, 0, 0.46) !important;
+@media (max-width: 900px) {
+  #docDialog .doc-outline {
+    background: var(--pearl-l4-bg) !important;
+    border: 0 !important;
+    border-radius: var(--r-menu) !important;
+    box-shadow: var(--pearl-l4-shadow) !important;
+    -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
+    backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat)) !important;
+  }
 }
 #docDialog .doc-reader-bar, #docDialog .doc-reader-foot, #docDialog .doc-mobile-nav {
   background: var(--lg-surface-1) !important;
@@ -316,16 +309,6 @@ dialog:not(#docDialog) .school-search-wrap input {
   width: 100%;
   padding: 6px 4px;
   min-height: 36px;
-}
-#knowledgeGrid .knowledge-card:hover {
-  background: var(--pearl-l3-bg) !important;
-  border-color: rgba(37, 99, 235, 0.22) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 6px 18px -6px rgba(37, 99, 235, 0.14) !important;
-  transform: translateY(-1px) !important;
-}
-html.dark #knowledgeGrid .knowledge-card:hover {
-  background: var(--pearl-l3-bg) !important;
-  border-color: rgba(96, 165, 250, 0.34) !important;
 }
 #knowledgeGrid .knowledge-card h3 { color: var(--ink) !important; }
 #knowledgeGrid .kb-actions, #knowledgePage .knowledge-card-actions {

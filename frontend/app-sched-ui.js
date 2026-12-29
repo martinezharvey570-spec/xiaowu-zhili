@@ -243,35 +243,35 @@
           <div class="sched-ai-ed-grid">
             <label class="sched-ai-ed-field is-full">
               <span>课程名称</span>
-              <input type="text" data-ed-k="name" value="${schedEsc(c.name || "")}" placeholder="课程名称">
+              <input type="text" data-glass="1" data-ed-k="name" value="${schedEsc(c.name || "")}" placeholder="课程名称">
             </label>
             <label class="sched-ai-ed-field">
               <span>星期</span>
-              <select data-ed-k="day" data-xz-purpose="form">${dayOpts(c.day)}</select>
+              <select data-ed-k="day" data-xz-purpose="form" data-glass="1">${dayOpts(c.day)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>开始节</span>
-              <select data-ed-k="start" data-xz-purpose="form">${periodOpts(c.start)}</select>
+              <select data-ed-k="start" data-xz-purpose="form" data-glass="1">${periodOpts(c.start)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>结束节</span>
-              <select data-ed-k="end" data-xz-purpose="form">${periodOpts(c.end)}</select>
+              <select data-ed-k="end" data-xz-purpose="form" data-glass="1">${periodOpts(c.end)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>周次</span>
-              <input type="text" data-ed-k="weeks" value="${schedEsc(c.weeks || "1-18")}" placeholder="1-16 或 1-15(单)">
+              <input type="text" data-glass="1" data-ed-k="weeks" value="${schedEsc(c.weeks || "1-18")}" placeholder="1-16 或 1-15(单)">
             </label>
             <label class="sched-ai-ed-field">
               <span>教室/地点</span>
-              <input type="text" data-ed-k="room" value="${schedEsc(c.room || "")}" placeholder="如 明德楼B201">
+              <input type="text" data-glass="1" data-ed-k="room" value="${schedEsc(c.room || "")}" placeholder="如 明德楼B201">
             </label>
             <label class="sched-ai-ed-field">
               <span>教师</span>
-              <input type="text" data-ed-k="teacher" value="${schedEsc(c.teacher || "")}" placeholder="任课教师">
+              <input type="text" data-glass="1" data-ed-k="teacher" value="${schedEsc(c.teacher || "")}" placeholder="任课教师">
             </label>
             <label class="sched-ai-ed-field">
               <span>类型</span>
-              <select data-ed-k="type" data-xz-purpose="form">${typeOpts(c.type)}</select>
+              <select data-ed-k="type" data-xz-purpose="form" data-glass="1">${typeOpts(c.type)}</select>
             </label>
           </div>
           <div class="sched-ai-ed-actions">

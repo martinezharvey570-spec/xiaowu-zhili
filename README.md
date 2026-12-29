@@ -92,6 +92,12 @@
   - 公共控件：`pearl.css` 统一焦点（L1 focus-within 保留内影 + 蓝环，其余 outline）、无模糊/暗色/减弱动画回退、L4 紧凑菜单；`controls.css` 重写为搜索外壳 L1、独立 `xz-field` L1、首页 AI L1/L3、分段轨道 L1 + slider 唯一 L3、下拉触发 L1(表单)/L3(筛选) + L4 菜单；`slider.js` 重绑先销毁旧实例、每容器最多一枚滑块、destroy 回收。
   - 后端/同步：`/sync/home` 通知与待办统计并行（60ms 模拟约 123→63ms，口径与 partial 不变）；`sd-host` 合并并行 pull 并 2s 安全复用已验证状态（切号/刷新/离线/dirty/前台恢复强制重验，无修改零 PUT）；本地预览样例 JWT `sub` 与 `/api/status user_id` 统一并校验 Bearer 身份（修复演示登录「无法确认登录账号」），旧无效 token 返回 401。
   - 指标：10 份 CSS `!important` 2609→2443（≤2609 不允许增长；第三轮建议目标 1505 尚差 938，剩余集中在 style 1743 / page-ai 456 等旧材质桥接，未凑数）；`css-rules-check --strict --baseline docs/glass/baseline-2da1772.json` errors 0 / warnings 0；`measure-v3.cjs` 可重算体积/深比较题块；`gate` errors 0；SW `xiaowu-zhili-v1237`。
+- **第四轮重构（基线 495ef81，归档 `docs/glass/baseline-495ef81.json`；台账 `fourth-round-migration.tsv` / `fourth-round-pageart.tsv`）**：
+  - 移动 P0：登录主题开关统一为 `top: calc(var(--safe-top) + var(--auth-toggle-gap))`（≤900 14px / ≥901 24px，`--safe-top` 取 `env(safe-area-inset-top)` 与原生注入较大值），4 组安全区模拟 14/46/46/58px，聚焦/切换密码/注册/键盘开合不漂移（真机待验）。**手机端（≤900px）登录蓝底完整保留原 124% 居中满幅平铺设计，仅改开关位置**；`#sidebar` 抽屉保留半透明磨砂（浅 `rgba(248,250,253,.72)` / 深 `rgba(12,17,27,.80)` + 高光，`blur(22px) saturate(165%)`），删 `100vmax` 阴影遮罩只留 `#sidebarBackdrop` 一层，桌面 >1000 仍为原 L3。
+  - 桌面登录：≥901 左卡 `#auth .hero` 统一为公共 L2（去蓝底/蓝边/蓝影/内卡，三行功能图文平面化；`data-glass="2"` 断点同步），右卡 `#authForm` 原 L4 与 ≤900 手机登录不变。
+  - 全站统一：`#userProfileBtn` 冷雕迁入 `pearl.css` 共享 `[data-glass="3"][data-finish="identity"]`（28 状态与基线 0 材质差异，1120/1121 收缩与暗色保留）；制度/通知卡 hover 不跨级，AI 气泡工具/用户操作/欢迎快捷/会话按钮 L3、会话菜单与筛选菜单 L4、筛选下拉 L3/录入 L1，统计环标签去内卡，课表去类型专属阴影并保留语义色，目录按用途拆分；自习室弹层统一公共 L4 圆角/边框/材质（嵌入态 `html.study-lock` 下 `#studyFrame` 固定铺满视口，弹窗底部不再被裁）。
+  - 自习室保护：白 L3 非吸顶工具条 `.study-bar`、`.study-sync-pill`、单层 L2 阅读/题卡/整卷、暖纸、`.study-state` 均保留；15 科 `pageArt` 彩色 SVG 动画逐科验收 15/15（浅/暗/390 无横滚/切换返回/减少动态，证据见 `fourth-round-pageart.tsv`）。
+  - 指标：10 份 CSS `!important` 2443→2233（净降 210；`pearl.css`/`controls.css` 仍 0、无 `@layer`），其中 `style.css` 1743→1610、`page-ai` 456→421、`page-knowledge` 90→79、`page-schedule` 98→80、`page-admin` 26→24、`page-misc` 19→8，自习室 `sd-core.css` 10、`sd-theme-bridge.css` 1；`css-rules-check --strict --baseline docs/glass/baseline-495ef81.json --max-important 2443` errors 0 / warnings 0；`gate` errors 0。
 - **拆分脚本**：`tools/split-studydesk.mjs` 的入口模板已同步共享三件套与版本号；禁止对拆分后的源码直接重拆。
 
 ---

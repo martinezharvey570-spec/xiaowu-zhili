@@ -1,15 +1,15 @@
-const CACHE_NAME = "xiaowu-zhili-v1238";
+const CACHE_NAME = "xiaowu-zhili-v1244";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
-  "/pearl.css?v=95532fe4",
+  "/pearl.css?v=5ea64390",
   "/controls.css?v=5aa8bbf4",
   "/slider.js?v=f90a7248",
-  "/style.css?v=d4c2f7fe",
-  "/page-misc.css?v=0fbaba5a",
-  "/app.js?v=40b6eab6",
+  "/style.css?v=ee238a64",
+  "/page-misc.css?v=31dba653",
+  "/app.js?v=96568dee",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=b8481482",
   "/manifest.json"
@@ -18,19 +18,19 @@ const OPTIONAL_ASSETS = [
   "/icon-192.png",
   "/icon-512.png",
   "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=66c7bea1",
-  "/studydesk/sd-theme-bridge.css?v=6b95ccf6",
-  "/studydesk/sd-app.js?v=dede7e23",
+  "/studydesk/sd-core.css?v=7f925303",
+  "/studydesk/sd-theme-bridge.css?v=b19633c8",
+  "/studydesk/sd-app.js?v=302dd429",
   "/studydesk/sd-host.js?v=123605a7",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
   "/app-schools.js?v=322c17b0",
   "/app-tools.js?v=a96aa1bb",
-  "/app-sched-ui.js?v=190987a5",
-  "/page-ai.css?v=03cbd179",
-  "/page-knowledge.css?v=7f64f29b",
-  "/page-schedule.css?v=e734320d",
-  "/page-admin.css?v=d19366c9"
+  "/app-sched-ui.js?v=35264bf2",
+  "/page-ai.css?v=c24ab69a",
+  "/page-knowledge.css?v=0a9f4794",
+  "/page-schedule.css?v=1d96369a",
+  "/page-admin.css?v=c3b09063"
 ];
 
 function cacheVersion(name) {

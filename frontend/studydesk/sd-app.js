@@ -2454,7 +2454,7 @@ function renderKB() {
   const eyebrowLabel = ch.scope === 'teacher' ? '🎯 ' + ch.examLevel : (ch.scope === 'extra' ? '📖 ' + ch.examLevel : ch.examLevel);
   container.innerHTML = `
     ${kbScopeBarHtml}
-    <div class="kb-header-card">
+    <div class="kb-header-card" data-glass="2">
       <div class="kb-header-top">
         <div style="flex:1;min-width:240px;">
           <div class="kb-eyebrow ${isCore ? 'is-core' : ''}"><strong>${escapeHtml(eyebrowLabel)}</strong>${ch.examWeight ? `<span>· ${escapeHtml(ch.examWeight)}</span>` : ''}</div>
