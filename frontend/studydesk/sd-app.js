@@ -1844,6 +1844,7 @@ ${accLine}<button class="softLink" onclick="setView('wrong',{chapter:'all'})">å¤
  }
 }
 function renderOverview(){
+ if (state.view && state.view !== 'overview') return;
  afterNavigation();
  const s0 = curSubject();
  if (s0 && s0.__stub) {

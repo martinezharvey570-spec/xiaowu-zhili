@@ -402,7 +402,11 @@
   }
 
   function renderStudy() {
-    if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
+    /* 只在总览视图重绘总览；练习/讲义恢复时由各自渲染器负责，避免误触发 overview 内容就绪事件 */
+    var st = window.state || {};
+    if (!st.view || st.view === "overview") {
+      if (typeof window.renderOverview === "function") { try { window.renderOverview(); } catch (e) {} }
+    }
     if (typeof window.updateWrongBadge === "function") { try { window.updateWrongBadge(); } catch (e) {} }
   }
 
