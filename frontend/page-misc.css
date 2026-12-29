@@ -161,8 +161,10 @@ html.study-lock #studyFrame {
 /* 自习室页：把 overflow-x 从 clip 改成 hidden。
    clip 会让 JS 的 scrollTo/scrollBy/scrollTop 全部失效（浏览器只允许原生滚动），
    导致 iframe 转发来的滚轮增量无法应用 —— 表现为鼠标在内容区滚不动。 */
-html:has(#studyPage:not(.hide)),
-html:has(#studyPage:not(.hide)) body { overflow-x: hidden !important; }
+/* 只在 html 根元素上用 overflow-x:hidden（JS 写 documentElement.scrollTop 依然有效）；
+   body 必须保持 overflow:visible，否则 body 的 overflow-y 会被算成 auto 变成滚动容器，导致全局顶栏 position:sticky 失效随内容滚走 */
+html:has(#studyPage:not(.hide)) { overflow-x: hidden !important; }
+html:has(#studyPage:not(.hide)) body { overflow: visible !important; }
 
 /* ---------- 全屏：占满整个视口（page-misc 晚于 style 加载，全屏/窄屏/减弱动画必须排在本段基础规则之后） ---------- */
 #studyPage.is-fullscreen { position: fixed; inset: 0; z-index: 9990; overflow-y: auto; background: var(--bg); padding: 16px 24px 24px; }
