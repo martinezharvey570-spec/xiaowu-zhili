@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1263";
+const CACHE_NAME = "xiaowu-zhili-v1264";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -30,7 +30,7 @@ const OPTIONAL_ASSETS = [
   "/page-ai.css?v=2947ce72",
   "/page-knowledge.css?v=0a9f4794",
   "/page-schedule.css?v=1d96369a",
-  "/page-admin.css?v=c3b09063"
+  "/page-admin.css?v=67600f95"
 ];
 
 function cacheVersion(name) {

@@ -61,8 +61,8 @@
 #analyticsPage .stat-bar-legend { flex-wrap: wrap; row-gap: 7px; }
 #analyticsPage .stat-dash {
   display: grid;
-  grid-template-columns: minmax(196px, 240px) minmax(0, 1fr) !important;
-  gap: clamp(22px, 3vw, 38px) !important;
+  grid-template-columns: minmax(196px, 240px) minmax(0, 1fr);
+  gap: clamp(22px, 3vw, 38px);
   align-items: center;
   padding: 10px 0 4px;
 }
@@ -101,7 +101,7 @@
 /* 环内标签是数据内容：保持平面，不画白底/内卡 */
 #analyticsPage .stat-ring .ring-label {
   position: absolute;
-  inset: 22px !important;
+  inset: 22px;
   border-radius: 50%;
   overflow: hidden;
   background: transparent !important;
@@ -140,4 +140,22 @@ html.dark #analyticsPage .gov-rank { background: rgba(255, 255, 255, 0.12) !impo
   -webkit-box-orient: vertical;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@media (max-width: 760px) {
+  #analyticsPage .stat-dash {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    padding: 4px 0 0;
+  }
+  #analyticsPage .stat-ring-box { padding: 10px 8px 4px; }
+  #analyticsPage .stat-ring {
+    width: 140px;
+    height: 140px;
+  }
+  #analyticsPage .stat-ring .ring-label { inset: 20px; }
+  #analyticsPage .stat-ring .ring-label b { font-size: 25px; }
+  #analyticsPage .stat-ring-note { margin-top: 8px; }
+  #analyticsPage .stat-metric { padding: 12px 14px; gap: 4px 10px; }
+  #analyticsPage .stat-metric > b { font-size: 18px; }
+  #analyticsPage .stat-bars { margin-top: 14px; padding: 12px 14px; }
 }
