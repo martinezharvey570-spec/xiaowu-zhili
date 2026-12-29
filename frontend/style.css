@@ -5703,17 +5703,16 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   .sched-date-chip.on.today::before { background: var(--card); color: var(--blue); }
   .sched-m-seg {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
     padding: 3px;
     margin-top: 6px;
-    border-radius: 11px;
-    background: var(--surface);
-    border: 1px solid var(--line);
+    border-radius: 999px;
   }
   .sched-seg-btn {
     height: 32px;
-    border-radius: 8px;
+    padding: 0 6px;
+    border-radius: 999px;
     border: none;
     background: transparent;
     color: var(--muted);
@@ -6316,7 +6315,7 @@ html.dark .sched-ai-status.is-err {
 @media (max-width: 960px) {
   .sched-mobile-wrap { padding-bottom: calc(108px + env(safe-area-inset-bottom, 0px)); }
   #schedMobViewManage { padding-bottom: 18px; }
-  .sched-m-sticky.is-manage-mode #schedWeekStrip, .sched-m-sticky.is-manage-mode .sched-date-strip-wrap, .sched-m-sticky.is-manage-mode .sched-m-seg {
+  .sched-m-sticky.is-manage-mode #schedWeekStrip, .sched-m-sticky.is-manage-mode .sched-date-strip-wrap {
     display: none !important;
   }
   .sched-m-sticky.is-manage-mode { padding-bottom: 10px; }

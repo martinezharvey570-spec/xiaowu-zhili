@@ -1551,7 +1551,7 @@ const topic=k=>lessons().find(z=>z.k===k);
 const allDone=()=>curRec().studied ||= {};
 function pageArt(id){
  const INK='#315fbe',DEEP='#2755b9',MID='#537ad6',SOFT='#dce8ff',PALE='#eef4ff',ACC='#ed944e',ACC2='#f6c99b';
- const grid=`<defs><pattern id="paDots" width="16" height="16" patternUnits="userSpaceOnUse"><circle fill="#7495d6" r="1.2" cx="2" cy="2"/></pattern></defs><rect x="0" width="400" height="228" fill="url(#paDots)" opacity=".38"/>`;
+ const grid=`<defs><pattern id="paDots" width="16" height="16" patternUnits="userSpaceOnUse"><circle fill="#7495d6" r="1.2" cx="2" cy="2"/></pattern></defs><rect x="-120" y="-120" width="680" height="520" fill="url(#paDots)" opacity=".38"/>`;
  const A={};
  /* 大学物理 CⅡ：电磁波 + 轨道电子 */
  A.phys_c2=(()=>{let paths='';for(let i=0;i<32;i++){const t=i/31,ink=i%5===0?'#2755b9':'#537ad6';paths+=`<path d="M -15 ${132+t*35} C 68 ${210-t*220} 76 ${-115+t*365} 188 112 S 305 ${365-360*t} 411 ${72+t*45}" stroke="${ink}" opacity="${.35+.55*t}"/>`}
@@ -1692,7 +1692,9 @@ function pageArt(id){
   <g class="pa-drift" style="animation-delay:-3.4s"><g fill="${PALE}" stroke="#9fb4dc" stroke-width="1.2"><ellipse cx="352" cy="40" rx="15" ry="7"/><ellipse cx="364" cy="35" rx="10" ry="6"/></g></g>
   <g class="pa-swing" style="transform-origin:172px 46px;animation-duration:4.6s"><path d="M172 46v18" stroke="${MID}" stroke-width="1.4"/><rect x="164" y="64" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="172" cy="83" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M172 98v8" stroke="${ACC}" stroke-width="1.8"/></g>
   <g class="pa-swing" style="transform-origin:346px 54px;animation-duration:5.4s;animation-delay:-1.3s"><path d="M346 54v12" stroke="${MID}" stroke-width="1.4"/><rect x="338" y="66" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="346" cy="85" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M346 100v8" stroke="${ACC}" stroke-width="1.8"/></g>`})();
- return `<svg viewBox="0 0 394 228" preserveAspectRatio="xMaxYMax slice" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
+ /* 紧凑 viewBox 紧贴各科实际图形包围盒（去原 394×228 大留白），xMaxYMid slice 等比铺满不拉伸、上下右三边贴卡片 */
+ const VB={phys_c2:'108 -8 284 244',gs:'44 -8 328 212',xd:'164 38 228 144',gl:'30 -8 336 198',java:'56 48 280 152',db:'80 10 212 196',xdhy:'204 36 170 128',xlx:'150 42 240 184',kg:'142 50 254 155',wl:'140 20 248 172',my:'156 30 212 188',mg:'166 18 166 180',sxdd:'136 8 228 180',jds:'144 50 212 126',kx:'154 10 214 208'};
+ const v=VB[id]||VB.db, p=v.split(/\s+/); return `<svg viewBox="${v}" style="aspect-ratio:${p[2]}/${p[3]}" preserveAspectRatio="xMidYMid meet" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
 }
 function goLesson(k){
  __startAttempt();

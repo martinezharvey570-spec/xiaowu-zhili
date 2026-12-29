@@ -6708,7 +6708,7 @@ function switch_mob_sched_tab(t) {
   $("schedMobViewWeek")?.classList.toggle("hide", t !== "week");
   $("schedMobViewTimetable")?.classList.toggle("hide", t !== "timetable");
   $("schedMobViewManage")?.classList.toggle("hide", t !== "manage");
-  $("schedMobSettings")?.classList.toggle("is-ai", t === "manage");
+  $("schedMobSettings")?.classList.remove("is-ai");
   document.querySelector(".sched-m-sticky")?.classList.toggle("is-manage-mode", t === "manage");
   if (t === "manage") { render_schedule_manage(); window.scrollTo({ top: 0, behavior: "smooth" }); }
 }

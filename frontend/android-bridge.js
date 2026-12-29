@@ -137,7 +137,7 @@
       if (dy > 18 && (window.scrollY || 0) <= 2) {
         var bar = ensurePtrBar();
         var progress = Math.min(1, (dy - 18) / 72);
-        var offset = Math.min(28, Math.round((dy - 18) * 0.36));
+        var offset = Math.min(46, 16 + Math.round((dy - 18) * 0.32));
         var scale = (0.82 + 0.18 * progress).toFixed(2);
         bar.classList.remove("is-spinning");
         bar.classList.add("visible", "is-pulling");
@@ -157,7 +157,7 @@
         ptrRefreshing = true;
         bar.classList.remove("is-pulling");
         bar.classList.add("visible", "is-spinning");
-        bar.style.transform = "translate(-50%, 16px) scale(1)";
+        bar.style.transform = "translate(-50%, 0px) scale(1)";
         var svg = bar.querySelector("svg");
         if (svg) svg.style.transform = "";
         Promise.resolve(window.refresh()).finally(function () {
@@ -165,13 +165,13 @@
             ptrRefreshing = false;
             if (ptrBar) {
               ptrBar.classList.remove("visible", "is-spinning");
-              ptrBar.style.transform = "translate(-50%, -54px) scale(.82)";
+              ptrBar.style.transform = "translate(-50%, -120px) scale(.82)";
             }
           }, 260);
         });
       } else if (ptrBar) {
         ptrBar.classList.remove("visible", "is-pulling");
-        ptrBar.style.transform = "translate(-50%, -54px) scale(.82)";
+        ptrBar.style.transform = "translate(-50%, -120px) scale(.82)";
       }
     }, { passive: true });
 
@@ -325,7 +325,7 @@
     var st = document.createElement("style");
     st.id = "xzGeminiUiStyle";
     st.textContent = ""
-      + ".app-ptr-bar{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;width:38px;height:38px;padding:0;border-radius:50%;background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);box-shadow:0 4px 16px rgba(15,23,42,.12);display:flex;align-items:center;justify-content:center;z-index:1200;opacity:0;pointer-events:none;transform:translate(-50%,-54px) scale(.82);transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .18s ease;}"
+      + ".app-ptr-bar{position:fixed;top:calc(76px + env(safe-area-inset-top,0px));left:50%;width:38px;height:38px;padding:0;border-radius:50%;background:var(--card,#fff);border:1px solid var(--line,#e2e8f0);box-shadow:0 4px 16px rgba(15,23,42,.12);display:flex;align-items:center;justify-content:center;z-index:1200;opacity:0;pointer-events:none;transform:translate(-50%,-120px) scale(.82);transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .18s ease;}"
       + ".app-ptr-bar.visible{opacity:1;}"
       + ".app-ptr-bar.is-pulling{transition:none;}"
       + ".app-ptr-bar svg{width:20px;height:20px;display:block;color:var(--blue,#155eef);transition:transform .1s linear;}"
