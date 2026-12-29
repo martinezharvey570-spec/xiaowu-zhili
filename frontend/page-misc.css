@@ -100,26 +100,32 @@ html.dark #recent .notice-ai-link:hover {
 #studyPage .pagehead .notice-actions { gap: 8px; }
 #studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
 
-/* 字体按钮：椭圆胶囊，整串「Aa」。不能用 line-height:1 —— 拉丁字形在 em 框内
-   偏上（底部留下降部空间），居中后会比旁边中文按钮的文字整体上浮（「飘起来」）；
-   用 normal 行高让字形自然居中 */
-#studyPage .study-aa-btn {
-  height: 34px;
-  min-height: 34px;
-  padding: 0 15px;
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  line-height: normal;
+.study-font-seg {
+  display: inline-flex !important;
+  align-items: center !important;
+  flex: 0 0 auto !important;
+  gap: 2px !important;
+  padding: 3px !important;
+  height: 34px !important;
+  box-sizing: border-box !important;
+  border-radius: 999px !important;
 }
-#studyPage .study-aa-btn small { font-size: inherit; font-weight: inherit; margin-left: 0; }
-#studyPage .study-aa-btn:hover {
-  color: var(--blue) !important;
+#studyPage .study-font-seg > button {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  line-height: normal !important;
 }
+#studyPage .study-more-font-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  padding: 6px 8px !important;
+}
+#studyPage .study-more-font-lbl { font-size: 13px; color: var(--ink); white-space: nowrap; }
 
 #studyPage .study-more-pop {
   position: absolute;

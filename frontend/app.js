@@ -8818,11 +8818,15 @@ function study_font_level() {
 
 function study_apply_font(level) {
   const label = STUDY_FONT_LABEL[level] || "标准";
-  ["studyFontBtn", "studyMobFontBtn"].forEach(id => {
-    const b = study_el(id);
-    if (!b) return;
-    b.title = "切换字号（当前：" + label + "）";
-    b.setAttribute("aria-label", "切换字号，当前" + label);
+  document.querySelectorAll("#studyFontSeg [data-sfont], #studyMobFontSeg [data-sfont]").forEach(b => {
+    const on = b.dataset.sfont === String(level);
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  ["studyFontSeg", "studyMobFontSeg"].forEach(id => {
+    const seg = study_el(id);
+    seg?.setAttribute("aria-label", "阅读字号，当前" + label);
+    seg?.__xzSlider?.sync(false, true);
   });
 }
 
@@ -9053,6 +9057,10 @@ function study_bind_sliders() {
   bind(study_el("studyViews"), ".pill-btn", ".pill-btn.active", "is-blue");
   bind(study_el("studyModeSeg"), ".ai-seg-btn", ".ai-seg-btn.active", "is-blue");
   bind(study_el("studyKbSeg"), ".ai-seg-btn", ".ai-seg-btn.active", "is-blue");
+  ["studyFontSeg", "studyMobFontSeg"].forEach(id => {
+    const seg = study_el(id);
+    if (seg && window.XZSlider) window.XZSlider.bind(seg, "button", "button.active", "is-blue");
+  });
 }
 
 function study_init_toolbar() {
@@ -9136,12 +9144,13 @@ function study_init_toolbar() {
     study_close_more();
     study_cmd(cmd);
   });
-  // 阅读字号：原版「Aa」椭圆胶囊，点一下循环切换
-  ["studyFontBtn", "studyMobFontBtn"].forEach(id => {
+  // 阅读字号：A- / A / A+ 三档分段，点选即生效（手机更多菜单内点选不收起浮层）
+  ["studyFontSeg", "studyMobFontSeg"].forEach(id => {
     study_el(id)?.addEventListener("click", e => {
+      const btn = e.target.closest("[data-sfont]");
+      if (!btn) return;
       e.stopPropagation();
-      const next = study_cycle_font();
-      if (typeof toast === "function") toast("字号：" + (STUDY_FONT_LABEL[next] || "标准"));
+      study_set_font(btn.dataset.sfont);
     });
   });
   // 手机端「更多」浮层（复用主站 .doc-m-pop 外观）
