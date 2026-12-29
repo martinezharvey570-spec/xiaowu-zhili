@@ -17,11 +17,20 @@ let tasks=empty?[]:[{id:1,title:'复习静电场与电势能',status:'pending',d
 let nextId=3, schedule={courses:[],total_weeks:18,start_date:'2026-09-07'},sync={rev:0,records:{}};
 const docs=empty?[]:[{title:'图书馆自习室管理办法（样例）',dept:'图书馆',category:'管理办法',catalog_no:1,date,url:'/'}];
 const mime={'.html':'text/html','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff2':'font/woff2','.webp':'image/webp','.jpg':'image/jpeg'};
+/* 本地样例身份一致：登录 token 的 sub 始终等于当前样例账号 id；受保护接口校验 sub，旧版非 JWT/过期样例 token 返回 401（与生产一致，由宿主重新登录） */
+const fixtureToken=id=>'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'+Buffer.from(JSON.stringify({sub:id})).toString('base64url')+'.fixture';
+function tokenSub(hdrs){
+  const auth=String((hdrs&&(hdrs.authorization||hdrs.Authorization))||'');
+  const token=auth.replace(/^Bearer\s+/i,'').trim();
+  const part=token.split('.')[1]||'';
+  try{const p=JSON.parse(Buffer.from(part,'base64url').toString('utf8'));return p&&p.sub!==undefined?String(p.sub):'';}catch{return '';}
+}
 function api(path,method,q,b,reply,hdrs){
-  if(path==='/auth/login' && method==='POST') return reply(200,{token:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'+Buffer.from(JSON.stringify({sub:role==='admin'?2:1})).toString('base64url')+'.fixture'});
+  if(path==='/auth/login' && method==='POST') return reply(200,{token:fixtureToken(me.id)});
+  if((path==='/sync/boot'||path==='/sync/home'||path==='/me'||path.startsWith('/study/sync')) && tokenSub(hdrs)!==String(me.id)) return reply(401,{detail:'登录已失效，请重新登录'});
   if(path==='/sync/boot')return reply(200,{me,notices,tasks,schedule});
   if(path==='/sync/home')return reply(200,{me,stats:{notices:notices.length,tasks:tasks.length,pendingTasks:tasks.filter(t=>t.status==='pending').length,doneTasks:tasks.filter(t=>t.status==='completed').length},recentNotices:notices.slice(0,3).map(n=>({...n,body:String(n.body||'').slice(0,120)})),schedule,partial:[]});
-  if(path==='/status')return reply(200,{ok:true,ai_configured:false,ai_name:'校务指南AI',database_configured:true,jwt_configured:true,status_version:1});
+  if(path==='/status')return reply(200,{ok:true,ai_configured:false,ai_name:'校务指南AI',database_configured:true,jwt_configured:true,status_version:1,user_id:me.id});
   if(path==='/health')return reply(200,{ok:true,ai_configured:false,knowledge_files:docs.length,knowledge_chunks:docs.length});
   if(path==='/me'&&method==='GET')return reply(200,me);
   if(path==='/notices'&&method==='GET')return reply(200,notices);

@@ -1,0 +1,119 @@
+{
+  "summary": {
+    "important": 2609,
+    "shadows": 630,
+    "backdrops": 160,
+    "legacyInner": 0
+  },
+  "css": {
+    "controls.css": {
+      "bytes": 12767,
+      "gzip": 3359,
+      "important": 0,
+      "shadows": 29,
+      "backdrops": 10,
+      "legacyInner": 0
+    },
+    "page-admin.css": {
+      "bytes": 4891,
+      "gzip": 1544,
+      "important": 26,
+      "shadows": 3,
+      "backdrops": 1,
+      "legacyInner": 0
+    },
+    "page-ai.css": {
+      "bytes": 42784,
+      "gzip": 7540,
+      "important": 477,
+      "shadows": 57,
+      "backdrops": 11,
+      "legacyInner": 0
+    },
+    "page-knowledge.css": {
+      "bytes": 15031,
+      "gzip": 3293,
+      "important": 120,
+      "shadows": 16,
+      "backdrops": 7,
+      "legacyInner": 0
+    },
+    "page-misc.css": {
+      "bytes": 8305,
+      "gzip": 3409,
+      "important": 19,
+      "shadows": 4,
+      "backdrops": 0,
+      "legacyInner": 0
+    },
+    "page-schedule.css": {
+      "bytes": 12679,
+      "gzip": 2931,
+      "important": 98,
+      "shadows": 21,
+      "backdrops": 2,
+      "legacyInner": 0
+    },
+    "pearl.css": {
+      "bytes": 24248,
+      "gzip": 5278,
+      "important": 0,
+      "shadows": 12,
+      "backdrops": 8,
+      "legacyInner": 0
+    },
+    "studydesk/sd-core.css": {
+      "bytes": 85974,
+      "gzip": 17923,
+      "important": 18,
+      "shadows": 17,
+      "backdrops": 1,
+      "legacyInner": 0
+    },
+    "studydesk/sd-theme-bridge.css": {
+      "bytes": 25419,
+      "gzip": 8105,
+      "important": 10,
+      "shadows": 51,
+      "backdrops": 9,
+      "legacyInner": 0
+    },
+    "style.css": {
+      "bytes": 457842,
+      "gzip": 76812,
+      "important": 1841,
+      "shadows": 420,
+      "backdrops": 111,
+      "legacyInner": 0
+    }
+  },
+  "literalTagsInOrderL1ToL4": {
+    "app.js": [
+      0,
+      0,
+      1,
+      0
+    ],
+    "index.html": [
+      3,
+      0,
+      19,
+      13
+    ],
+    "slider.js": [
+      0,
+      0,
+      1,
+      0
+    ],
+    "studydesk/sd-app.js": [
+      2,
+      13,
+      0,
+      0
+    ]
+  },
+  "checkForRuntimeDefinitions": {},
+  "errors": [],
+  "note": "Heuristic inventory. Tag counts refer to source locations. Runtime CSS variables, templates, computed styles and DOM coverage require separate review."
+}

@@ -220,24 +220,16 @@ dialog:not(#docDialog) .dialoghead small {
   font-size: 13px;
   color: var(--muted);
 }
-dialog:not(#docDialog) .dialoghead > button[id^="close"]:hover {
-  background: var(--line) !important;
-  color: var(--ink) !important;
-}
+dialog:not(#docDialog) .dialoghead > .dialog-close:hover { color: var(--ink); }
 dialog:not(#docDialog) .ui-modal-msg {
   margin: 4px 0 6px;
-  padding: 14px 16px;
-  border-radius: 14px !important;
-  background: #f8fafc !important;
-  border: 1px solid #e2e8f0 !important;
-  color: #1e293b;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-secondary);
   font-size: 14.5px;
   line-height: 1.65;
-}
-html.dark dialog:not(#docDialog) .ui-modal-msg {
-  background: rgba(255, 255, 255, .05) !important;
-  border-color: rgba(255, 255, 255, .10) !important;
-  color: #e2e8f0 !important;
 }
 dialog:not(#docDialog) label {
   display: grid;
@@ -246,22 +238,9 @@ dialog:not(#docDialog) label {
   font-weight: 600;
   color: var(--ink-secondary);
 }
-dialog:not(#docDialog) input {
+dialog:not(#docDialog) input, dialog:not(#docDialog) select, dialog:not(#docDialog) textarea {
   min-height: 44px;
-  border-radius: 12px !important;
-  padding: 10px 14px !important;
-  font-size: 14.5px !important;
-  transition: border-color .16s ease, box-shadow .16s ease;
-}
-dialog:not(#docDialog) select, dialog:not(#docDialog) textarea {
-  min-height: 44px;
-  padding: 10px 14px !important;
-  font-size: 14.5px !important;
-  transition: border-color .16s ease, box-shadow .16s ease;
-}
-dialog:not(#docDialog) input:focus, dialog:not(#docDialog) select:focus, dialog:not(#docDialog) textarea:focus {
-  border-color: var(--blue) !important;
-  box-shadow: 0 0 0 3px rgba(21, 94, 239, .14) !important;
+  font-size: 14.5px;
 }
 dialog:not(#docDialog) .actions { gap: 10px; margin-top: 6px; }
 dialog:not(#docDialog) .actions button {
@@ -270,15 +249,13 @@ dialog:not(#docDialog) .actions button {
   font-weight: 600;
   padding: 0 18px;
 }
-dialog:not(#docDialog) .dialoghead button[id^="close"] {
+dialog:not(#docDialog) .dialoghead button.dialog-close {
   width: 34px;
   height: 34px;
   min-height: 34px;
   padding: 0;
-  border-radius: 50% !important;
+  border-radius: 50%;
   border: 0;
-  background: var(--surface) !important;
-  color: var(--muted) !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -304,7 +281,6 @@ dialog:not(#docDialog) .actions button.danger {
   color: #ffffff !important;
   border: 0 !important;
 }
-dialog:not(#docDialog) { border-radius: 20px; }
 #docDialog .doc-reader-bar, #docDialog .doc-mobile-nav {
   backdrop-filter: blur(22px) saturate(185%);
   -webkit-backdrop-filter: blur(22px) saturate(185%);
@@ -329,23 +305,6 @@ html.dark #docDialog .doc-outline {
   border: 1px solid rgba(255, 255, 255, 0.11) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 16px 40px -8px rgba(0, 0, 0, 0.46) !important;
 }
-dialog:not(#docDialog) input:not([type="checkbox"]):not([type="radio"]), dialog:not(#docDialog) select {
-  background: rgba(226, 232, 240, 0.48);
-  backdrop-filter: blur(16px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.07), inset 0 -1px 0 rgba(255, 255, 255, 0.88);
-}
-dialog:not(#docDialog) textarea {
-  background: rgba(226, 232, 240, 0.42);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.06);
-}
-html.dark dialog:not(#docDialog) input:not([type="checkbox"]):not([type="radio"]), html.dark dialog:not(#docDialog) select, html.dark dialog:not(#docDialog) textarea {
-  background: rgba(15, 23, 42, 0.58) !important;
-  border-color: rgba(255, 255, 255, 0.11) !important;
-  box-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), inset 0 -1px 0 rgba(255, 255, 255, 0.08) !important;
-}
 #docDialog .doc-reader-bar, #docDialog .doc-reader-foot, #docDialog .doc-mobile-nav {
   background: var(--lg-surface-1) !important;
   border-color: var(--lg-border-outer) !important;
@@ -355,47 +314,8 @@ dialog:not(#docDialog) .school-search-wrap input {
   flex: 1;
   min-width: 0;
   width: 100%;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-dialog:not(#docDialog) {
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), 0 24px 60px -12px rgba(15, 23, 42, 0.24);
-}
-html.dark dialog:not(#docDialog) {
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 26px 64px -10px rgba(0, 0, 0, 0.62);
-}
-dialog:not(#docDialog) {
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
-}
-html.dark dialog:not(#docDialog) {
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-}
-dialog:not(#docDialog) {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 248, 255, 0.92) 100%);
-}
-html.dark dialog:not(#docDialog) {
-  background: linear-gradient(160deg, rgba(24, 33, 52, 0.96) 0%, rgba(15, 23, 42, 0.92) 100%);
-}
-dialog:not(#docDialog) .school-search-wrap input {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  border-radius: 0;
-  padding: 6px 4px !important;
+  padding: 6px 4px;
   min-height: 36px;
-}
-dialog:not(#docDialog) .school-search-wrap input:focus {
-  background: transparent !important;
-  box-shadow: none !important;
-}
-dialog:not(#docDialog).campus-tool-dialog .ct-inline-form input:not([type="checkbox"]):not([type="radio"]), dialog:not(#docDialog).campus-tool-dialog .ct-inline-form .xz-date-trigger, dialog:not(#docDialog).campus-tool-dialog .elig-grid input:not([type="checkbox"]):not([type="radio"]), dialog:not(#docDialog).campus-tool-dialog .elig-grid select, dialog:not(#docDialog).campus-tool-dialog .elig-grid .xz-select-trigger {
-  border-radius: 999px !important;
-  height: 38px !important;
-  min-height: 38px !important;
-  padding: 0 14px !important;
 }
 #knowledgeGrid .knowledge-card:hover {
   background: var(--pearl-l3-bg) !important;

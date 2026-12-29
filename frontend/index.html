@@ -688,10 +688,10 @@
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
-  <link rel="stylesheet" href="pearl.css?v=1b363cd3" fetchpriority="high">
-<link rel="stylesheet" href="controls.css?v=bf6d90eb">
-<link rel="stylesheet" href="style.css?v=5315bd21" fetchpriority="high">
-<link rel="stylesheet" href="page-misc.css?v=f95f14da">
+  <link rel="stylesheet" href="pearl.css?v=95532fe4" fetchpriority="high">
+<link rel="stylesheet" href="controls.css?v=5aa8bbf4">
+<link rel="stylesheet" href="style.css?v=d4c2f7fe" fetchpriority="high">
+<link rel="stylesheet" href="page-misc.css?v=0fbaba5a">
   <!-- T1.4：KaTeX 改为按需加载（app.js ensure_katex：出现公式时才拉取，失败保留原文兜底） -->
   </head>
 <body>
@@ -878,7 +878,7 @@
   </div>
   <form id="authForm" class="authbox">
     <div class="logo mobile">校</div>
-    <div class="tabs">
+    <div class="tabs lg-track" data-glass="1">
       <button type="button" id="loginTab" class="selected">登录</button>
       <button type="button" id="regTab">注册</button>
     </div>
@@ -937,7 +937,7 @@
         </div>
       </div>
       <div class="header-right">
-        <button type="button" id="globalSearchBtn" class="global-search-trigger" title="全局聚合搜索（Ctrl + K）" aria-label="全局搜索">
+        <button type="button" id="globalSearchBtn" class="global-search-trigger" data-glass="1" title="全局聚合搜索（Ctrl + K）" aria-label="全局搜索">
           <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
           <span class="gs-label">搜索校务、制度或课表…</span>
           <kbd class="gs-kbd">Ctrl K</kbd>
@@ -993,10 +993,10 @@
               <div><h3>校务指南 AI</h3><small>查校规、拆通知、导课表、算绩点</small></div>
               <button type="button" class="link" data-goto="ai">进入对话 →</button>
             </div>
-            <form id="homeAiForm" class="home-ai-form">
+            <form id="homeAiForm" class="home-ai-form" data-glass="1">
               <svg class="ico ico-star home-ai-ico" aria-hidden="true"><use href="#i-ai-brand"/></svg>
               <input id="homeAiInput" type="text" placeholder="提问校规、通知、课表或办事流程…" autocomplete="off">
-              <button type="submit" id="homeAiSendBtn" class="home-ai-send is-idle" aria-label="发送给校务指南 AI">
+              <button type="submit" id="homeAiSendBtn" class="home-ai-send is-idle is-icon" data-glass="3" aria-label="发送给校务指南 AI">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
               </button>
             </form>
@@ -1027,11 +1027,11 @@
           </div>
         </div>
         <div class="toolbar">
-          <div class="search-box">
+          <div class="search-box" data-glass="1">
             <input id="search" class="xz-search-input" placeholder="搜索通知标题、正文或发布人（Ctrl+K）…">
             <button type="button" id="clearSearch" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
           </div>
-          <select id="category">
+          <select id="category" data-xz-purpose="filter">
             <option value="">全部类别</option>
             <option value="办事提醒">办事提醒</option>
             <option value="教学事务">教学事务</option>
@@ -1083,19 +1083,19 @@
           </div>
         </form>
 
-        <article class="panel">
+        <article class="panel task-panel" data-glass="2">
           <div class="panelhead">
             <div><h3>任务清单</h3><small>勾选即可切换完成状态，点击标题可修改内容</small></div>
           </div>
           <div class="task-controls">
-            <input id="taskSearch" class="mini-input" placeholder="搜索待办…">
-            <select id="taskFilter">
+            <input id="taskSearch" class="mini-input xz-field" data-glass="1" placeholder="搜索待办…">
+            <select id="taskFilter" data-xz-purpose="filter">
               <option value="all">全部状态</option>
               <option value="pending">待处理</option>
               <option value="completed">已完成</option>
             </select>
           </div>
-          <div id="taskList"></div>
+          <div id="taskList" class="task-list"></div>
         </article>
       </section>
 
@@ -1140,7 +1140,7 @@
             <span id="aiMobileStatus" class="pill"></span>
             <div class="ai-seg-group" role="group" aria-label="回答模式">
               <span class="ai-seg-label">模式</span>
-              <div class="ai-seg" id="aiPresetSeg">
+              <div class="ai-seg lg-track" data-glass="1" id="aiPresetSeg">
                 <button type="button" class="ai-seg-btn active" data-preset="auto" title="自动路由：简单题秒答，复杂冲突深度推演">智能</button>
                 <button type="button" class="ai-seg-btn" data-preset="fast" title="日常查课、查数秒出直答">极速</button>
                 <button type="button" class="ai-seg-btn" data-preset="deep" title="Pro 深度专家模式（适合复杂多条件冲突）">专家</button>
@@ -1293,11 +1293,11 @@
         </div>
 
         <div class="toolbar">
-          <div class="search-box">
+          <div class="search-box" data-glass="1">
             <input id="knowledgeSearch" class="xz-search-input" placeholder="搜索制度、流程或电话（如：缓考）">
             <button type="button" id="clearKnowledgeSearch" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
           </div>
-          <select id="knowledgeDept">
+          <select id="knowledgeDept" data-xz-purpose="filter">
             <option value="">全部部门</option>
             <option value="教务处">教务处</option>
             <option value="学生工作部">学生工作部</option>
@@ -1347,7 +1347,7 @@
           <div><h1>用户管理</h1><p class="muted">查看注册用户、调整角色权限或重置用户密码。</p></div>
         </div>
         <div class="toolbar">
-          <div class="search-box">
+          <div class="search-box" data-glass="1">
             <input id="userSearch" class="xz-search-input" placeholder="搜索用户名、姓名或角色…">
           </div>
         </div>
@@ -1432,7 +1432,7 @@
             </div>
             <div class="sched-d-rightcol sched-d-right-panel">
               <div class="sched-d-stage-head">
-                <div class="sched-d-seg" role="tablist" aria-label="桌面端课表视图">
+                <div class="sched-d-seg lg-track" data-glass="1" role="tablist" aria-label="桌面端课表视图">
                   <button type="button" class="sched-dseg-btn on" data-dtab="matrix"><svg class="ico" aria-hidden="true"><use href="#i-layout-grid"/></svg><span>本周课表</span></button>
                   <button type="button" class="sched-dseg-btn" data-dtab="timetable"><svg class="ico" aria-hidden="true"><use href="#i-bell-alarm"/></svg><span>作息对照</span></button>
                 </div>
@@ -1470,7 +1470,7 @@
             <div class="sched-date-strip-wrap">
               <div id="schedDateStrip" class="sched-date-strip"></div>
             </div>
-            <div class="sched-m-seg" role="tablist" aria-label="课表视图切换">
+            <div class="sched-m-seg lg-track" data-glass="1" role="tablist" aria-label="课表视图切换">
               <button type="button" class="sched-seg-btn on" data-stab="today"><svg class="ico" aria-hidden="true"><use href="#i-calendar-day"/></svg><span>单日</span></button>
               <button type="button" class="sched-seg-btn" data-stab="week"><svg class="ico" aria-hidden="true"><use href="#i-layout-grid"/></svg><span>周视图</span></button>
               <button type="button" class="sched-seg-btn" data-stab="timetable"><svg class="ico" aria-hidden="true"><use href="#i-bell-alarm"/></svg><span>作息</span></button>
@@ -1511,7 +1511,7 @@
       </section>
 
       <div id="toolboxTopbar" class="toolbox-topbar hide" role="navigation" aria-label="智慧工具箱功能切换">
-        <div class="toolbox-topbar-track" id="toolboxTabs" role="tablist">
+        <div class="toolbox-topbar-track lg-track" data-glass="1" id="toolboxTabs" role="tablist">
           <button type="button" class="tb-tab active" data-tb="parser" role="tab" aria-selected="true"><svg class="ico" aria-hidden="true"><use href="#i-sparkles"/></svg><span>群通知拆解</span></button>
           <button type="button" class="tb-tab" data-tb="academic" role="tab" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-award"/></svg><span>学业与奖助</span></button>
           <button type="button" class="tb-tab" data-tb="guide" role="tab" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-clipboard"/></svg><span>校园办事向导</span></button>
@@ -1581,7 +1581,7 @@
         </div>
         <article class="panel ct-page-panel">
           <div class="ct-body">
-            <div class="sched-d-seg ct-seg" id="academicTabs" role="tablist">
+            <div class="sched-d-seg ct-seg lg-track" data-glass="1" id="academicTabs" role="tablist">
               <button type="button" class="sched-dseg-btn on" data-actab="gpa"><svg class="ico" aria-hidden="true"><use href="#i-gauge"/></svg><span>GPA 绩点计算</span></button>
               <button type="button" class="sched-dseg-btn" data-actab="elig"><svg class="ico" aria-hidden="true"><use href="#i-award"/></svg><span>奖助资格自查</span></button>
             </div>
@@ -1608,7 +1608,7 @@
                 <div class="elig-grid">
                   <label><span>平均学分绩点 (GPA)</span><input id="eligGpa" type="number" step="0.01" min="0" max="5" value="" placeholder="如 3.20"></label>
                   <label><span>智育/综测排名</span>
-                    <select id="eligRank">
+                    <select id="eligRank" data-xz-purpose="form">
                       <option value="5">专业前 5%</option>
                       <option value="10" selected>专业前 10%</option>
                       <option value="20">专业前 20%</option>
@@ -1617,14 +1617,14 @@
                     </select>
                   </label>
                   <label><span>挂科与重修</span>
-                    <select id="eligFail">
+                    <select id="eligFail" data-xz-purpose="form">
                       <option value="none" selected>全学年无挂科</option>
                       <option value="passed">曾挂科已补过</option>
                       <option value="active">尚有未过课程</option>
                     </select>
                   </label>
                   <label><span>违纪处分</span>
-                    <select id="eligPunish">
+                    <select id="eligPunish" data-xz-purpose="form">
                       <option value="none" selected>无违纪处分</option>
                       <option value="lifted">处分已解除</option>
                       <option value="active">尚在处分期</option>
@@ -1674,7 +1674,7 @@
         </div>
         <article class="panel ct-page-panel">
           <div class="ct-body">
-            <div class="sched-d-seg ct-seg" id="schedToolsTabs" role="tablist">
+            <div class="sched-d-seg ct-seg lg-track" data-glass="1" id="schedToolsTabs" role="tablist">
               <button type="button" class="sched-dseg-btn on" data-sttab="exams"><svg class="ico" aria-hidden="true"><use href="#i-bell-alarm"/></svg><span>考试倒计时</span></button>
               <button type="button" class="sched-dseg-btn" data-sttab="free"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg><span>本周空档</span></button>
               <button type="button" class="sched-dseg-btn" data-sttab="ics"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg><span>导出日历</span></button>
@@ -1743,12 +1743,12 @@
             <button type="button" class="pill-btn" data-glass="3" data-view="wrong" role="tab">错题本</button>
           </div>
           <div class="study-sub hide" id="studySubbar">
-            <div class="ai-seg hide" data-glass="1" id="studyModeSeg" role="group" aria-label="练习模式">
+            <div class="ai-seg hide lg-track" data-glass="1" id="studyModeSeg" role="group" aria-label="练习模式">
               <button type="button" class="ai-seg-btn" data-mode="quiz">列表</button>
               <button type="button" class="ai-seg-btn" data-mode="study">精读</button>
               <button type="button" class="ai-seg-btn" data-mode="focus">单题</button>
             </div>
-            <div class="ai-seg hide" data-glass="1" id="studyKbSeg" role="group" aria-label="讲义展开">
+            <div class="ai-seg hide lg-track" data-glass="1" id="studyKbSeg" role="group" aria-label="讲义展开">
               <button type="button" class="ai-seg-btn" data-kbm="compact">单节</button>
               <button type="button" class="ai-seg-btn" data-kbm="all">全章</button>
             </div>
@@ -1823,7 +1823,7 @@
 <dialog id="aiTodoDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2>把 AI 建议整理成待办</h2><small>先审核再保存；截止日期不会凭空猜测，可按实际要求补充。</small></div>
-    <button type="button" id="closeAiTodoDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeAiTodoDialog" aria-label="关闭" class="dialog-close"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <p id="aiTodoCount" class="ai-todo-count"></p>
   <div id="aiTodoList" class="ai-todo-list"></div>
@@ -1836,7 +1836,7 @@
 <dialog id="editTaskDialog" data-glass="4" class="task-dialog">
   <form id="editTaskForm" class="task-edit-form">
     <input type="hidden" id="editTaskId">
-    <div class="dialoghead"><div><h2>编辑待办</h2><small>修改后会同步更新你的个人待办清单。</small></div><button type="button" id="closeEditTaskDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="dialoghead"><div><h2>编辑待办</h2><small>修改后会同步更新你的个人待办清单。</small></div><button type="button" id="closeEditTaskDialog" aria-label="关闭" class="dialog-close"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <label>待办标题<input id="editTaskTitle" required maxlength="200" placeholder="例如：向学院提交缓考申请材料"></label>
     <label>截止日期（选填）<input id="editTaskDue" type="date"></label>
     <div class="actions"><button type="button" id="cancelEditTaskDialog" class="secondary">取消</button><button type="submit" id="saveEditTask" class="primary">保存修改</button></div>
@@ -1848,12 +1848,12 @@
     <input type="hidden" id="nEditId" value="">
     <div class="dialoghead">
       <div><h2 id="dialogTitle">发布校园通知</h2><small>核对无误后提交发布</small></div>
-      <button type="button" id="closeDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="closeDialog" aria-label="关闭" class="dialog-close"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <label>通知标题<input id="nTitle" required maxlength="200" placeholder="请输入通知标题"></label>
     <div class="twocol">
       <label>通知类别
-        <select id="nCategory">
+        <select id="nCategory" data-xz-purpose="form">
           <option>校园通知</option>
           <option>办事提醒</option>
           <option>教学事务</option>
@@ -1885,18 +1885,18 @@
         <h2 id="docDialogTitle">制度文件标题</h2>
       </div>
       <div class="doc-reader-tools">
-        <div class="doc-font-group is-compact" role="group" aria-label="阅读字号">
+        <div class="doc-font-group is-compact lg-track" data-glass="1" role="group" aria-label="阅读字号">
           <button type="button" data-font="-1" title="缩小字号">A-</button>
           <button type="button" data-font="0" title="默认字号">A</button>
           <button type="button" data-font="1" title="放大字号">A+</button>
         </div>
         <button type="button" id="docOutlineToggle" class="doc-tool-btn" title="显示/隐藏章节目录"><svg class="ico" aria-hidden="true"><use href="#i-list-tree"/></svg><span class="doc-btn-txt">目录</span></button>
-        <button type="button" id="closeDocDialog" class="doc-close" aria-label="关闭阅读器"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button type="button" id="closeDocDialog" class="dialog-close doc-close" aria-label="关闭阅读器"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
 
       <!-- 手机端极简单行导航栏 (顶端方案 1) -->
       <div class="doc-mobile-nav">
-        <button type="button" id="docMobileClose" class="doc-m-btn" aria-label="关闭阅读器"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+        <button type="button" id="docMobileClose" class="doc-m-btn dialog-close" aria-label="关闭阅读器"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
         <span class="doc-m-title">制度正文</span>
         <div class="doc-m-actions">
           <button type="button" id="docMobileAaBtn" class="doc-m-btn doc-m-aa" aria-label="字号与目录">Aa</button>
@@ -1909,7 +1909,7 @@
       <div id="docMobileAaPop" class="doc-m-pop">
         <div class="doc-m-pop-row">
           <span>阅读字号</span>
-          <div class="doc-m-font-seg">
+          <div class="doc-m-font-seg lg-track" data-glass="1">
             <button type="button" data-m-font="-1">A-</button>
             <button type="button" data-m-font="0">标准</button>
             <button type="button" data-m-font="1">A+</button>
@@ -1951,9 +1951,9 @@
   <div class="school-dialog-box">
     <div class="dialoghead">
       <div><h2>选择目标高校</h2><small>切换后将默认联网检索该校官网正式文件</small></div>
-      <button type="button" id="closeSchoolDialog" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="closeSchoolDialog" aria-label="关闭" class="dialog-close"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
-    <div class="school-search-wrap">
+    <div class="school-search-wrap" data-glass="1">
       <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
       <input id="schoolSearchInput" type="search" placeholder="输入学校名称、简称或省份（如：清华、西电、陕西）" autocomplete="off">
     </div>
@@ -1967,7 +1967,7 @@
   <div class="ui-modal-box">
     <div class="dialoghead">
       <div><h2 id="uiConfirmTitle">确认操作</h2><small id="uiConfirmSub">请确认是否继续</small></div>
-      <button type="button" id="closeUiConfirm"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="closeUiConfirm" class="dialog-close" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <p id="uiConfirmMsg" class="ui-modal-msg"></p>
     <div class="actions">
@@ -1981,7 +1981,7 @@
   <form id="uiPromptForm" class="ui-modal-box">
     <div class="dialoghead">
       <div><h2 id="uiPromptTitle">输入信息</h2><small id="uiPromptSub">填写后点击确定保存</small></div>
-      <button type="button" id="closeUiPrompt"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="closeUiPrompt" class="dialog-close" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <p id="uiPromptMsg" class="ui-modal-msg"></p>
     <input id="uiPromptInput" required autocomplete="off">
@@ -1996,7 +1996,7 @@
   <form id="profileForm" class="profile-form-grid">
     <div class="dialoghead">
       <div><h2>账号与密码设置</h2><small>修改显示姓名或更新登录密码</small></div>
-      <button type="button" id="closeProfileDialog"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
+      <button type="button" id="closeProfileDialog" class="dialog-close" aria-label="关闭"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <label class="prof-readonly-label"><span class="prof-label-row">用户名 <em class="prof-lock-badge">不可修改</em></span><input id="profUsername" disabled></label>
     <label>显示姓名<input id="profDisplayName" required maxlength="60" placeholder="请输入您的显示姓名"></label>
@@ -2012,7 +2012,7 @@
 <dialog id="scheduleCourseDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2 id="schedCourseDlgTitle">添加课程</h2><small>保存后将自动同步至你的账号云端</small></div>
-    <button type="button" id="closeSchedCourseDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeSchedCourseDlg" aria-label="关闭" class="dialog-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <form id="schedCourseForm" class="sched-dlg-form">
     <div class="sched-field">
@@ -2022,14 +2022,14 @@
     <div class="sched-field-row">
       <div class="sched-field">
         <label for="scDay">星期</label>
-        <select id="scDay">
+        <select id="scDay" data-xz-purpose="form">
           <option value="1">星期一</option><option value="2">星期二</option><option value="3">星期三</option>
           <option value="4">星期四</option><option value="5">星期五</option><option value="6">星期六</option><option value="7">星期日</option>
         </select>
       </div>
       <div class="sched-field">
         <label for="scType">课程类型</label>
-        <select id="scType">
+        <select id="scType" data-xz-purpose="form">
           <option value="理论">理论</option><option value="实验">实验</option><option value="上机">上机</option>
           <option value="线上">线上</option><option value="体育">体育</option><option value="其他">其他</option>
         </select>
@@ -2038,14 +2038,14 @@
     <div class="sched-field-row">
       <div class="sched-field">
         <label for="scStart">开始节次</label>
-        <select id="scStart">
+        <select id="scStart" data-xz-purpose="form">
           <option value="1">第 1 节</option><option value="2">第 2 节</option><option value="3">第 3 节</option><option value="4">第 4 节</option><option value="5">第 5 节</option>
           <option value="6">第 6 节</option><option value="7">第 7 节</option><option value="8">第 8 节</option><option value="9">第 9 节</option><option value="10">第 10 节</option>
         </select>
       </div>
       <div class="sched-field">
         <label for="scEnd">结束节次</label>
-        <select id="scEnd">
+        <select id="scEnd" data-xz-purpose="form">
           <option value="1">第 1 节</option><option value="2" selected>第 2 节</option><option value="3">第 3 节</option><option value="4">第 4 节</option><option value="5">第 5 节</option>
           <option value="6">第 6 节</option><option value="7">第 7 节</option><option value="8">第 8 节</option><option value="9">第 9 节</option><option value="10">第 10 节</option>
         </select>
@@ -2090,7 +2090,7 @@
 <dialog id="scheduleTimetableDialog" data-glass="4" class="task-dialog wide-dialog">
   <div class="dialoghead">
     <div><h2>春夏季 / 秋冬季作息对照</h2><small id="schedDlgSeasonTag">按日期自动切换作息时间</small></div>
-    <button type="button" id="closeSchedTimetableDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeSchedTimetableDlg" aria-label="关闭" class="dialog-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div id="schedDesktopTimetableContainer" class="sched-tt-grid"></div>
 </dialog>
@@ -2099,7 +2099,7 @@
 <dialog id="scheduleAiImportDialog" data-glass="4" class="task-dialog">
   <div class="dialoghead">
     <div><h2>AI 智能导课表</h2><small>支持多张截图、PDF、表格、Word 或粘贴文字；识别后可逐条或让 AI 修改</small></div>
-    <button type="button" id="closeSchedAiImportDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeSchedAiImportDlg" aria-label="关闭" class="dialog-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div class="sched-ai-import-body">
     <label class="sched-upload-drop" id="schedAiPickFileBtn" for="schedImgFile">
@@ -2138,7 +2138,7 @@
   <div class="spotlight-head">
     <svg class="ico" aria-hidden="true"><use href="#i-search"/></svg>
     <input type="search" id="globalSearchInput" autocomplete="off" placeholder="搜索校规制度、通知公告、个人课表、待办，或直接问 AI…">
-    <button type="button" id="closeGlobalSearchDlg" aria-label="关闭搜索"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeGlobalSearchDlg" aria-label="关闭搜索" class="dialog-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div id="globalSearchBody" class="spotlight-body"></div>
   <div class="spotlight-foot">
@@ -2151,14 +2151,14 @@
 <dialog id="customDocDialog" data-glass="4" class="task-dialog campus-tool-dialog" tabindex="-1" aria-label="新增校规与补充通知">
   <div class="dialoghead">
     <div><h2 id="customDocDlgTitle">新增校规与补充通知</h2><small>保存后立即加入校规制度库，方便师生查阅与 AI 问答参考</small></div>
-    <button type="button" id="closeCustomDocDlg" aria-label="关闭"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <button type="button" id="closeCustomDocDlg" aria-label="关闭" class="dialog-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div class="ct-body">
     <form id="customDocForm" class="ct-doc-form np-custom-form">
       <input type="hidden" id="customDocId" value="">
       <label class="full-span"><span>文件或修订通知标题</span><input id="customDocTitle" required maxlength="140" placeholder="例如：2026年秋季学期期末考试缓考办理补充通知"></label>
       <label><span>归口部门</span>
-        <select id="customDocDept">
+        <select id="customDocDept" data-xz-purpose="form">
           <option value="教务处">教务处</option>
           <option value="学生工作部">学生工作部</option>
           <option value="学生资助管理中心">学生资助管理中心</option>
@@ -2184,15 +2184,16 @@
 </dialog>
 
 <div id="imgLightbox" class="img-lightbox hide" role="dialog" aria-modal="true" aria-label="图片放大预览">
-  <button type="button" id="imgLightboxClose" class="img-lightbox-close" aria-label="关闭预览">×</button>
+  <button type="button" id="imgLightboxClose" class="img-lightbox-close dialog-close" aria-label="关闭预览">×</button>
   <img id="imgLightboxImg" src="" alt="放大预览图片">
 </div>
 
-<script src="slider.js?v=22f4d107"></script>
+<script src="slider.js?v=f90a7248"></script>
 <script src="android-bridge.js?v=b8481482"></script>
 <script src="config.js?v=2a246464"></script>
-<script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=596bace1","page-knowledge.css":"/page-knowledge.css?v=2f0fa5a0","page-schedule.css":"/page-schedule.css?v=e734320d","page-admin.css":"/page-admin.css?v=d19366c9","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=a96aa1bb","app-sched-ui.js":"/app-sched-ui.js?v=490ef152"};/* @xz-lazy-assets:end */</script>
-<script src="app.js?v=e42fb00a"></script>
+<script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=03cbd179","page-knowledge.css":"/page-knowledge.css?v=7f64f29b","page-schedule.css":"/page-schedule.css?v=e734320d","page-admin.css":"/page-admin.css?v=d19366c9","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=a96aa1bb","app-sched-ui.js":"/app-sched-ui.js?v=190987a5"};/* @xz-lazy-assets:end */</script>
+<script>/* @xz-study-catalogs:start */window.__XZ_STUDY_CATALOGS = {"phys_c2":"/studydesk/data/catalog/assets/phys_c2.ac63cc3b.json","gs":"/studydesk/data/catalog/assets/gs.ecff5442.json","xd":"/studydesk/data/catalog/assets/xd.c91c16e0.json","gl":"/studydesk/data/catalog/assets/gl.38ae93aa.json","java":"/studydesk/data/catalog/assets/java.d078c934.json","db":"/studydesk/data/catalog/assets/db.b82b72ca.json","xdhy":"/studydesk/data/catalog/assets/xdhy.89b0b18c.json","xlx":"/studydesk/data/catalog/assets/xlx.ac1a7133.json","kg":"/studydesk/data/catalog/assets/kg.cd782625.json","wl":"/studydesk/data/catalog/assets/wl.53ca2b2b.json","my":"/studydesk/data/catalog/assets/my.005d412a.json","mg":"/studydesk/data/catalog/assets/mg.bab93b7d.json","sxdd":"/studydesk/data/catalog/assets/sxdd.38e877b4.json","jds":"/studydesk/data/catalog/assets/jds.db9966ab.json","kx":"/studydesk/data/catalog/assets/kx.684b27f8.json"};/* @xz-study-catalogs:end */</script>
+<script src="app.js?v=40b6eab6"></script>
 
 
 </body>

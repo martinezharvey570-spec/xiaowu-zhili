@@ -1,0 +1,13 @@
+组件	选择器/位置	变化	判断	依据
+待办清单	.task-panel[data-glass=2] / .task-item	外层保留单一 L2，普通待办行平面（留白/1px 分隔线/悬停）；管理员 user-row 仍独立 L2	保留并推广	与通知页独立卡一致，减少嵌套卡；长标题/逾期/完成/编辑/删除/空态通过
+弹窗关闭钮	.dialog-close（13 个 dialog + 灯箱/文档移动关闭）	关闭动作显式标记，34px 圆形 L3；删除 button:last-child 推断与旧关闭配方	保留并推广	关闭/取消/保存语义分离，Esc 与焦点仍可用
+确认/输入弹窗	.ui-modal-dialog / .ui-modal-box / .ui-modal-msg	去嵌套内容卡；紧凑头部+正文+按钮布局；空消息折叠；按钮 40px+88px 最小宽；移动端按钮等分	保留方向并修正	原截图留白过大、不协调；现结构统一且危险按钮语义清楚
+待办搜索	#taskSearch.xz-field[data-glass=1]	独立输入 L1 胶囊（40px、999px 圆角、16px 内边距、16px 模糊）	修复回归	原为 14px 圆角矩形且背景覆盖，与其他宽搜索不统一
+胶囊控件内文字	.xz-field / .xz-date-trigger / .xz-select-trigger / 弹窗输入	水平内边距统一 16px；placeholder 与空日期触发同用 var(--muted)；浅/暗一致	保留并推广	原待办标题输入 padding 0、空日期为深色字；现两字段内距与空态字色一致
+手机 AI 欢迎卡片	body.on-ai-page #messages .welcome-grid	恢复 2×2（上面两个、下面两个）；移除 ≤420/≤350 单列覆盖	修复回归	用户要求保留四卡片布局；390px 两列各约 149.5px 无横向溢出
+手机 AI 顶栏	#aiHeaderGroup ≤760px	全宽贴紧全局顶栏、对齐 16px、去内部重复分割线；原胶囊按钮/模式段/高校胶囊/状态胶囊/全局圆钮外观与交互不变	保留并推广	用户要求置顶且保留原胶囊按钮效果
+搜索与下拉	.search-box[data-glass=1] / .xz-field / .xz-select-trigger / .xz-select-menu	搜索外壳 L1 + 内部 input 透明；独立输入 L1；筛选触发 L3、表单触发 L1、菜单 L4 紧凑 18px	保留并推广	controls/pearl 唯一实现，R01 搜索五态 0 差异
+分段轨道	.ai-seg / .kb-seg / .sched-d-seg / .doc-font-group / .toolbox-topbar-track / .authbox .tabs	统一 data-glass=1 + lg-track，轨道 16px 模糊，唯一 L3 滑块；旧 blur:none/蓝底 active 覆盖删除	保留并推广	主站与 iframe 同类轨道最终颜色/阴影/采样一致；每轨道 1 枚滑块
+首页 AI 输入与发送	#homeAiForm[data-glass=1] / #homeAiSendBtn[data-glass=3]	输入面唯一 L1（48px），发送键 L3 主行动（有内容 data-tone=primary）	保留并推广	与 AI 页输入焦点/禁用一致，不再叠 L2/L3 旧材质
+自习室阅读表面	.reading / .bookHero / .rows / .q-card / .kb-sec-card / .exam-paper-sheet	模板显式 data-glass=2，bridge 按类 L2 列表删除；卷内题卡平面，单节一卡	保留并推广	单一绘制节点；亮/暗/暖纸/双栏/整卷/打印计算样式核对通过
+自习室状态模板	.study-state / .study-state-acts	加载/空态/错误统一居中结构，去行内样式，重试按钮可达	保留并推广	状态模板视觉统一，D 已迁移

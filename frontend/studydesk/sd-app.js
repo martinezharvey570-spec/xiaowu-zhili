@@ -94,6 +94,8 @@ const __catalogCache = new Map();
 const __catalogLoads = new Map();
 const __catalogHashById = new Map();
 const __kbLoads = new Map();
+const __kbFetchLoads = new Map();
+const __kbParsedCache = new Map();
 const __searchCache = new Map();
 const __searchLoads = new Map();
 const __searchHashById = new Map();
@@ -104,6 +106,61 @@ let __searchIdSetCache = null;
 let __kbRenderLoadingKey = '';
 let __bankPendingKey = '';
 let __bankPendingSig = '';
+const __APP_T0 = Date.now();
+let __contentAttemptSeq = 0;
+let __attemptMeta = null;
+let __sdInContinuation = 0;
+let __shellReadyAt = 0;
+let __firstBootAttempt = true;
+function __startAttempt(hint, t0) {
+ if (__sdInContinuation) return __attemptMeta;
+ __contentAttemptSeq++;
+ const now = Date.now();
+ const meta = { id: 'a' + __contentAttemptSeq, seq: __contentAttemptSeq, page: hint || '', startedAt: t0 || now, marks: {}, emitted: false };
+ if (__shellReadyAt) meta.marks.shell = 0;
+ try { if (state && state.subjectId && __catalogCache.has(state.subjectId)) meta.marks.catalog = 0; } catch (e) {}
+ __attemptMeta = meta;
+ return meta;
+}
+function __attemptMark(key, ts) {
+ if (!__attemptMeta || __attemptMeta.emitted || __attemptMeta.marks[key] !== undefined) return;
+ __attemptMeta.marks[key] = Math.max(0, (ts || Date.now()) - __attemptMeta.startedAt);
+}
+function __continueAttempt(fn) {
+ __sdInContinuation++;
+ try { return fn(); } finally { __sdInContinuation--; }
+}
+function __scheduleContentReady(page, result) {
+ const meta = __attemptMeta;
+ if (!meta || meta.emitted) return;
+ meta.page = page;
+ if (meta.marks.targetData === undefined) __attemptMark('targetData');
+ __attemptMark('render');
+ const id = meta.id;
+ const tryFire = () => {
+  if (!__attemptMeta || __attemptMeta !== meta || __attemptMeta.id !== id || meta.emitted) return;
+  if (!window.__sdShellReady && page !== 'error') { setTimeout(tryFire, 20); return; }
+  meta.emitted = true;
+  if (meta.marks.shell === undefined) __attemptMark('shell');
+  if (meta.marks.catalog === undefined) __attemptMark('catalog');
+  if (meta.marks.render === undefined) __attemptMark('render');
+  if (meta.marks.targetData === undefined) __attemptMark('targetData');
+  const now = Date.now() - meta.startedAt;
+  const timings = {
+   shell: Math.max(0, meta.marks.shell || 0),
+   catalog: Math.max(0, meta.marks.catalog || 0),
+   targetData: Math.max(0, meta.marks.targetData || 0),
+   render: Math.max(0, meta.marks.render || 0),
+   firstInteractive: Math.max(0, now),
+   sync: null
+  };
+  __postHost({ type: 'sd-content-ready', page: meta.page, attemptId: meta.id, seq: meta.seq, timings, result: result || 'ok' });
+ };
+ let fired = false;
+ const once = () => { if (fired) return; fired = true; tryFire(); };
+ try { if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => setTimeout(once, 0)); } catch (e) {}
+ setTimeout(once, 60);
+}
 function __isMetaQuestion(q) { return !!(q && q.__mq); }
 function __resolveQuestionObj(s, q) {
   if (!q || !q.__mq || !s) return q;
@@ -149,8 +206,7 @@ function loadQuestionBlock(sid, blockId) {
       const info = __qBlockInfo(sid, blockId);
       if (!info || !info.path) throw new Error('缺少题块路径: ' + blockId);
       try {
-        const resp = await __fetchWithTimeout(info.path, { cache: 'force-cache' }, __KB_TIMEOUT_MS);
-        const data = await __readJsonResponse(resp, '题库题块');
+        const data = await __fetchJsonWithTimeout(info.path, { cache: 'force-cache' }, __KB_TIMEOUT_MS, '题库题块');
         if (!data || typeof data !== 'object' || data.id !== sid || data.block !== blockId || !Array.isArray(data.questions)) {
           throw new Error('题库题块数据校验失败: ' + blockId);
         }
@@ -171,8 +227,10 @@ function loadQuestionBlock(sid, blockId) {
         if ((s.questions || []).some(q => q && q.__mq && q.block === blockId)) throw new Error('题库题块数据不完整: ' + blockId);
         if (!(s.__qBlocksLoaded instanceof Set)) s.__qBlocksLoaded = new Set();
         s.__qBlocksLoaded.add(blockId);
+        __attemptMark('targetData');
         return data;
       } catch (e) {
+        if (__isCancelError(e)) throw e;
         if (!refreshed && await __refreshManifestForStaleFile()) { refreshed = true; continue; }
         throw e;
       }
@@ -594,6 +652,7 @@ function closeMobSidebar() {
 }
 
 function setStudyMode(mode) {
+  __startAttempt();
   state.studyMode = mode;
   deskStorage.setItem(isMobile() ? 'sd_mode_mob' : 'sd_mode_desk', mode);
   state.page = 0;
@@ -616,7 +675,7 @@ function __showActionLoading(sid, label) {
  if (!box) return;
  const s = curSubject();
  const name = (s && s.name) || sid;
- box.innerHTML = `<div class="home" id="sdLoadingPlaceholder"><section class="bookHero"><div class="bookText"><div class="fine">正在加载完整内容 · 学习进度已保留</div><h1>${esc(name)}</h1><p>${esc(label || '正在加载完整内容…')}</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div>${pageArt(sid)}</section><div class="homeGrid"><div><h2>请稍候<small>首次进入需要下载该学科完整内容</small></h2><div class="rows statBox"><p>加载完成后会自动进入刚才选择的位置；若失败会保留当前总览与已保存进度，可直接再次点击重试。</p></div></div></div></div>`;
+ box.innerHTML = `<div class="home" id="sdLoadingPlaceholder"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">正在加载完整内容 · 学习进度已保留</div><h1>${esc(name)}</h1><p>${esc(label || '正在加载完整内容…')}</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div>${pageArt(sid)}</section><div class="homeGrid"><div><h2>请稍候<small>首次进入需要下载该学科完整内容</small></h2><div class="rows statBox" data-glass="2"><p>加载完成后会自动进入刚才选择的位置；若失败会保留当前总览与已保存进度，可直接再次点击重试。</p></div></div></div></div>`;
 }
 function __restoreOverviewAfterActionFail(sid) {
  if (state.view !== 'overview' || state.subjectId !== sid) return;
@@ -647,9 +706,10 @@ function __runAfterSubjectLoaded(run, label) {
  return pr.then(() => {
   if (seq !== __subjSwitchSeq) return; // 被更晚的选择/切换抢占：数据已缓存，不改画面
   if (state.subjectId !== sid) return;
-  try { return run(); } catch (e) { console.warn('加载后执行动作失败', e); }
+  try { return __continueAttempt(() => run()); } catch (e) { console.warn('加载后执行动作失败', e); }
  }, err => {
   if (seq !== __subjSwitchSeq || state.subjectId !== sid) return;
+  if (__isCancelError(err)) return;
   __handleActionLoadFail(sid, err);
  });
 }
@@ -678,7 +738,7 @@ function __kbViewNeedsLoad(opts) {
  return !__kbChapterIsLoaded(__kbChapterById(s, chId));
 }
 function __kbLoadingCardHtml(label) {
- return `<div class="home" id="sdKbLoading"><section class="bookHero"><div class="bookText"><div class="fine">正在加载讲义章节 · 学习进度已保留</div><h1>章节内容加载中</h1><p>${esc(label || '正在加载章节正文…')}</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div></section><div class="homeGrid"><div><h2>请稍候<small>只加载当前需要的章节</small></h2><div class="rows statBox"><p>加载完成后自动进入该章节；若失败会保留当前画面与已保存进度，可再次点击重试。</p></div></div></div></div>`;
+ return `<div class="home" id="sdKbLoading"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">正在加载讲义章节 · 学习进度已保留</div><h1>章节内容加载中</h1><p>${esc(label || '正在加载章节正文…')}</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div></section><div class="homeGrid"><div><h2>请稍候<small>只加载当前需要的章节</small></h2><div class="rows statBox" data-glass="2"><p>加载完成后自动进入该章节；若失败会保留当前画面与已保存进度，可再次点击重试。</p></div></div></div></div>`;
 }
 function __showKbLoading(label) {
  const box = document.getElementById('kbContainer');
@@ -702,9 +762,10 @@ function __runAfterKbLoaded(sid, chId, run, label) {
  return pr.then(() => {
   if (seq !== __subjSwitchSeq) return; // 被更晚的选择抢占：章节已缓存，不改画面
   if (state.subjectId !== sid) return;
-  try { return run(); } catch (e) { console.warn('章节加载后执行动作失败', e); }
+  try { return __continueAttempt(() => run()); } catch (e) { console.warn('章节加载后执行动作失败', e); }
  }, err => {
   if (seq !== __subjSwitchSeq || state.subjectId !== sid) return;
+  if (__isCancelError(err)) return;
   if (prevView === 'overview') {
    __restoreOverviewAfterActionFail(sid);
   } else if (prevView === 'kb' && state.view === 'kb') {
@@ -715,6 +776,8 @@ function __runAfterKbLoaded(sid, chId, run, label) {
   const s = curSubject();
   const name = (s && s.id === sid && s.name) || sid;
   showToast('「' + name + '」章节加载失败：' + ((err && err.message) || '请检查网络') + '，已保留当前内容，可再次点击重试');
+  __attemptMark('render');
+  __scheduleContentReady('error', 'error');
  });
 }
 function __requestKbChapterRender(sid, chId) {
@@ -738,17 +801,21 @@ function __requestKbChapterRender(sid, chId) {
   if (__kbRenderLoadingKey === key) __kbRenderLoadingKey = '';
   if (state.subjectId !== sid || state.view !== 'kb') return;
   if ((state.kbSearchKw || '').trim()) return;
+  if (__isCancelError(err)) return;
   const s = curSubject();
   const name = (s && s.id === sid && s.name) || sid;
   const box = document.getElementById('kbContainer');
-  if (box) box.innerHTML = `<div class="home" id="sdKbError"><section class="bookHero"><div class="bookText"><div class="fine">章节加载失败 · 学习进度已保留</div><h1>${esc(name)}</h1><p>章节讲义暂时无法加载：${esc((err && err.message) || '请检查网络')}</p><div class="flexa"><button class="go" onclick="renderKB()">重试加载章节 <span>→</span></button><button class="softLink" onclick="setView('overview')">返回总览</button></div></div>${pageArt(sid)}</section></div>`;
+  if (box) box.innerHTML = `<div class="home" id="sdKbError"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">章节加载失败 · 学习进度已保留</div><h1>${esc(name)}</h1><p>章节讲义暂时无法加载：${esc((err && err.message) || '请检查网络')}</p><div class="flexa"><button class="go" onclick="retryKbChapterLoad()">重试加载章节 <span>→</span></button><button class="softLink" onclick="setView('overview')">返回总览</button></div></div>${pageArt(sid)}</section></div>`;
   if (crumb) crumb.textContent = '讲义加载失败';
   renderMobileDock(); renderGlobalHud();
   showToast('章节加载失败，可点击重试');
+  __attemptMark('targetData'); __attemptMark('render');
+  __scheduleContentReady('error', 'error');
  });
 }
 function setView(view, opts) {
  if (!window.__sdShellReady && __bootError) return; // 启动失败页期间禁止切入未就绪的视图
+ __startAttempt();
  __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
  if (view === 'kb') {
   if (__kbViewNeedsLoad(opts)) {
@@ -821,6 +888,7 @@ async function switchSubject(sid, opts) {
     /* 启动尚未完成（首屏加载中或加载失败页）：走启动加载路径，确认目标学科数据就绪后才恢复/进入界面 */
     return __bootSwitchSubject(sid, opts || {});
   }
+  __startAttempt();
   const meta = (__subjectManifest && __subjectManifest.subjects.find(m => m.id === sid)) || null;
   const known = SUBJECTS.find(s => s.id === sid) || meta;
   if (!known) { showToast('未找到该学科'); return; }
@@ -828,7 +896,7 @@ async function switchSubject(sid, opts) {
   const seq = __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
   const target = SUBJECTS.find(s => s.id === sid);
   if (target && !target.__stub && Array.isArray(target.questions)) {
-    __applySubjectSwitch(sid, opts);
+    __continueAttempt(() => __applySubjectSwitch(sid, opts));
     return;
   }
   /* 切换学科只需加载该科轻量目录（含题目元数据索引与题块映射），不预取题块/讲义正文 */
@@ -847,7 +915,7 @@ async function switchSubject(sid, opts) {
       showToast('「' + (known.name || sid) + '」目录暂不可用，已保留当前学科');
       return;
     }
-    __applyCatalogSubjectSwitch(sid, opts);
+    __continueAttempt(() => __applyCatalogSubjectSwitch(sid, opts));
     return;
   }
   clearTimeout(searchDebounceTimer);
@@ -856,12 +924,13 @@ async function switchSubject(sid, opts) {
     await loadSubjectScript(sid);
   } catch (e) {
     if (seq !== __subjSwitchSeq) return; // 被更晚的切换抢占：静默放弃
+    if (__isCancelError(e)) return;
     /* 失败：保留当前学科、当前画面与全部进度，不改写成别的学科 */
     showToast('「' + (known.name || sid) + '」暂不可用（' + ((e && e.message) || '加载失败') + '），已保留当前学科');
     return;
   }
   if (seq !== __subjSwitchSeq) return; // 迟到响应：数据已缓存，但不得改变当前画面
-  __applySubjectSwitch(sid, opts);
+  __continueAttempt(() => __applySubjectSwitch(sid, opts));
 }
 function __applySubjectSwitch(sid, opts) {
   const target = SUBJECTS.find(s => s.id === sid);
@@ -894,7 +963,7 @@ function __applyCatalogSubjectSwitch(sid, opts) {
  showToast(`已切换至：${curSubject().name}`);
 }
 
-function jumpToPractice(chapter, keyword) { state.onlyTopic='';
+function jumpToPractice(chapter, keyword) { __startAttempt(); state.onlyTopic='';
   if (!__hasLoadedSubject(state.subjectId) && __subjectManifest) {
     const lbl = isPaperChapter(chapter) ? '正在加载整卷练习…' : (keyword ? '正在加载题库并检索…' : '正在加载题库…');
     return __runAfterSubjectLoaded(() => jumpToPractice(chapter, keyword), lbl);
@@ -907,15 +976,16 @@ function jumpToPractice(chapter, keyword) { state.onlyTopic='';
   }
   if (isPaperChapter(chapter)) {
     syncSearchInputs();
-    setView('papers', { chapter, searchKw: keyword || '', mode: state.globalMode ? 'focus' : 'quiz' });
+    __continueAttempt(() => setView('papers', { chapter, searchKw: keyword || '', mode: state.globalMode ? 'focus' : 'quiz' }));
     return;
   }
   syncSearchInputs();
-  setView('bank', { chapter: chapter || 'all', searchKw: keyword || '' });
+  __continueAttempt(() => setView('bank', { chapter: chapter || 'all', searchKw: keyword || '' }));
   if (keyword) showToast(`已筛选「${keyword}」相关习题`);
 }
 
 function resumeLastStudy() {
+  __startAttempt();
   if (!__hasLoadedSubject(state.subjectId) && __subjectManifest) return __runAfterSubjectLoaded(() => resumeLastStudy(), '正在加载题库并继续上次练习…');
   const rec = curRec();
   if (!rec.lastQid) { setView('bank'); return; }
@@ -969,14 +1039,17 @@ function resetFilters(silent) { state.onlyTopic='';
 
 let searchDebounceTimer = null;
 function onUnifiedSearch(val) {
+  __startAttempt();
   const inKbArea = state.view === 'overview' || state.view === 'kb';
   if (inKbArea && subjectHasKb(curSubject())) {
     state.kbSearchKw = val;
     syncSearchInputs();
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
-      if (state.view === 'overview' && val.trim()) setView('kb');
-      else if (state.view === 'kb') renderKB();
+      __continueAttempt(() => {
+        if (state.view === 'overview' && val.trim()) setView('kb');
+        else if (state.view === 'kb') renderKB();
+      });
     }, 150);
   } else if (inKbArea) {
     // 题库型学科没有知识库：在总览页输入关键词时直接进入题库检索，而不是跳去空的知识库
@@ -984,18 +1057,19 @@ function onUnifiedSearch(val) {
     syncSearchInputs();
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
-      if (val.trim()) jumpToPractice('all', val);
+      __continueAttempt(() => { if (val.trim()) jumpToPractice('all', val); });
     }, 150);
   } else {
     state.searchKw = val;
     syncSearchInputs();
     clearTimeout(searchDebounceTimer);
     searchDebounceTimer = setTimeout(() => {
-      resetPracticeClock(true); state.focusIdx = 0; state.page = 0; renderBank();
+      __continueAttempt(() => { resetPracticeClock(true); state.focusIdx = 0; state.page = 0; renderBank(); });
     }, 150);
   }
 }
 function clearUnifiedSearch() {
+  __startAttempt();
   clearTimeout(searchDebounceTimer);
   if ((state.view === 'overview' || state.view === 'kb') && subjectHasKb(curSubject())) {
     state.kbSearchKw = '';
@@ -1621,25 +1695,29 @@ function pageArt(id){
  return `<svg viewBox="0 0 394 228" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
 }
 function goLesson(k){
+ __startAttempt();
  const s=curSubject();
  const c=s && (s.knowledgeBase||[]).find(c=>(c.sections||[]).some(z=>z.k==k));if(!c)return;
  if (!__kbChapterIsLoaded(c) && __subjectManifest) return __runAfterKbLoaded(state.subjectId, c.id, () => goLesson(k), '正在加载讲义章节…');
  state.kbSearchKw='';state.kbScopeFilter='all';state.lesson=k;
- setView('kb',{kbChapterId:c.id});
+ __continueAttempt(() => setView('kb',{kbChapterId:c.id}));
  if(state.kbExpandMode==='all')setTimeout(()=>el('kbsec-'+c.sections.indexOf(topic(k)))?.scrollIntoView({block:'start'}),80)
 }
 function drillTopic(k){
+ __startAttempt();
  if (!__hasLoadedSubject(state.subjectId) && __subjectManifest) return __runAfterSubjectLoaded(() => drillTopic(k), '正在加载本节练习…');
  resetFilters(true);state.onlyTopic=k;
- setView('bank',{chapter:'all',mode:'focus'})
+ __continueAttempt(() => setView('bank',{chapter:'all',mode:'focus'}));
 }
 function paperName(ch){return ch}
 function openChapter(id){
+ __startAttempt();
  const s=curSubject(); const c=__kbChapterById(s,id);
  if (c && !__kbChapterIsLoaded(c) && __subjectManifest) return __runAfterKbLoaded(state.subjectId, id, () => openChapter(id), '正在加载讲义章节…');
- state.kbSearchKw='';state.lesson='';state.kbScopeFilter='all';setView('kb',{kbChapterId:id})
+ state.kbSearchKw='';state.lesson='';state.kbScopeFilter='all';__continueAttempt(() => setView('kb',{kbChapterId:id}));
 }
 function openKbSearchHit(chId, k, sIdx) {
+ __startAttempt();
  const s = curSubject();
  const c = __kbChapterById(s, chId);
  if (!c) return;
@@ -1647,12 +1725,13 @@ function openKbSearchHit(chId, k, sIdx) {
   if (k) goLesson(k);
   else selectKbChapter(chId, typeof sIdx === 'number' ? sIdx : 0);
  };
- if (!__kbChapterIsLoaded(c) && __subjectManifest) return __runAfterKbLoaded(state.subjectId, chId, run, '正在加载讲义章节…');
- run();
+ if (!__kbChapterIsLoaded(c) && __subjectManifest) return __runAfterKbLoaded(state.subjectId, chId, () => __continueAttempt(run), '正在加载讲义章节…');
+ __continueAttempt(run);
 }
 function drillType(t){
+ __startAttempt();
  if (!__hasLoadedSubject(state.subjectId) && __subjectManifest) return __runAfterSubjectLoaded(() => drillType(t), '正在加载题型练习…');
- resetFilters(true); state.typeFilter=[t]; state.chapter='all'; syncSearchInputs(); setView('bank',{chapter:'all',searchKw:''});
+ resetFilters(true); state.typeFilter=[t]; state.chapter='all'; syncSearchInputs(); __continueAttempt(() => setView('bank',{chapter:'all',searchKw:''}));
 }
 function renderQuizOverview(s,r){
  const total=s.questions.length,got=s.questions.filter(q=>r.done[q.id]).length;
@@ -1670,12 +1749,12 @@ function renderQuizOverview(s,r){
  }).join('');
  const typeRows=Object.keys(typeStats).map(t=>`<div class="cRow"><button onclick="drillType('${jsAttr(t)}')"><strong>${esc(t)}</strong><small style="margin-left:auto">${typeStats[t].done}/${typeStats[t].n}</small></button><button class="goPractice" onclick="drillType('${jsAttr(t)}')">练习 <span>›</span></button></div>`).join('');
  el('overviewView').innerHTML=`<div class="home">
-<section class="bookHero"><div class="bookText"><div class="fine">${s.chapters.length} 个章节　/　${total} 道题　·　${esc(s.edition||'课程练习')}</div><h1>${esc(s.name)}</h1><p>共 ${total} 道题，按 ${s.chapters.length} 个章节整理${Object.keys(typeStats).length?`，覆盖 ${Object.keys(typeStats).length} 种题型`:''}。</p>
+<section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">${s.chapters.length} 个章节　/　${total} 道题　·　${esc(s.edition||'课程练习')}</div><h1>${esc(s.name)}</h1><p>共 ${total} 道题，按 ${s.chapters.length} 个章节整理${Object.keys(typeStats).length?`，覆盖 ${Object.keys(typeStats).length} 种题型`:''}。</p>
 <div class="flexa"><button class="go" onclick="setView('bank')">开始刷题 <span>→</span></button>${last?`<button class="softLink" onclick="resumeLastStudy()">继续上次练习</button>`:''}</div></div>${pageArt(s.id)}</section>
 <div class="homeGrid"><div>
 <h2>章节目录<small>${s.chapters.length} 章 · 共 ${total} 题</small></h2>
 <div class="rows" data-glass="2">${chRows}</div></div>
-<div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
+<div><h2>学习进度</h2><div class="rows statBox" data-glass="2"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
 <p>客观题正确率 <b>${chosen.length?Math.round(ok/chosen.length*100)+'%':'暂无记录'}</b>（已答 ${chosen.length} 题）</p><p>错题 <b>${wrongCnt}</b> 题 · 收藏 <b>${favCnt}</b> 题</p><button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
 <h2>按题型练习<small>${Object.keys(typeStats).length} 种题型</small></h2><div class="rows" data-glass="2">${typeRows}</div>
 </div></div></div>`;
@@ -1715,13 +1794,13 @@ function renderCatalogOverview(cat, r) {
   }).join('');
   const trackHtml = tracks.map(([type, desc, keys]) => `<details><summary><b>${type}</b><span>${desc}</span><span class="plus"></span></summary>${keys.map(k => { const sec = findSec(k); return sec ? `<button class="trackLink" onclick="goLesson('${jsAttr(k)}')"><span>${esc(sec.title)}</span><small>${esc(k)}  ›</small></button>` : ''; }).join('')}</details>`).join('');
   el('overviewView').innerHTML = `<div class="home">
-<section class="bookHero"><div class="bookText"><div class="fine">${K.length} 章　/　${allSecs.length} 节　 · 　${id === 'db' ? '复习手册' : '零基础精讲'}</div><h1>${esc(cat.name)}</h1><p>${lastSec ? '上次读到 ' + esc(lastSec.title) : intro}</p>
+<section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">${K.length} 章　/　${allSecs.length} 节　 · 　${id === 'db' ? '复习手册' : '零基础精讲'}</div><h1>${esc(cat.name)}</h1><p>${lastSec ? '上次读到 ' + esc(lastSec.title) : intro}</p>
 <div class="flexa"><button class="go" onclick="${target ? `goLesson('${jsAttr(target.k)}')` : `setView('kb')`}">${lastSec ? '继续阅读' : '开始学习'} <span>→</span></button>${lastQ ? `<button class="softLink" onclick="resumeLastStudy()">继续上次练习</button>` : papers.length ? `<button class="softLink" onclick="setView('papers')">打开综合练习卷</button>` : `<button class="softLink" onclick="setView('bank')">分章练习</button>`}</div></div>${pageArt(cat.id)}</section>
 <div class="homeGrid"><div>
-${tracks.length ? `<h2>${phy ? '高频核心专题' : '按题型练习'}<small>${phy ? '电磁学与光学量子并重' : '按知识点回看'}</small></h2><div class="rows tracks">${trackHtml}</div>` : ''}
+${tracks.length ? `<h2>${phy ? '高频核心专题' : '按题型练习'}<small>${phy ? '电磁学与光学量子并重' : '按知识点回看'}</small></h2><div class="rows tracks" data-glass="2">${trackHtml}</div>` : ''}
 <h2>章节目录<small>${K.length} 章 · ${allSecs.length} 小节</small></h2>
 <div class="rows" data-glass="2">${chRows}</div></div>
-<div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
+<div><h2>学习进度</h2><div class="rows statBox" data-glass="2"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
 ${id !== 'db' ? `<p>已学小节 <b>${read} / ${allSecs.length}</b></p>` : ''}${accLine}<button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
 ${papers.length ? `<h2>整卷练习<small>每卷 100 分</small></h2><div class="rows" data-glass="2">${paperRows}</div>
 <p class="note">${phy ? '按整卷结构分配练习分值：判断 20 分，简答 30 分，实验 10 分，计算 40 分。' : (cat.examBlueprint || []).map(b => b.name + ' ' + b.desc).join('　')}</p>` : ''}
@@ -1741,12 +1820,12 @@ ${papers.length ? `<h2>整卷练习<small>每卷 100 分</small></h2><div class=
  }).join('');
  const typeRows = Object.keys(typeStats).map(t => `<div class="cRow"><button onclick="drillType('${jsAttr(t)}')"><strong>${esc(t)}</strong><small style="margin-left:auto">${typeStats[t].done}/${typeStats[t].n}</small></button><button class="goPractice" onclick="drillType('${jsAttr(t)}')">练习 <span>›</span></button></div>`).join('');
  el('overviewView').innerHTML = `<div class="home">
-<section class="bookHero"><div class="bookText"><div class="fine">${chapters.length} 个章节　/　${total} 道题　·　${esc(cat.edition || '课程练习')}</div><h1>${esc(cat.name)}</h1><p>共 ${total} 道题，按 ${chapters.length} 个章节整理${Object.keys(typeStats).length ? `，覆盖 ${Object.keys(typeStats).length} 种题型` : ''}。</p>
+<section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">${chapters.length} 个章节　/　${total} 道题　·　${esc(cat.edition || '课程练习')}</div><h1>${esc(cat.name)}</h1><p>共 ${total} 道题，按 ${chapters.length} 个章节整理${Object.keys(typeStats).length ? `，覆盖 ${Object.keys(typeStats).length} 种题型` : ''}。</p>
 <div class="flexa"><button class="go" onclick="setView('bank')">开始刷题 <span>→</span></button>${last ? `<button class="softLink" onclick="resumeLastStudy()">继续上次练习</button>` : ''}</div></div>${pageArt(cat.id)}</section>
 <div class="homeGrid"><div>
 <h2>章节目录<small>${chapters.length} 章 · 共 ${total} 题</small></h2>
 <div class="rows" data-glass="2">${chRows}</div></div>
-<div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
+<div><h2>学习进度</h2><div class="rows statBox" data-glass="2"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
 ${accLine}<button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
 <h2>按题型练习<small>${Object.keys(typeStats).length} 种题型</small></h2><div class="rows" data-glass="2">${typeRows}</div>
 </div></div></div>`;
@@ -1769,22 +1848,36 @@ function renderOverview(){
  const s0 = curSubject();
  if (s0 && s0.__stub) {
   const cat = __catalogCache.get(s0.id);
-  if (cat) return renderCatalogOverview(cat, curRec());
+  if (cat) {
+   __attemptMark('catalog'); __attemptMark('targetData');
+   const rr = renderCatalogOverview(cat, curRec());
+   __attemptMark('render');
+   __scheduleContentReady('overview', 'ok');
+   return rr;
+  }
   /* 目录尚未就绪（极少见，如清单刷新后缓存失效）：补拉目录并显示占位，不拉整科 */
   const box = el('overviewView');
   const nm = s0.name || s0.id;
-  if (box) box.innerHTML = `<div class="home"><section class="bookHero"><div class="bookText"><div class="fine">正在加载</div><h1>${esc(nm)}</h1><p>正在加载学科目录…</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div>${pageArt(s0.id)}</section></div>`;
+  if (box) box.innerHTML = `<div class="home"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">正在加载</div><h1>${esc(nm)}</h1><p>正在加载学科目录…</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div>${pageArt(s0.id)}</section></div>`;
   showToast('正在加载「' + nm + '」目录…');
   loadSubjectCatalog(s0.id).then(() => { if (state.view === 'overview' && state.subjectId === s0.id) renderOverview(); }).catch(err => {
    if (state.view !== 'overview' || state.subjectId !== s0.id) return;
    const msg = (err && err.message) || '请检查网络';
-   if (box) box.innerHTML = `<div class="home"><section class="bookHero"><div class="bookText"><div class="fine">加载失败 · 学习进度已保留</div><h1>${esc(nm)}</h1><p>学科目录暂时无法加载：${esc(msg)}</p><div class="flexa"><button class="go" onclick="setView('overview')">重试加载目录 <span>→</span></button></div></div>${pageArt(s0.id)}</section></div>`;
+   if (box) box.innerHTML = `<div class="home"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">加载失败 · 学习进度已保留</div><h1>${esc(nm)}</h1><p>学科目录暂时无法加载：${esc(msg)}</p><div class="flexa"><button class="go" onclick="setView('overview')">重试加载目录 <span>→</span></button></div></div>${pageArt(s0.id)}</section></div>`;
    showToast('学科目录加载失败，请重试');
+   __attemptMark('render');
+   __scheduleContentReady('error', 'error');
   });
   return;
  }
  const s=curSubject(),r=curRec(),K=s.knowledgeBase||[];
- if(!K.length)return renderQuizOverview(s,r);
+ if(!K.length){
+  __attemptMark('catalog'); __attemptMark('targetData');
+  const rr = renderQuizOverview(s,r);
+  __attemptMark('render');
+  __scheduleContentReady('overview', 'ok');
+  return rr;
+ }
  const phy=s.id==='phys_c2',j=s.id==='java',all=lessons(),read=all.filter(z=>z.k&&allDone()[z.k]).length;
  const papers=s.chapters.filter(isPaperChapter),total=s.questions.length,got=s.questions.filter(q=>r.done[q.id]).length,chosen=s.questions.filter(q=>isChoiceQuestion(q)&&r.userAns[q.id]),ok=chosen.filter(q=>isChoiceRight(q,r.userAns[q.id])).length;
  const wrongCnt=s.questions.filter(q=>isQuestionWrong(q,r)).length,favCnt=s.questions.filter(q=>r.fav[q.id]).length;
@@ -1796,19 +1889,21 @@ function renderOverview(){
  const pc=total?Math.round(100*got/total):0;
  el('topProgFill').style.width=pc+'%';
  el('overviewView').innerHTML=`<div class="home">
-<section class="bookHero"><div class="bookText"><div class="fine">${K.length} 章　/　${all.length} 节　 · 　${s.id==="db"?"复习手册":"零基础精讲"}</div><h1>${title}</h1><p>${lastLessonTopic?'上次读到 '+esc(lastLessonTopic.title):intro}</p>
+<section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">${K.length} 章　/　${all.length} 节　 · 　${s.id==="db"?"复习手册":"零基础精讲"}</div><h1>${title}</h1><p>${lastLessonTopic?'上次读到 '+esc(lastLessonTopic.title):intro}</p>
 <div class="flexa"><button class="go" onclick="${target?`goLesson('${target.k}')`:`setView('kb')`}">${lastLessonTopic?'继续阅读':'开始学习'} <span>→</span></button>${last?`<button class="softLink" onclick="resumeLastStudy()">继续上次练习</button>`:papers.length?`<button class="softLink" onclick="setView('papers')">打开综合练习卷</button>`:`<button class="softLink" onclick="setView('bank')">分章练习</button>`}</div></div>${pageArt(s.id)}</section>
  <div class="homeGrid"><div>
- ${tracks.length?`<h2>${phy?'高频核心专题':'按题型练习'}<small>${phy?'电磁学与光学量子并重':'按知识点回看'}</small></h2><div class="rows tracks">${tracks.map(([type,desc,keys],i)=>`<details><summary><b>${type}</b><span>${desc}</span><span class="plus"></span></summary>${keys.map(k=>topic(k)?`<button class="trackLink" onclick="goLesson('${k}')"><span>${esc(topic(k).name)}</span><small>${topic(k).pageRef||k}  ›</small></button>`:'').join('')}</details>`).join('')}</div>`:''}
+ ${tracks.length?`<h2>${phy?'高频核心专题':'按题型练习'}<small>${phy?'电磁学与光学量子并重':'按知识点回看'}</small></h2><div class="rows tracks" data-glass="2">${tracks.map(([type,desc,keys],i)=>`<details><summary><b>${type}</b><span>${desc}</span><span class="plus"></span></summary>${keys.map(k=>topic(k)?`<button class="trackLink" onclick="goLesson('${k}')"><span>${esc(topic(k).name)}</span><small>${topic(k).pageRef||k}  ›</small></button>`:'').join('')}</details>`).join('')}</div>`:''}
  <h2>章节目录<small>${K.length} 章 · ${all.length} 小节</small></h2>
  <div class="rows" data-glass="2">${K.map((c,i)=>`<div class="cRow"><button onclick="openChapter('${c.id}')"><small>${esc(c.num)}</small><strong>${esc(c.title)}</strong>${s.id==="db"?"":`<small style="margin-left:auto">${c.sections.filter(z=>allDone()[z.k]).length}/${c.sections.length}</small>`}</button><button class="goPractice" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">练习 <span>›</span></button></div>`).join('')}</div></div>
- <div><h2>学习进度</h2><div class="rows statBox"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
+ <div><h2>学习进度</h2><div class="rows statBox" data-glass="2"><div class="flexa"><strong>${pc}%</strong><small>已掌握 ${got} / ${total} 题</small></div><div class="meter"><div style="width:${pc}%"></div></div>
  ${s.id!=='db'?`<p>已学小节 <b>${read} / ${all.length}</b></p>`:''}<p>客观题正确率 <b>${chosen.length?Math.round(ok/chosen.length*100)+'%':'暂无记录'}</b>（已答 ${chosen.length} 题）</p><p>错题 <b>${wrongCnt}</b> 题 · 收藏 <b>${favCnt}</b> 题</p><button class="softLink" onclick="setView('wrong',{chapter:'all'})">复习错题与收藏 →</button></div>
  ${papers.length?`<h2>整卷练习<small>每卷 100 分</small></h2><div class="rows" data-glass="2">${papers.map(ch=>`<button class="pRow" onclick="setView('papers',{chapter:'${jsAttr(ch)}'})"><span>${paperName(ch)}</span><small>${r.paperStates[ch]?.submitted?'已交卷':s.questions.filter(q=>q.chapter===ch).length+' 题'}　›</small></button>`).join('')}</div>
  <p class="note">${phy?'按整卷结构分配练习分值：判断 20 分，简答 30 分，实验 10 分，计算 40 分。':(s.examBlueprint||[]).map(b=>b.name+' '+b.desc).join('　')}</p>`:''}
  </div></div></div>`;
  renderRailTree();updateTopCrumb();updateWrongBadge();renderGlobalHud();renderMobileDock();
  el('railTree').innerHTML=`<div class="aside-label">章节速查</div>`+K.map(c=>`<button class="chap-btn" onclick="openChapter('${c.id}')"><span>${esc(c.practiceChapter||c.title)}</span></button>`).join('');
+ __attemptMark('catalog'); __attemptMark('targetData'); __attemptMark('render');
+ __scheduleContentReady('overview', 'ok');
 }
 
 
@@ -1823,6 +1918,7 @@ function readerQuiz(z){
  return `<h4>自己试一试</h4><div>${renderInline(z.ask)}</div><div class="miniChoices ${q.options.length===2?'judge':''}">${q.options.map((opt,i)=>`<button class="${pick===opt[0]?(yes?'pass':'miss'):''}" onclick="miniPick(this,'${z.k}','${opt[0]}')">${renderInline(opt)}</button>`).join('')}</div>${pick?`<div class="feedback" role="status"><strong>${yes?'答对了':'再看一下'}，应选 ${q.answer}。</strong> ${renderInline((q.analysis||'').match(/^【(?:本题解析|判断理由)】([^\n]+)/)?.[1] || z.reason || q.analysis || '暂无解析')}</div>`:''}`
 }
 function loadSelfTest(btn, k) {
+ __startAttempt();
  if (!__subjectManifest) { if (state.view === 'kb') reader(); return; }
  const s = curSubject();
  const z = (s.knowledgeBase || []).flatMap(c => c.sections || []).find(sec => sec.k === k);
@@ -1857,6 +1953,7 @@ function loadSelfTest(btn, k) {
   rerender();
  }, err => {
   if (seq !== __subjSwitchSeq || state.subjectId !== s.id) return;
+  if (__isCancelError(err)) return;
   showToast('自测题加载失败：' + ((err && err.message) || '请检查网络') + '，已保留当前页面，可再次点击重试');
   if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = '加载本节自测题'; }
  });
@@ -1984,12 +2081,12 @@ function buildKbLayoutBarHtml() {
   const activeLevel = kbActiveWidthLevel(kept);
   let widthSeg = '';
   if (!narrowAllSame && kept.length > 1) {
-    widthSeg = '<div class="ai-seg kb-seg" data-glass="1" title="调节知识库阅读宽度">' +
+    widthSeg = '<div class="ai-seg kb-seg lg-track" data-glass="1" title="调节知识库阅读宽度">' +
       kept.map(l => `<button class="ai-seg-btn ${l === activeLevel ? 'active' : ''}" aria-pressed="${l === activeLevel}" onclick="setPref('kbWidth','${l}')">${labels[l]}</button>`).join('') +
       '</div>';
   }
   const dualActive = layout === 'dual';
-  const dualSeg = `<div class="ai-seg kb-seg kb-dual-only" data-glass="1" title="切换单栏或双栏对照排版"><button class="ai-seg-btn ${!dualActive ? 'active' : ''}" aria-pressed="${!dualActive}" onclick="setPref('kbLayout','single')">单栏</button><button class="ai-seg-btn ${dualActive ? 'active' : ''}" aria-pressed="${dualActive}" onclick="setPref('kbLayout','dual')">双栏</button></div>`;
+  const dualSeg = `<div class="ai-seg kb-seg lg-track kb-dual-only" data-glass="1" title="切换单栏或双栏对照排版"><button class="ai-seg-btn ${!dualActive ? 'active' : ''}" aria-pressed="${!dualActive}" onclick="setPref('kbLayout','single')">单栏</button><button class="ai-seg-btn ${dualActive ? 'active' : ''}" aria-pressed="${dualActive}" onclick="setPref('kbLayout','dual')">双栏</button></div>`;
   return `<div class="kb-layout-ctrls">${widthSeg}${dualSeg}</div>`;
 }
 /* 只切宽度时原地更新选中态与 aria-pressed（不重建 DOM，焦点与滑块保留） */
@@ -2100,14 +2197,14 @@ function __renderSearchLoading(kind, kw) {
  if (kind === 'kb') {
   const box = el('kbContainer');
   const nm = (curSubject() || {}).name || '';
-  if (box) box.innerHTML = `<div class="home" id="sdSearchLoading"><section class="bookHero"><div class="bookText"><div class="fine">全文搜索 · 按需加载索引</div><h1>正在加载搜索索引…</h1><p>首次搜索需要获取《${esc(nm)}》的搜索索引，完成后自动显示“${esc(kw)}”的匹配结果。</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div></section></div>`;
+  if (box) box.innerHTML = `<div class="home" id="sdSearchLoading"><section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">全文搜索 · 按需加载索引</div><h1>正在加载搜索索引…</h1><p>首次搜索需要获取《${esc(nm)}》的搜索索引，完成后自动显示“${esc(kw)}”的匹配结果。</p><div class="meter" style="max-width:280px"><div style="width:45%"></div></div></div></section></div>`;
   const crumb = el('topCrumb');
   if (crumb) crumb.textContent = '知识库检索 · 正在加载索引…';
   renderRailTree(); renderMobileDock(); renderGlobalHud();
  } else {
   currentFiltered = [];
   const qbox = el('qContainer');
-  if (qbox) qbox.innerHTML = `<div class="q-card" id="sdSearchLoading" style="text-align:center;color:var(--muted);padding:48px 20px;">正在加载搜索索引…<br><small>首次搜索需要获取本学科搜索索引，完成后自动筛选题目。</small></div>`;
+  if (qbox) qbox.innerHTML = `<div class="q-card study-state" data-glass="2" id="sdSearchLoading"><p>正在加载搜索索引…</p><small>首次搜索需要获取本学科搜索索引，完成后自动筛选题目。</small></div>`;
   const ri = el('resultInfo');
   if (ri) ri.textContent = '正在加载搜索索引…';
   renderMobileDock(); renderGlobalHud();
@@ -2115,32 +2212,36 @@ function __renderSearchLoading(kind, kw) {
 }
 function __renderSearchError(kind, sid, err, prev) {
  const msg = (err && err.message) || '请检查网络';
- const retry = `<div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button class="pill-btn primary" onclick="retrySearchIndex()">重试加载索引</button><button class="pill-btn" onclick="clearUnifiedSearch()">清除搜索</button></div>`;
+ const retry = `<div class="study-state-acts"><button class="pill-btn primary" onclick="retrySearchIndex()">重试加载索引</button><button class="pill-btn" onclick="clearUnifiedSearch()">清除搜索</button></div>`;
  if (kind === 'kb') {
   const box = el('kbContainer');
   const restore = prev && prev.html && !prev.html.includes('sdSearchLoading') ? prev.html : '';
-  if (box) box.innerHTML = `<div class="home" id="sdSearchError"><div class="rows statBox" style="text-align:center;"><p>搜索索引加载失败：${esc(msg)}</p>${retry}</div></div>` + restore;
+  if (box) box.innerHTML = `<div class="home" id="sdSearchError"><div class="rows statBox study-state" data-glass="2"><p>搜索索引加载失败：${esc(msg)}</p>${retry}</div></div>` + restore;
   const crumb = el('topCrumb');
   if (crumb) crumb.textContent = '知识库检索 · 加载失败';
  } else {
   const qbox = el('qContainer');
   const restore = prev && prev.html && !prev.html.includes('sdSearchLoading') ? prev.html : '';
-  if (qbox) qbox.innerHTML = `<div class="q-card" id="sdSearchError" style="text-align:center;color:var(--muted);padding:24px 20px;">搜索索引加载失败：${esc(msg)}${retry}</div>` + restore;
+  if (qbox) qbox.innerHTML = `<div class="q-card study-state" data-glass="2" id="sdSearchError"><p>搜索索引加载失败：${esc(msg)}</p>${retry}</div>` + restore;
   const ri = el('resultInfo');
   if (ri) ri.textContent = '搜索索引加载失败';
  }
  showToast('搜索索引加载失败，可点击重试');
+ __attemptMark('targetData');
+ __attemptMark('render');
+ __scheduleContentReady('error', 'error');
 }
 function __requestSearchIndex(kind, sid, kw) {
  const key = sid + ':' + kind;
  if (__searchUiPending.has(key)) { __renderSearchLoading(kind, kw); return; }
  const isKb = kind === 'kb';
+ const indexKind = isKb ? 'kb' : 'q';
  const prev = {
   html: isKb ? ((el('kbContainer') && el('kbContainer').innerHTML) || '') : ((el('qContainer') && el('qContainer').innerHTML) || '')
  };
  __renderSearchLoading(kind, kw);
  let pr;
- try { pr = loadSearchIndex(sid); }
+ try { pr = loadSearchIndex(sid, indexKind); }
  catch (e) { pr = Promise.reject(e); }
  __searchUiPending.set(key, pr);
  pr.then(() => {
@@ -2156,6 +2257,7 @@ function __requestSearchIndex(kind, sid, kw) {
  }, err => {
   __searchUiPending.delete(key);
   if (state.subjectId !== sid) return;
+  if (__isCancelError(err)) return;
   if (kind === 'kb') {
    if (state.view !== 'kb' || !(state.kbSearchKw || '').trim()) return;
    __renderSearchError('kb', sid, err, prev);
@@ -2166,17 +2268,21 @@ function __requestSearchIndex(kind, sid, kw) {
  });
 }
 function retrySearchIndex() {
+ __startAttempt();
  if (state.view === 'kb') renderKB();
  else if (['bank', 'papers', 'wrong'].includes(state.view)) renderBank();
 }
 function __renderKbSearchView(s) {
  const kw = (state.kbSearchKw || '').trim().toLowerCase();
- const idx = __searchIndexReadyFor(s);
+ const idx = __searchIndexReadyFor(s, 'kb');
  if (!idx) { __requestSearchIndex('kb', s.id, kw); return; }
  const hits = __kbSearchHits(idx, kw);
  const box = el('kbContainer');
+ __attemptMark('catalog'); __attemptMark('targetData');
  if (box) box.innerHTML = `<div class="home"><h2>找到 ${hits.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2><div class="rows" data-glass="2">${hits.map(h => `<button class="sHit" onclick="openKbSearchHit('${jsAttr(h.chId)}','${jsAttr(h.k || '')}',${Number(h.sIdx) || 0})"><b>${esc(h.title)}</b><p>${esc(h.summary || h.pageRef || (h.chNum ? h.chNum + ' ' + h.chTitle : ''))}</p></button>`).join('') || `<p class="note">未检索到包含“${esc(kw)}”的内容，试试搜索更短的词或输入小节编号。</p>`}</div></div>`;
  renderRailTree(); updateTopCrumb(hits.length); renderMobileDock(); renderGlobalHud();
+ __attemptMark('render');
+ __scheduleContentReady('kb', hits.length ? 'ok' : 'empty');
 }
 function reader(){
  afterNavigation();
@@ -2187,7 +2293,8 @@ function reader(){
  let list=c.sections.filter(filt),now=list.find(z=>z.k===state.lesson)||list[0],all=lessons().filter(filt),index=all.indexOf(now);
  const kbLayoutBar=buildKbLayoutBarHtml();
  const nav=`<div class="bookNav"><button onclick="shortRead()" class="pill-btn">${concise?"展开精讲":"切换速记"}</button><button class="softLink" onclick="openKbOutlineSheet()">☰　${esc(c.title)}</button>${kbLayoutBar}<select aria-label="小节范围" onchange="setKbScopeFilter(this.value)">${[['all','全部小节'],['teacher','核心重点'],['extra','其他小节']].map(([v,l])=>`<option value="${v}" ${v===state.kbScopeFilter?'selected':''}>${l}</option>`).join('')}</select><button class="softLink" onclick="jumpToPractice('${jsAttr(c.practiceChapter)}')">本章练习 →</button></div>`;
- if(!now){box.innerHTML=nav+`<div class="reading">本章没有符合条件的小节。<button class="softLink" onclick="setKbScopeFilter('all')">显示全章</button> ${all.length?`<button class="softLink" onclick="moveLesson('${all[0].k}')">前往符合条件的章节</button>`:''}</div>`;renderRailTree();updateTopCrumb();return}
+ if(!now){box.innerHTML=nav+`<div class="reading study-state" data-glass="2"><p>本章没有符合条件的小节。</p><div class="study-state-acts"><button class="softLink" onclick="setKbScopeFilter('all')">显示全章</button> ${all.length?`<button class="softLink" onclick="moveLesson('${all[0].k}')">前往符合条件的章节</button>`:''}</div></div>`;renderRailTree();updateTopCrumb();__attemptMark('catalog');__attemptMark('targetData');__attemptMark('render');__scheduleContentReady('kb','empty');return}
+ __attemptMark('catalog');__attemptMark('targetData');
  state.lesson=now.k;r.lastLesson=now.k;saveRecords();
  const many=state.kbExpandMode==='all',first=many?all.indexOf(list[0]):index,last=many?all.indexOf(list.at(-1)):index;
  box.innerHTML=nav+(c.sections[0]===now||many?`<p class="intro">${esc(c.intro)}</p>`:'')+(many?list:[now]).map(z=>topicCard(c,z,c.sections.indexOf(z))).join('')+((now===c.sections.at(-1)||many)&&c.finish?`<p class="intro">${esc(c.finish)}</p>`:'')+
@@ -2199,8 +2306,11 @@ function reader(){
  renderRailTree();updateTopCrumb();renderMobileDock();renderGlobalHud();
  const links=el('railTree').querySelectorAll('.kb-side-sec-btn');links.forEach((b,i)=>{b.classList.toggle('readingNow',c.sections[i]===now);b.hidden=!filt(c.sections[i])});
  const active=el('railTree').querySelector('.readingNow');if(active)el('railTree').scrollTop=Math.max(0,active.offsetTop-el('railTree').offsetTop-100);
+ __attemptMark('render');
+ __scheduleContentReady('kb', 'ok');
 }
 function moveLesson(k){
+ __startAttempt();
  const s=curSubject();
  const c=s && (s.knowledgeBase||[]).find(c=>(c.sections||[]).some(z=>z.k===k));if(!c)return;
  __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
@@ -2273,6 +2383,8 @@ function renderQuizKbEmpty(s){
  const chapters=(s.chapters && s.chapters.length)?s.chapters:(((__catalogCache.get(s.id)||{}).chapters)||[]);
  const treeEl=document.getElementById('railTree');
  if(treeEl)treeEl.innerHTML=`<div class="aside-label">章节目录</div>`+chapters.map(ch=>`<button class="chap-btn" onclick="jumpToPractice('${jsAttr(ch)}')"><span>${esc(ch)}</span></button>`).join('');
+ __attemptMark('catalog'); __attemptMark('targetData'); __attemptMark('render');
+ __scheduleContentReady('kb', 'empty');
 }
 function renderKB() {
  afterNavigation();
@@ -2285,6 +2397,7 @@ function renderKB() {
   if (targetCh && state.kbChapterId !== targetChId) state.kbChapterId = targetChId;
   if(kbSubj.id!=='db')return reader();
   const s = curSubject();
+  __attemptMark('catalog'); __attemptMark('targetData');
   document.querySelectorAll('#kbExpandSwitch .mode-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.kbm === state.kbExpandMode));
 
   const container = document.getElementById('kbContainer');
@@ -2331,7 +2444,7 @@ function renderKB() {
     }
     if (!tSecs.length && !eSecs.length) {
       const nextTeacher = s.knowledgeBase.find(c => c.scope === 'teacher');
-      sectionsBodyHtml = `<div class="kb-sec-card" style="text-align:center;color:var(--muted);padding:34px 20px;">本章全部属于${ch.scope === 'teacher' ? '核心重点' : '拓展选学（补充入门）'}，当前筛选下暂无显示小节。<div style="margin-top:12px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"><button class="pill-btn primary" onclick="setKbScopeFilter('all')">显示本章全部小节</button>${state.kbScopeFilter === 'teacher' && nextTeacher ? `<button class="pill-btn outline" onclick="selectKbChapter('${jsAttr(nextTeacher.id)}')">跳到重点章</button>` : ''}</div></div>`;
+      sectionsBodyHtml = `<div class="kb-sec-card study-state" data-glass="2"><p>本章全部属于${ch.scope === 'teacher' ? '核心重点' : '拓展选学（补充入门）'}，当前筛选下暂无显示小节。</p><div class="study-state-acts"><button class="pill-btn primary" onclick="setKbScopeFilter('all')">显示本章全部小节</button>${state.kbScopeFilter === 'teacher' && nextTeacher ? `<button class="pill-btn outline" onclick="selectKbChapter('${jsAttr(nextTeacher.id)}')">跳到重点章</button>` : ''}</div></div>`;
     }
   } else {
     sectionsBodyHtml = ch.sections.map((sec, sIdx) => renderKbSectionCard(ch, sec, '', `kbsec-${sIdx}`, `${ch.id}-${sIdx}`)).join('');
@@ -2360,6 +2473,8 @@ function renderKB() {
   `;
   document.getElementById('topProgFill').style.width = `${Math.round(((idx + 1) / s.knowledgeBase.length) * 100)}%`;
   renderRailTree(); updateTopCrumb(); renderMobileDock(); renderGlobalHud();
+  __attemptMark('render');
+  __scheduleContentReady('kb', 'ok');
 }
 
 function renderKbSectionCard(ch, sec, chapterPrefix, anchorId, secKey) {
@@ -2385,10 +2500,11 @@ function renderKbSectionCard(ch, sec, chapterPrefix, anchorId, secKey) {
     }
   }
   const secScopeCls = sec.scope === 'teacher' ? ' is-teacher' : (sec.scope === 'extra' ? ' is-extra' : '');
-  return `<article class="kb-sec-card${secScopeCls}" ${anchorId ? `id="${anchorId}"` : ''}><div class="kb-sec-head"><h3 class="kb-sec-title">${prefixTag}${escapeHtml(sec.title)}</h3>${secPracticeBtn}</div>${(focusSpan || summarySpan) ? `<div class="kb-sec-meta">${focusSpan}${summarySpan}</div>` : ''}${sec.diagram ? renderDiagramHtml(sec.diagram) : ''}<div class="kb-body">${formatRichText(sec.content)}</div>${kitHtml}</article>`;
+  return `<article class="kb-sec-card${secScopeCls}" data-glass="2" ${anchorId ? `id="${anchorId}"` : ''}><div class="kb-sec-head"><h3 class="kb-sec-title">${prefixTag}${escapeHtml(sec.title)}</h3>${secPracticeBtn}</div>${(focusSpan || summarySpan) ? `<div class="kb-sec-meta">${focusSpan}${summarySpan}</div>` : ''}${sec.diagram ? renderDiagramHtml(sec.diagram) : ''}<div class="kb-body">${formatRichText(sec.content)}</div>${kitHtml}</article>`;
 }
 
 function selectKbChapter(id, anchorSecIdx) {
+  __startAttempt();
   const s = curSubject();
   const ch = __kbChapterById(s, id);
   __subjSwitchSeq = (__subjSwitchSeq || 0) + 1;
@@ -2406,7 +2522,7 @@ function scrollToKbSec(anchorId) { closePrefsModal();closeMobSidebar();
  if(z){if(z.scope!==state.kbScopeFilter)state.kbScopeFilter='all';if(state.kbExpandMode!=='all'||!document.getElementById(anchorId))moveLesson(z.k);if(state.kbExpandMode!=='all')return;}
  }
   const el = document.getElementById(anchorId); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-function clearKbSearch() { __subjSwitchSeq = (__subjSwitchSeq || 0) + 1; state.kbSearchKw = ''; syncSearchInputs(); renderKB(); }
+function clearKbSearch() { __startAttempt(); __subjSwitchSeq = (__subjSwitchSeq || 0) + 1; state.kbSearchKw = ''; syncSearchInputs(); renderKB(); }
 
 /* ================= 3. 题库、整卷与局部零闪烁刷新 ================= */
 function getBaseList() {
@@ -2442,7 +2558,7 @@ function getFilteredList(baseList) {
   const rec = curRec(), kw = state.searchKw.trim().toLowerCase();
   let searchHitIds = null;
   if (kw) {
-    const idx = __searchIndexReadyFor(curSubject());
+    const idx = __searchIndexReadyFor(curSubject(), 'q');
     if (idx) searchHitIds = __questionSearchHitSet(idx, kw);
   }
   const freqArr = Array.isArray(state.freqFilter) ? state.freqFilter : [];
@@ -2584,8 +2700,8 @@ function renderRailTree(baseList) {
   `;
 }
 
-function selectChapter(ch) { state.onlyTopic=''; if(state.view==='papers') resetFilters(true);
-  if (state.view === 'bank' && isPaperChapter(ch)) { setView('papers', { chapter: ch }); return; }
+function selectChapter(ch) { __startAttempt(); state.onlyTopic=''; if(state.view==='papers') resetFilters(true);
+  if (state.view === 'bank' && isPaperChapter(ch)) { __continueAttempt(() => setView('papers', { chapter: ch })); return; }
   if (state.view === 'bank' || state.view === 'wrong') resetPracticeClock(true);
   state.chapter = ch; state.focusIdx = 0; state.page = 0; closeMobSidebar(); applyPrefs(); renderBank(); window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -2723,6 +2839,7 @@ function toggleExamTimer() {
 }
 function setPaperMode(mode) {
   if (!isPaperChapter(state.chapter)) return;
+  __startAttempt();
   const s = curSubject(), ps = getPaperState(state.chapter);
   if (ps.submitted) return;
   ps.mode = mode === 'review' ? 'review' : 'exam';
@@ -2917,7 +3034,7 @@ function buildPaperMastheadHtml() {
     `;
   } else {
     const modeToggle = `
-      <div class="mode-switch">
+      <div class="mode-switch" data-glass="1">
         <button class="mode-btn ${ps.mode === 'exam' ? 'active' : ''}" onclick="setPaperMode('exam')">闭卷自测</button>
         <button class="mode-btn ${ps.mode === 'review' ? 'active' : ''}" onclick="setPaperMode('review')">核对精读</button>
       </div>
@@ -2997,8 +3114,8 @@ function __bankSig() {
 function __showBankBlocksLoading(kind) {
  const qbox = document.getElementById('qContainer');
  if (!qbox) return;
- if (kind === 'paper') qbox.innerHTML = `<div class="q-card" id="sdPaperLoading" style="text-align:center;color:var(--muted);padding:48px 20px;">正在加载本卷题目…<br><small>题目完整加载后自动显示并开始计时。</small></div>`;
- else qbox.innerHTML = `<div class="q-card" id="sdBankLoading" style="text-align:center;color:var(--muted);padding:48px 20px;">正在加载当前页题目…</div>`;
+ if (kind === 'paper') qbox.innerHTML = `<div class="q-card study-state" data-glass="2" id="sdPaperLoading"><p>正在加载本卷题目…</p><small>题目完整加载后自动显示并开始计时。</small></div>`;
+ else qbox.innerHTML = `<div class="q-card study-state" data-glass="2" id="sdBankLoading"><p>正在加载当前页题目…</p></div>`;
 }
 function __ensureBankBlocks(sid, blocks, sig, kind) {
  const sorted = blocks.slice().sort();
@@ -3011,17 +3128,23 @@ function __ensureBankBlocks(sid, blocks, sig, kind) {
   if (state.subjectId !== sid) return; // 切科后迟到响应忽略
   if (__bankSig() !== sig) return; // 切页/切章/切卷/筛选变化：忽略迟到响应（题块已缓存）
   if (!['bank', 'papers', 'wrong'].includes(state.view)) return;
+  __attemptMark('targetData');
   renderBank();
  }, err => {
   if (__bankPendingKey === key) { __bankPendingKey = ''; __bankPendingSig = ''; }
   if (state.subjectId !== sid || __bankSig() !== sig) return;
+  if (__isCancelError(err)) return;
   if (!['bank', 'papers', 'wrong'].includes(state.view)) return;
   const qbox = document.getElementById('qContainer');
   const msg = (err && err.message) || '请检查网络';
-  if (qbox) qbox.innerHTML = `<div class="q-card" id="sdBankError" style="text-align:center;color:var(--muted);padding:32px 20px;">题目加载失败：${escapeHtml(msg)}<div style="margin-top:12px;"><button class="pill-btn primary" onclick="renderBank()">重试加载题目</button></div></div>`;
+  if (qbox) qbox.innerHTML = `<div class="q-card study-state" data-glass="2" id="sdBankError"><p>题目加载失败：${escapeHtml(msg)}</p><div class="study-state-acts"><button class="pill-btn primary" onclick="retryBankBlocks()">重试加载题目</button></div></div>`;
   showToast('题目加载失败：' + msg + '，已保留当前进度，可点击重试');
+  __attemptMark('targetData'); __attemptMark('render');
+  __scheduleContentReady('error', 'error');
  });
 }
+function retryBankBlocks() { __startAttempt(); renderBank(); }
+function retryKbChapterLoad() { __startAttempt(); renderKB(); }
 function renderBank() {
  afterNavigation();
   if (state.view !== 'bank' && state.view !== 'papers' && state.view !== 'wrong') return;
@@ -3029,7 +3152,7 @@ function renderBank() {
   const __bankKw = (state.searchKw || '').trim().toLowerCase();
   if (__bankKw) {
     const __sIdx = curSubject();
-    if (!__searchIndexReadyFor(__sIdx)) {
+    if (!__searchIndexReadyFor(__sIdx, 'q')) {
       __requestSearchIndex('bank', __sIdx.id, __bankKw);
       return;
     }
@@ -3084,8 +3207,11 @@ function renderBank() {
     const emptyMsg = state.view === 'wrong'
       ? '错题本目前为空。答错的选择题/判断题，或点击“错题”/“收藏”的题目都会自动归集于此。'
       : (state.view === 'papers' ? '未找到符合条件的试题，请清除搜索或筛选。' : (kwTrim && state.chapter !== 'all' ? `当前章节「${escapeHtml(state.chapter)}」中未找到包含“${escapeHtml(kwTrim)}”的题目。` : '当前筛选条件下暂无题目，可点击上方“全部题目”或重置筛选条件。'));
-    container.innerHTML = `${bankScopeBarHtml}<div class="q-card" style="text-align:center;color:var(--muted);padding:48px 20px;">${emptyMsg}${allChSearchBtn}${state.scopeFilter !== 'all' ? '<div style="margin-top:12px;"><button class="pill-btn primary" onclick="setBankScopeFilter(\'all\')">显示本章全部题目</button></div>' : ''}</div>`;
-    renderGlobalHud(); renderMobileDock(); return;
+    container.innerHTML = `${bankScopeBarHtml}<div class="q-card study-state" data-glass="2"><p>${emptyMsg}</p>${allChSearchBtn}${state.scopeFilter !== 'all' ? '<div class="study-state-acts"><button class="pill-btn primary" onclick="setBankScopeFilter(\'all\')">显示本章全部题目</button></div>' : ''}</div>`;
+    renderGlobalHud(); renderMobileDock();
+    __attemptMark('catalog'); __attemptMark('targetData'); __attemptMark('render');
+    __scheduleContentReady(state.view === 'papers' ? 'paper' : 'practice', 'empty');
+    return;
   }
 
   /* 题块按需加载：整卷取本卷全部题块；分章/错题/搜索列表只取当前页题块；单题只取当前题块 */
@@ -3142,7 +3268,7 @@ function renderBank() {
        浮动 dock（上一题/下一题）留在卡外 */
     const focusStageHtml = `<div class="focus-stage ${splitOn ? 'is-split-viewport' : ''}">${qBody}</div>`;
     container.innerHTML = inPaper
-      ? `<div class="exam-paper-sheet"><div class="exam-sheet-main">${buildPaperMastheadHtml()}${focusStageHtml}</div></div>${dockHtml}`
+      ? `<div class="exam-paper-sheet" data-glass="2"><div class="exam-sheet-main">${buildPaperMastheadHtml()}${focusStageHtml}</div></div>${dockHtml}`
       : `${bankScopeBarHtml}<div class="focus-stage ${splitOn ? 'is-split-viewport' : ''}">${qBody}${dockHtml}</div>`;
   } else if (inPaper) {
     const ps = getPaperState(state.chapter);
@@ -3176,7 +3302,7 @@ function renderBank() {
       `;
     }).join('');
     container.innerHTML = `
-      <div class="exam-paper-sheet">
+      <div class="exam-paper-sheet" data-glass="2">
         <div class="exam-sheet-main">
           ${buildPaperMastheadHtml()}
           ${sectionsHtml}
@@ -3258,6 +3384,8 @@ function renderBank() {
   syncReasonHeights(container);
   updateWrongBadge(); renderGlobalHud(); renderMobileDock();
   if (document.getElementById('answerSheet').classList.contains('open')) renderAnswerSheetGrid();
+  __attemptMark('catalog'); __attemptMark('targetData'); __attemptMark('render');
+  __scheduleContentReady(state.view === 'papers' && isPaperChapter(state.chapter) ? 'paper' : 'practice', 'ok');
 }
 
 function buildQuestionCardFoot(q, isDone, isManualWrong, isFav, showRevealRow) {
@@ -3414,11 +3542,11 @@ function renderSplitQuestion(q, seqNum, inPaper) {
     const rightBlocks = q.subquestions.map((sq, idx) => !isSubOpen(q.id, idx, inPaper) ? '' : `<div class="subq-card ${idx === activeIdx ? 'is-active' : ''}" id="split-sub-${q.id}-${idx}" style="margin-bottom:12px;"><div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;"><span class="subq-label">${escapeHtml(sq.label || `第(${idx + 1})问`)}</span><button class="tool-btn" onclick="toggleSubAns('${q.id}', ${idx})">收起</button></div><div class="ans-banner"><span class="ans-banner-label">本问参考答案</span><span class="ans-banner-val">${formatRichText(sq.answer)}</span></div>${renderAnalysisBlocks(sq.analysis)}</div>`).join('');
     const hasOpenedAny = rightBlocks.trim().length > 0, topNote = (!inPaperExam && q.analysis && q.analysis.trim()) ? `<div style="margin-bottom:12px;">${renderAnalysisBlocks(q.analysis)}</div>` : '';
     const subjBar = buildSubjSelfGradeHtml(q, inPaper, ps, isDone, isManualWrong);
-    return `<div class="split-board"><section class="split-pane ${isWrong && !inPaperExam ? 'is-wrong' : (isDone && !inPaperExam ? 'is-done' : '')}">${topHtml}${optHtml}<div class="action-row" style="margin-bottom:12px;"><button class="reveal-btn" onclick="toggleCardAllSubs('${q.id}', ${!allOpen})">${allOpen ? '收起全部小问' : `展开全部 ${q.subquestions.length} 问`}</button></div><div class="subq-list">${leftSubs}</div>${footHtml}</section><section class="split-pane"><div class="split-pane-right-head"><span class="split-pane-title">分问答案与技术解析</span><button class="pill-btn" style="height:28px;padding:0 11px;font-size:12px;" onclick="toggleSplitLayout()">切至单栏</button></div>${hasOpenedAny ? subjBar : ''}${topNote}${hasOpenedAny ? rightBlocks : (inPaperExam ? `<div class="split-empty"><p>闭卷作答中，按小问在左侧作答，交卷后可逐问对照解析。</p></div>` : `<div class="split-empty"><p>左侧可对照题干与示意图思考步骤，点击任一小问或下方按钮在右侧查看推导。</p><button class="reveal-btn" style="margin-top:10px;" onclick="toggleCardAllSubs('${q.id}', true)">展开全部小问解析</button></div>`)}</section></div>`;
+    return `<div class="split-board"${inPaper ? '' : ' data-glass="2"'}><section class="split-pane ${isWrong && !inPaperExam ? 'is-wrong' : (isDone && !inPaperExam ? 'is-done' : '')}">${topHtml}${optHtml}<div class="action-row" style="margin-bottom:12px;"><button class="reveal-btn" onclick="toggleCardAllSubs('${q.id}', ${!allOpen})">${allOpen ? '收起全部小问' : `展开全部 ${q.subquestions.length} 问`}</button></div><div class="subq-list">${leftSubs}</div>${footHtml}</section><section class="split-pane"><div class="split-pane-right-head"><span class="split-pane-title">分问答案与技术解析</span><button class="pill-btn" style="height:28px;padding:0 11px;font-size:12px;" onclick="toggleSplitLayout()">切至单栏</button></div>${hasOpenedAny ? subjBar : ''}${topNote}${hasOpenedAny ? rightBlocks : (inPaperExam ? `<div class="split-empty"><p>闭卷作答中，按小问在左侧作答，交卷后可逐问对照解析。</p></div>` : `<div class="split-empty"><p>左侧可对照题干与示意图思考步骤，点击任一小问或下方按钮在右侧查看推导。</p><button class="reveal-btn" style="margin-top:10px;" onclick="toggleCardAllSubs('${q.id}', true)">展开全部小问解析</button></div>`)}</section></div>`;
   }
   const open = isQuestionOpen(q, inPaper), showRedo = isStdChoice && !!picked && !inPaperExam;
   const selfBar = buildSubjSelfGradeHtml(q, inPaper, ps, isDone, isManualWrong);
-  return `<div class="split-board"><section class="split-pane ${isWrong && !inPaperExam ? 'is-wrong' : (isDone && !inPaperExam ? 'is-done' : '')}">${topHtml}${optHtml}<div class="action-row"><button class="reveal-btn" onclick="toggleAns('${q.id}')">${open ? '收起解析' : (isBianxi ? '核对判定与理由' : (inPaperExam ? '查看解析' : '查看解析'))}</button>${showRedo ? `<button class="redo-btn" onclick="redoOne('${q.id}')">重做本题</button>` : ''}</div>${footHtml}</section><section class="split-pane"><div class="split-pane-right-head"><span class="split-pane-title">${isBianxi ? '判定结论与理由解析' : '答案与解析'}</span><button class="pill-btn" style="height:28px;padding:0 11px;font-size:12px;" onclick="toggleSplitLayout()">切至单栏</button></div>${open ? `${isBianxi ? buildBianxiCheckHtml(q) : selfBar}<div class="ans-banner"><span class="ans-banner-label">参考答案</span><span class="ans-banner-val">${formatRichText(q.answer)}</span></div>${renderAnalysisBlocks(q.analysis)}` : `<div class="split-empty"><p>${inPaperExam ? '闭卷作答中，思考完成后可点击交卷统一批改。' : (isBianxi ? '先在左侧选择“正确 / 错误”并简述理由，再在此核对完整说理要点。' : '独立作答阶段。点击左侧选项或下方按钮即可对照解析。')}</p><button class="reveal-btn" style="margin-top:10px;" onclick="toggleAns('${q.id}')">查看答案与解析</button></div>`}</section></div>`;
+  return `<div class="split-board"${inPaper ? '' : ' data-glass="2"'}><section class="split-pane ${isWrong && !inPaperExam ? 'is-wrong' : (isDone && !inPaperExam ? 'is-done' : '')}">${topHtml}${optHtml}<div class="action-row"><button class="reveal-btn" onclick="toggleAns('${q.id}')">${open ? '收起解析' : (isBianxi ? '核对判定与理由' : (inPaperExam ? '查看解析' : '查看解析'))}</button>${showRedo ? `<button class="redo-btn" onclick="redoOne('${q.id}')">重做本题</button>` : ''}</div>${footHtml}</section><section class="split-pane"><div class="split-pane-right-head"><span class="split-pane-title">${isBianxi ? '判定结论与理由解析' : '答案与解析'}</span><button class="pill-btn" style="height:28px;padding:0 11px;font-size:12px;" onclick="toggleSplitLayout()">切至单栏</button></div>${open ? `${isBianxi ? buildBianxiCheckHtml(q) : selfBar}<div class="ans-banner"><span class="ans-banner-label">参考答案</span><span class="ans-banner-val">${formatRichText(q.answer)}</span></div>${renderAnalysisBlocks(q.analysis)}` : `<div class="split-empty"><p>${inPaperExam ? '闭卷作答中，思考完成后可点击交卷统一批改。' : (isBianxi ? '先在左侧选择“正确 / 错误”并简述理由，再在此核对完整说理要点。' : '独立作答阶段。点击左侧选项或下方按钮即可对照解析。')}</p><button class="reveal-btn" style="margin-top:10px;" onclick="toggleAns('${q.id}')">查看答案与解析</button></div>`}</section></div>`;
 }
 
 function renderQuestionCard(q, seqNum, inPaper) {
@@ -3444,7 +3572,7 @@ function renderQuestionCard(q, seqNum, inPaper) {
   }
   const footHtml = buildQuestionCardFoot(q, isDone, isManualWrong, isFav, revealRowHtml);
   const stateCls = (inPaperExam ? '' : (isWrong ? 'is-wrong' : (isDone ? 'is-done' : ''))) + (inPaper ? ' is-paper-item' : '');
-  return `<article class="q-card ${stateCls}" id="card-${q.id}" data-glass="2">${topHtml}${optHtml}${footHtml}${expandAreaHtml}</article>`;
+  return `<article class="q-card ${stateCls}" id="card-${q.id}"${inPaper ? '' : ' data-glass="2"'}>${topHtml}${optHtml}${footHtml}${expandAreaHtml}</article>`;
 }
 
 /* ================= 交互事件（全部局部增量更新） ================= */
@@ -3567,12 +3695,12 @@ function toggleCurrentFocusAns() {
 }
 function toggleDone(id) { const rec = curRec(); rec.done[id] = !rec.done[id]; if (rec.done[id] && rec.manualWrong) delete rec.manualWrong[id]; rec.lastQid = id; saveRecords(); patchSingleCard(id); }
 function toggleFav(id) { const rec = curRec(); rec.fav[id] = !rec.fav[id]; saveRecords(); patchSingleCard(id); }
-function stepFocus(delta) { if (!currentFiltered.length) return; state.focusIdx = (state.focusIdx + delta + currentFiltered.length) % currentFiltered.length; renderBank(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+function stepFocus(delta) { if (!currentFiltered.length) return; __startAttempt(); state.focusIdx = (state.focusIdx + delta + currentFiltered.length) % currentFiltered.length; renderBank(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 function stepPage(delta) {
   const effSize = getEffectivePageSize(currentFiltered.length);
   const totalPages = Math.max(1, Math.ceil(currentFiltered.length / effSize));
   const next = Math.max(0, Math.min(totalPages - 1, state.page + delta));
-  if (next !== state.page) { state.page = next; renderBank(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  if (next !== state.page) { __startAttempt(); state.page = next; renderBank(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 }
 function scrollToPart(anchorId) { const el = document.getElementById(anchorId); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 
@@ -3775,7 +3903,7 @@ function buildAppearBody() {
   document.getElementById('appearBody').innerHTML = `
     <div class="pref-row pref-theme">
       <span class="pref-lbl">主题</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.theme==='paper'?'active':''}" onclick="setPref('theme','paper')">浅灰</button>
         <button class="${state.theme==='sepia'?'active':''}" onclick="setPref('theme','sepia')">暖纸</button>
         <button class="${state.theme==='dark'?'active':''}" onclick="setPref('theme','dark')">深色</button>
@@ -3783,7 +3911,7 @@ function buildAppearBody() {
     </div>
     <div class="pref-row pref-size">
       <span class="pref-lbl">字号</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.size==='sm'?'active':''}" onclick="setPref('size','sm')">小</button>
         <button class="${state.size==='md'?'active':''}" onclick="setPref('size','md')">标准</button>
         <button class="${state.size==='lg'?'active':''}" onclick="setPref('size','lg')">偏大</button>
@@ -3792,7 +3920,7 @@ function buildAppearBody() {
     </div>
     <div class="pref-row">
       <span class="pref-lbl">密度</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${normDen==='compact'?'active':''}" onclick="setPref('density','compact')">紧凑</button>
         <button class="${normDen==='balanced'?'active':''}" onclick="setPref('density','balanced')">均衡</button>
         <button class="${normDen==='spacious'?'active':''}" onclick="setPref('density','spacious')">宽松</button>
@@ -3800,7 +3928,7 @@ function buildAppearBody() {
     </div>
     <div class="pref-row">
       <span class="pref-lbl">知识库宽度</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.kbWidth==='normal'?'active':''}" onclick="setPref('kbWidth','normal')">标准</button>
         <button class="${state.kbWidth==='wide'?'active':''}" onclick="setPref('kbWidth','wide')">加宽</button>
         <button class="${state.kbWidth==='full'?'active':''}" onclick="setPref('kbWidth','full')">铺满</button>
@@ -3810,7 +3938,7 @@ function buildAppearBody() {
     ${window.innerWidth >= 1060 ? `
     <div class="pref-row">
       <span class="pref-lbl">知识库版式</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.kbLayout==='single'?'active':''}" onclick="setPref('kbLayout','single')">单栏精读</button>
         <button class="${state.kbLayout==='dual'?'active':''}" onclick="setPref('kbLayout','dual')">双栏对照</button>
       </div>
@@ -3818,14 +3946,14 @@ function buildAppearBody() {
     ${window.innerWidth >= 960 ? `
     <div class="pref-row">
       <span class="pref-lbl">单题布局</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.splitLayout==='split'?'active':''}" onclick="setPref('splitLayout','split')">左题右解</button>
         <button class="${state.splitLayout==='single'?'active':''}" onclick="setPref('splitLayout','single')">单栏居中</button>
       </div>
     </div>` : ''}
     <div class="pref-row">
       <span class="pref-lbl">每页题量</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.pageSize==='all'?'active':''}" onclick="setPref('pageSize','all')">全部</button>
         <button class="${state.pageSize==='50'?'active':''}" onclick="setPref('pageSize','50')">50</button>
         <button class="${state.pageSize==='100'?'active':''}" onclick="setPref('pageSize','100')">100</button>
@@ -4069,7 +4197,7 @@ function buildFilterModalBody() {
   document.getElementById('modalBody').innerHTML = `
     <div class="pref-row">
       <span class="pref-lbl">刷题模式</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.studyMode==='focus'?'active':''}" onclick="setStudyMode('focus');buildFilterModalBody()">单题</button>
         <button class="${state.studyMode==='quiz'?'active':''}" onclick="setStudyMode('quiz');buildFilterModalBody()">${isPaperChapter(state.chapter)?'整卷':'列表'}</button>
         <button class="${state.studyMode==='study'?'active':''}" onclick="setStudyMode('study');buildFilterModalBody()">精读</button>
@@ -4088,7 +4216,7 @@ function buildFilterModalBody() {
     </div>
     <div class="pref-row">
       <span class="pref-lbl">每页题量</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${state.pageSize==='all'?'active':''}" onclick="setPref('pageSize','all')">全部</button>
         <button class="${state.pageSize==='50'?'active':''}" onclick="setPref('pageSize','50')">50</button>
         <button class="${state.pageSize==='100'?'active':''}" onclick="setPref('pageSize','100')">100</button>
@@ -4370,7 +4498,7 @@ function buildExportModalBody(opts) {
     <div class="pref-row"><span class="pref-lbl">1. 选择要输出的题目范围</span><div class="export-opt-grid">${scopeCards}</div></div>
     <div class="pref-row">
       <span class="pref-lbl">2. 选择内容版本</span>
-      <div class="seg">
+      <div class="seg lg-track" data-glass="1">
         <button class="${!exportState.withAns ? 'active' : ''}" onclick="exportState.withAns=false;buildExportModalBody()">纯题空白卷（自测打印）</button>
         <button class="${exportState.withAns ? 'active' : ''}" onclick="exportState.withAns=true;buildExportModalBody()">完整含答案与解析版</button>
       </div>
@@ -4785,6 +4913,36 @@ async function __readJsonResponse(resp, label) {
   }
   try { return await resp.json(); } catch (e) { throw new Error(label + ' 不是有效的 JSON'); }
 }
+function __isCancelError(e) { return !!(e && (e.name === 'AbortError' || e.code === 'SD_CANCEL' || e.cancelled)); }
+function __timeoutError() { const e = new Error('请求超时'); e.name = 'TimeoutError'; e.code = 'SD_TIMEOUT'; return e; }
+/* 单次超时同时覆盖 fetch 响应头与正文读取；超时即 abort 底层请求 */
+function __fetchJsonWithTimeout(url, opts, ms, label) {
+  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const o = Object.assign({}, opts || {});
+  if (ctrl) o.signal = ctrl.signal;
+  let timer = null;
+  let timedOut = false;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { if (ctrl) ctrl.abort(); } catch (e) {}
+      const err = __timeoutError();
+      if (err.name === 'AbortError') err.name = 'TimeoutError';
+      reject(err);
+    }, ms);
+  });
+  const work = (async () => {
+    try {
+      const resp = await fetch(url, o);
+      if (timedOut) throw __timeoutError();
+      return await __readJsonResponse(resp, label || '数据');
+    } catch (e) {
+      if (timedOut) throw __timeoutError();
+      throw e;
+    }
+  })();
+  return Promise.race([work, timeout]).finally(() => { clearTimeout(timer); });
+}
 function __validateSubjectManifest(m) {
   if (!m || typeof m !== 'object' || !Array.isArray(m.subjects) || !m.subjects.length) return null;
   if (typeof m.version !== 'string' || !m.version) return null;
@@ -4817,8 +4975,7 @@ function __readInlineManifest() {
 }
 async function __fetchManifestFromNetwork() {
   __sdProgress('manifest', '正在加载学科目录…');
-  const resp = await __fetchWithTimeout('data/subjects/index.json', { cache: 'no-cache' }, __MANIFEST_TIMEOUT_MS);
-  const data = await __readJsonResponse(resp, '学科清单');
+  const data = await __fetchJsonWithTimeout('data/subjects/index.json', { cache: 'no-cache' }, __MANIFEST_TIMEOUT_MS, '学科清单');
   const m = __validateSubjectManifest(data);
   if (!m) throw new Error('学科清单格式无效');
   return m;
@@ -4914,8 +5071,7 @@ function pickBootSubjectId() {
 }
 async function __refreshManifestFromNetwork() {
   try {
-    const resp = await __fetchWithTimeout('data/subjects/index.json', { cache: 'no-store' }, __MANIFEST_TIMEOUT_MS);
-    const data = await __readJsonResponse(resp, '学科清单');
+    const data = await __fetchJsonWithTimeout('data/subjects/index.json', { cache: 'no-store' }, __MANIFEST_TIMEOUT_MS, '学科清单');
     return __validateSubjectManifest(data);
   } catch (e) { return null; }
 }
@@ -4984,7 +5140,22 @@ function __kbApplyLoadedChapter(sid, chId, chapter) {
   if (idx >= 0) s.knowledgeBase[idx] = chapter; else s.knowledgeBase.push(chapter);
   return chapter;
 }
-function loadKbChapter(sid, chId) {
+/* 两步加载：① 按最终哈希 URL 获取并解析/校验（按 URL 缓存与去重，不动当前状态）；② 经调用方确认后应用到学科 */
+function __kbFetchChapterData(sid, chId, path) {
+  const cacheKey = path || '';
+  if (cacheKey && __kbParsedCache.has(cacheKey)) return Promise.resolve(__kbParsedCache.get(cacheKey));
+  if (cacheKey && __kbFetchLoads.has(cacheKey)) return __kbFetchLoads.get(cacheKey);
+  const pr = (async () => {
+    const data = await __fetchJsonWithTimeout(path, { cache: 'force-cache' }, __KB_TIMEOUT_MS, '章节讲义');
+    if (!data || typeof data !== 'object' || data.id !== chId || !Array.isArray(data.sections)) throw new Error('章节讲义数据校验失败: ' + chId);
+    try { delete data.path; } catch (e) {}
+    if (cacheKey) __kbParsedCache.set(cacheKey, data);
+    return data;
+  })();
+  if (cacheKey) __kbFetchLoads.set(cacheKey, pr);
+  return pr.finally(() => { if (cacheKey && __kbFetchLoads.get(cacheKey) === pr) __kbFetchLoads.delete(cacheKey); });
+}
+function loadKbChapter(sid, chId, preset) {
   const s0 = SUBJECTS.find(x => x.id === sid);
   if (!s0) return Promise.reject(new Error('未知学科 ' + sid));
   const cur = __kbChapterById(s0, chId);
@@ -4997,12 +5168,15 @@ function loadKbChapter(sid, chId) {
       const info = __kbPathInfo(sid, chId);
       if (!info || !info.path) throw new Error('缺少章节路径: ' + chId);
       try {
-        const resp = await __fetchWithTimeout(info.path, { cache: 'force-cache' }, __KB_TIMEOUT_MS);
-        const data = await __readJsonResponse(resp, '章节讲义');
-        if (!data || typeof data !== 'object' || data.id !== chId || !Array.isArray(data.sections)) throw new Error('章节讲义数据校验失败: ' + chId);
-        try { delete data.path; } catch (e) {}
+        const data = (preset && preset.path === info.path && attempt === 0)
+          ? await preset.promise
+          : await __kbFetchChapterData(sid, chId, info.path);
+        const s = SUBJECTS.find(x => x.id === sid);
+        if (!s) throw new Error('学科已切换');
+        __attemptMark('targetData');
         return __kbApplyLoadedChapter(sid, chId, data);
       } catch (e) {
+        if (__isCancelError(e)) throw e;
         if (!refreshed && await __refreshManifestForStaleFile()) { refreshed = true; continue; }
         throw e;
       }
@@ -5012,18 +5186,37 @@ function loadKbChapter(sid, chId) {
   __kbLoads.set(key, pr);
   return pr.finally(() => { __kbLoads.delete(key); });
 }
-function __searchPathOf(id) {
+function __searchPathOf(id, kind) {
+  kind = kind === 'q' ? 'q' : 'kb';
+  const re = /^data\/search\/[A-Za-z0-9_.-]+\.json$/;
   const meta = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
-  if (meta && typeof meta.search === 'string' && /^data\/search\/[A-Za-z0-9_.-]+\.json$/.test(meta.search)) return meta.search;
+  if (meta) {
+    const p = kind === 'kb' ? meta.searchKb : meta.searchQ;
+    if (typeof p === 'string' && re.test(p)) return p;
+    if (typeof meta.search === 'string' && re.test(meta.search)) return meta.search; // 旧清单单包兼容
+  }
   const cat = __catalogCache.get(id);
-  if (cat && cat.search && typeof cat.search.path === 'string' && /^data\/search\/[A-Za-z0-9_.-]+\.json$/.test(cat.search.path)) return cat.search.path;
+  if (cat && cat.search) {
+    const sp = cat.search[kind] && cat.search[kind].path;
+    if (typeof sp === 'string' && re.test(sp)) return sp;
+    if (typeof cat.search.path === 'string' && re.test(cat.search.path)) return cat.search.path; // 旧目录单包兼容
+  }
   return '';
 }
-function __searchMetaHash(id) {
+function __searchMetaHash(id, kind) {
+  kind = kind === 'q' ? 'q' : 'kb';
   const meta = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
-  if (meta && (meta.searchHash || meta.search)) return meta.searchHash || meta.search;
+  if (meta) {
+    const h = kind === 'kb' ? (meta.searchKbHash || meta.searchKb) : (meta.searchQHash || meta.searchQ);
+    if (h) return h;
+    if (meta.searchHash || meta.search) return meta.searchHash || meta.search;
+  }
   const cat = __catalogCache.get(id);
-  if (cat && cat.search) return cat.search.hash || cat.search.path || '';
+  if (cat && cat.search) {
+    const sp = cat.search[kind];
+    if (sp && (sp.hash || sp.path)) return sp.hash || sp.path;
+    return cat.search.hash || cat.search.path || '';
+  }
   return '';
 }
 function __buildLocalSearchIndex(s) {
@@ -5058,57 +5251,68 @@ function __localSearchIndex(s) {
   if (!idx) { idx = __buildLocalSearchIndex(s); __localSearchCache.set(s.id, idx); }
   return idx;
 }
-function __searchIndexReadyFor(s) {
+function __searchCacheKey(id, kind) { return id + '::' + (kind === 'q' ? 'q' : 'kb'); }
+function __searchIndexReadyFor(s, kind) {
+  kind = kind === 'q' ? 'q' : 'kb';
   if (!s) return null;
   if (!__subjectManifest) return __localSearchIndex(s);
-  const idx = __searchCache.get(s.id);
+  const key = __searchCacheKey(s.id, kind);
+  const idx = __searchCache.get(key);
   if (idx) {
-    const want = __searchMetaHash(s.id);
-    const got = __searchHashById.get(s.id) || '';
+    const want = __searchMetaHash(s.id, kind);
+    const got = __searchHashById.get(key) || '';
     if (!want || got === want) return idx;
-    __searchCache.delete(s.id);
-    __searchHashById.delete(s.id);
+    __searchCache.delete(key);
+    __searchHashById.delete(key);
   }
   return null;
 }
-function __validateSearchIndex(id, data) {
+function __validateSearchIndex(id, data, kind) {
   if (!data || typeof data !== 'object' || data.id !== id) return false;
-  if (!Array.isArray(data.kb) || !Array.isArray(data.q)) return false;
-  if (!data.q.every(x => x && typeof x.id === 'string' && typeof x.text === 'string')) return false;
-  if (!data.kb.every(c => c && typeof c.id === 'string' && Array.isArray(c.sections) && c.sections.every(z => z && typeof z.text === 'string'))) return false;
-  return true;
+  if (kind === 'kb') {
+    if (!Array.isArray(data.kb)) return false;
+    return data.kb.every(c => c && typeof c.id === 'string' && Array.isArray(c.sections) && c.sections.every(z => z && typeof z.text === 'string'));
+  }
+  if (!Array.isArray(data.q)) return false;
+  return data.q.every(x => x && typeof x.id === 'string' && typeof x.text === 'string');
 }
-function loadSearchIndex(id) {
+function loadSearchIndex(id, kind) {
+  kind = kind === 'q' ? 'q' : 'kb';
   const s = SUBJECTS.find(x => x.id === id);
   if (!s) return Promise.reject(new Error('未知学科 ' + id));
   if (!__subjectManifest) {
     try { return Promise.resolve(__localSearchIndex(s)); } catch (e) { return Promise.reject(e); }
   }
-  const ready = __searchIndexReadyFor(s);
+  const ready = __searchIndexReadyFor(s, kind);
   if (ready) return Promise.resolve(ready);
-  if (__searchLoads.has(id)) return __searchLoads.get(id);
+  const key = __searchCacheKey(id, kind);
+  if (__searchLoads.has(key)) return __searchLoads.get(key);
   const pr = (async () => {
     let refreshed = false;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const path = __searchPathOf(id);
-      if (!path) throw new Error('该学科清单未提供搜索索引路径: ' + id);
+      const path = __searchPathOf(id, kind);
+      if (!path) throw new Error('该学科清单未提供搜索索引路径: ' + id + '/' + kind);
       try {
-        const resp = await __fetchWithTimeout(path, { cache: 'force-cache' }, __SEARCH_TIMEOUT_MS);
-        const data = await __readJsonResponse(resp, '搜索索引');
-        if (!__validateSearchIndex(id, data)) throw new Error('搜索索引数据校验失败: ' + id);
-        __searchCache.set(id, data);
-        __searchHashById.set(id, __searchMetaHash(id));
+        const data = await __fetchJsonWithTimeout(path, { cache: 'force-cache' }, __SEARCH_TIMEOUT_MS, '搜索索引');
+        if (!__validateSearchIndex(id, data, kind)) throw new Error('搜索索引数据校验失败: ' + id + '/' + kind);
+        __searchCache.set(key, data);
+        __searchHashById.set(key, __searchMetaHash(id, kind));
         __searchIdSetCache = null;
         return data;
       } catch (e) {
+        if (__isCancelError(e)) throw e;
         if (!refreshed && await __refreshManifestForStaleFile()) { refreshed = true; continue; }
         throw e;
       }
     }
-    throw new Error('搜索索引加载失败: ' + id);
+    throw new Error('搜索索引加载失败: ' + id + '/' + kind);
   })();
-  __searchLoads.set(id, pr);
-  return pr.finally(() => { __searchLoads.delete(id); });
+  __searchLoads.set(key, pr);
+  return pr.finally(() => { __searchLoads.delete(key); });
+}
+function loadSearchIndexes(id, kinds) {
+  const list = Array.from(new Set((kinds || ['kb', 'q']).map(k => k === 'q' ? 'q' : 'kb')));
+  return Promise.all(list.map(k => loadSearchIndex(id, k).then(data => ({ kind: k, data }))));
 }
 function loadSubjectScript(id) {
   /* P1：新清单下题库正文在题块中按需加载；此入口保留为“确保该科轻量元数据（目录）已就绪” */
@@ -5132,12 +5336,17 @@ function finishReadyBoot() {
   __bootPhase = 'restore';
   __sdProgress('restore', '正在恢复上次学习位置…');
   let resumed = false;
-  try { resumed = resumeScreen(); } catch (err) { console.warn('上次界面无法恢复，已返回首页', err); resumed = false; }
-  if (!resumed) __defaultBootScreen();
+  __sdInContinuation++;
+  try {
+    try { resumed = resumeScreen(); } catch (err) { console.warn('上次界面无法恢复，已返回首页', err); resumed = false; }
+    if (!resumed) __defaultBootScreen();
+  } finally { __sdInContinuation--; }
   screenReady = true;
   try { rememberScreen(); } catch (e) {}
   __bootPhase = 'ready';
   window.__sdShellReady = true;
+  __shellReadyAt = Date.now();
+  __attemptMark('shell');
   try { window.dispatchEvent(new Event('sd-shell-ready')); } catch (e) {}
 }
 function __finishLegacyBoot() {
@@ -5178,11 +5387,11 @@ function __enterBootErrorView() {
     const rows = others.map(m => `<div class="cRow"><button onclick="switchSubject('${jsAttr(m.id)}')"><strong>${esc(m.name || m.id)}</strong><small style="margin-left:auto">${esc(m.edition || (m.hasKb ? '含讲义' : ''))}</small></button><button class="goPractice" onclick="switchSubject('${jsAttr(m.id)}')">切换 <span>›</span></button></div>`).join('');
     const canLegacy = err.kind !== 'legacy';
     overview.innerHTML = `<div class="home" id="sdBootError">
-<section class="bookHero"><div class="bookText"><div class="fine">加载未完成 · 学习进度已保留</div><h1>${failedMeta ? '「' + esc(failedMeta.name) + '」暂时无法加载' : '学科内容暂时无法加载'}</h1><p>${esc(err.message || '请检查网络后重试')}</p>
+<section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">加载未完成 · 学习进度已保留</div><h1>${failedMeta ? '「' + esc(failedMeta.name) + '」暂时无法加载' : '学科内容暂时无法加载'}</h1><p>${esc(err.message || '请检查网络后重试')}</p>
 <div class="flexa"><button class="go" onclick="retryBootDesk()">重试加载 <span>→</span></button>${others.length ? '<button class="softLink" onclick="document.getElementById(\'sdBootOtherList\')?.scrollIntoView({block:\'start\'})">选择其他学科</button>' : ''}</div></div>${pageArt(failedId || 'phys_c2')}</section>
 <div class="homeGrid"><div>
 <h2>${failedMeta ? '重试当前学科或切换' : '选择可用学科'}<small>答题记录、笔记与上次位置都未被改动</small></h2>
-<div class="rows statBox">
+<div class="rows statBox" data-glass="2">
 <p>加载失败不会改动已保存的进度，也不会把当前学科替换成别的学科。请先重试；仍然失败时再选择下面列出的其他学科。</p>
 ${failedMeta ? `<p>未能加载：<b>${esc(failedMeta.name)}</b><br><small>${esc(err.message || '')}</small></p>` : ''}
 ${canLegacy ? `<p class="note">弱网或分科文件缺失时，可下载兼容全科包（约 1.8 MiB gzip）作为兜底；每次只尝试一次，成功后全部学科立即可用。</p><button class="pill-btn primary" onclick="downloadLegacyPack()">下载兼容全科包并重试</button>` : '<p class="note">兼容全科包也未能加载，请检查网络后重试。</p>'}
@@ -5190,18 +5399,22 @@ ${canLegacy ? `<p class="note">弱网或分科文件缺失时，可下载兼容�
 ${others.length ? `<h2>切换到其他学科<small>${others.length} 个可选</small></h2><div class="rows" data-glass="2" id="sdBootOtherList">${rows}</div>` : ''}
 </div><div>
 <h2>接下来可以做什么</h2>
-<div class="rows statBox">
+<div class="rows statBox" data-glass="2">
 <p><b>1.</b> 点击「重试加载」再次获取${failedMeta ? '「' + esc(failedMeta.name) + '」' : '学科清单'}。</p>
 <p><b>2.</b> 弱网环境可等待网络恢复，或下载兼容全科包。</p>
 <p><b>3.</b> 已缓存过的学科可直接从列表切换；切换成功后才会进入总览并恢复上次位置。</p>
 </div></div></div></div>`;
   }
+  __attemptMark('render');
+  __scheduleContentReady('error', 'error');
   __sdFatal(err.message || '加载失败');
 }
 async function attemptBoot(opts) {
   opts = opts || {};
   if (__bootBusy) return;
   __bootBusy = true;
+  __startAttempt('boot', __firstBootAttempt ? __APP_T0 : undefined);
+  __firstBootAttempt = false;
   __bootError = null;
   window.__sdShellReady = false;
   try {
@@ -5269,6 +5482,19 @@ async function attemptBoot(opts) {
         }
       }
     } else {
+      /* 已知恢复目标章时，与目录请求同时提前按最终哈希路径发起章节 GET（只获取/解析，不提前写入学科状态） */
+      let kbPrefetch = null;
+      if (savedView === 'kb' && savedUi && typeof savedUi.kbChapterId === 'string') {
+        const predId = savedUi.kbChapterId;
+        const predInfo = meta.kb && meta.kb[predId];
+        const subjPre = SUBJECTS.find(x => x.id === target);
+        const curPred = __kbChapterById(subjPre, predId);
+        if (predInfo && typeof predInfo.path === 'string' && !(curPred && __kbChapterIsLoaded(curPred))) {
+          const pr = __kbFetchChapterData(target, predId, predInfo.path);
+          pr.catch(() => {});
+          kbPrefetch = { chId: predId, path: predInfo.path, promise: pr };
+        }
+      }
       if (!__catalogCache.has(target)) {
         __sdProgress('catalog', '正在加载「' + (meta.name || target) + '」目录…');
         try { await loadSubjectCatalog(target, { silentProgress: true }); }
@@ -5289,7 +5515,13 @@ async function attemptBoot(opts) {
           const curCh = __kbChapterById(subj, chId);
           if (chId && !(curCh && __kbChapterIsLoaded(curCh))) {
             __sdProgress('kb', '正在加载「' + (meta.name || target) + '」讲义…');
-            try { await loadKbChapter(target, chId); }
+            try {
+              if (kbPrefetch && kbPrefetch.chId === chId) {
+                await loadKbChapter(target, chId, { path: kbPrefetch.path, promise: kbPrefetch.promise });
+              } else {
+                await loadKbChapter(target, chId); // 预测未命中：只加载正确章，不写错章
+              }
+            }
             catch (e) {
               const subjNow = SUBJECTS.find(x => x.id === target);
               const chNow = __kbChapterById(subjNow, chId);
@@ -5392,12 +5624,13 @@ function loadSubjectCatalog(id, opts) {
   const path = __catalogPathOf(id);
   if (__catalogCache.has(id)) {
     const cachedCat = __catalogCache.get(id);
-    if (!path) { const s0 = SUBJECTS.find(s => s.id === id); if (s0) __applyCatalogOutlineToStub(s0, cachedCat); return Promise.resolve(cachedCat); }
+    if (!path) { const s0 = SUBJECTS.find(s => s.id === id); if (s0) __applyCatalogOutlineToStub(s0, cachedCat); __attemptMark('catalog'); return Promise.resolve(cachedCat); }
     const wantHash = __catalogMetaHash(id);
     const gotHash = __catalogHashById.get(id) || '';
     if (!wantHash || gotHash === wantHash) {
       const s0 = SUBJECTS.find(s => s.id === id);
       if (s0) __applyCatalogOutlineToStub(s0, cachedCat);
+      __attemptMark('catalog');
       return Promise.resolve(cachedCat);
     }
     /* 清单刷新后目录哈希已变：丢弃旧缓存并按新路径重取 */
@@ -5413,14 +5646,14 @@ function loadSubjectCatalog(id, opts) {
   }
   if (!(opts && opts.silentProgress) && __bootPhase !== 'ready') __sdProgress('catalog', '正在加载学科目录…');
   const wantHash = __catalogMetaHash(id);
-  const pr = __fetchWithTimeout(path, { cache: 'force-cache' }, __MANIFEST_TIMEOUT_MS)
-    .then(resp => __readJsonResponse(resp, '学科目录'))
+  const pr = __fetchJsonWithTimeout(path, { cache: 'force-cache' }, __MANIFEST_TIMEOUT_MS, '学科目录')
     .then(data => {
       if (!__validateCatalog(id, data)) throw new Error('学科目录数据校验失败: ' + id);
       __catalogCache.set(id, data);
       __catalogHashById.set(id, __catalogMetaHash(id) || wantHash);
       const s0 = SUBJECTS.find(s => s.id === id);
       if (s0) __applyCatalogOutlineToStub(s0, data);
+      __attemptMark('catalog');
       return data;
     })
     .finally(() => { __catalogLoads.delete(id); });
@@ -5429,6 +5662,8 @@ function loadSubjectCatalog(id, opts) {
 }
 try {
   window.__sdLoadSubjectCatalog = loadSubjectCatalog;
+  window.__sdLoadSearchIndex = loadSearchIndex;
+  window.__sdLoadSearchIndexes = loadSearchIndexes;
   window.__sdCatalogCache = __catalogCache;
   window.__sdGetSubjectMeta = function (id) {
     const meta = (__subjectManifest && __subjectManifest.subjects.find(m => m.id === id)) || null;
@@ -5454,6 +5689,7 @@ try {
 attemptBoot();
 window.addEventListener('popstate',e=>{
  if(!e.state?.desk)return;
+ __startAttempt();
  screenReady=false;
  clearTimeout(screenTimer);clearTimeout(searchDebounceTimer);
  closeAllOverlays();

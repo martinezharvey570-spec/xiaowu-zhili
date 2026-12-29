@@ -1,11 +1,9 @@
 /* sd-theme-bridge.css
- * 自习室桥接层：只负责三件事 ——
- *   1) 主题别名（把宿主语义映射到自习室内部变量，明暗两套，来自共享 pearl.css 的同一组配方）
- *   2) 自习室组件到四级材质的映射（变量全部引用 --pearl-*，本文件不自创配方）
- *   3) 嵌入宿主（学业自习室 iframe）的布局与滚动协调
- * 玻璃配方唯一来源是 ../pearl.css；本文件零自配色号、零 --xz-pearl-*。
- * 层级映射：L1 凹陷 → 输入/代码/轨道/进度槽；L2 内容 → 讲义/题卡/列表底板；
- *           L3 浮起 → 工具条控件/pill/选项；L4 浮层 → 抽屉/弹窗/菜单。
+ * 自习室桥接层：主题别名、嵌入宿主（iframe）透明/滚动/布局适配，以及尚未打标的旧控件兼容映射。
+ *   - L2 内容卡（讲义/题卡/列表/首页主卡/试卷/数据库小节）由模板 data-glass="2" + pearl.css 绘制，
+ *     本文件不再按类重绘 L2，也不再覆盖其光学属性。
+ *   - 兼容映射的变量全部引用 --pearl-*，本文件零自配色号、零 --xz-pearl-*。
+ * 玻璃配方唯一来源是 ../pearl.css。
  */
 
 /* ---------- 浅色别名（宿主 :root / 自习室 paper / sepia） ---------- */
@@ -52,14 +50,10 @@
 
   --header-bg: rgba(255, 255, 255, 0.82);
   --backdrop: rgba(15, 23, 42, 0.36);
-  --hero-bg: linear-gradient(135deg, #ffffff 0%, #f3f7fe 100%);
   --scroll-thumb: rgba(15, 23, 42, 0.18);
   --scroll-thumb-hover: rgba(15, 23, 42, 0.32);
 
   --ease: cubic-bezier(0.32, 0.72, 0.3, 1);
-  --xz-focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
-  /* 模块内分隔线：宿主 --line（浅色） */
-  --xz-divider: #eaecf0;
 }
 
 /* ---------- 深色别名 ---------- */
@@ -104,12 +98,8 @@
 
   --header-bg: rgba(17, 24, 39, 0.82);
   --backdrop: rgba(2, 4, 8, 0.6);
-  --hero-bg: linear-gradient(135deg, #0b0f18 0%, #141a24 100%);
   --scroll-thumb: rgba(255, 255, 255, 0.16);
   --scroll-thumb-hover: rgba(255, 255, 255, 0.28);
-
-  --xz-focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.36);
-  --xz-divider: rgba(255, 255, 255, 0.08);
 }
 
 /* ---------- 字体：与宿主完全一致的字体栈 ---------- */
@@ -154,39 +144,9 @@ input[type="search"]:focus,
   border-color: transparent;
 }
 
-/* L2 内容：承载内容的卡片。.reading 不裁阴影（overflow:visible） */
-.ov-hero,
-.ov-stat-card,
-.ov-chap-card,
-.q-card,
-.exam-paper-sheet,
-.kb-sec-card,
-.bookHero,
-.statBox,
-.overview-card,
-.kb-card,
-.rows,
-.reading {
-  background: var(--pearl-l2-bg) !important;
-  box-shadow: var(--pearl-l2-shadow) !important;
-  border: 0 !important;
-  border-radius: var(--r-card) !important;
-  /* 性能：讲义/题卡/列表都是大面积表面，禁用逐面背景模糊（规范：长列表不逐项叠加模糊） */
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.reading { overflow: visible; }
-/* 首页主卡的装饰 SVG 动画比卡片大 —— 卡片自身裁切到圆角内（生产站行为），
-   注意 .rows / .reading 仍需 overflow:visible 以保住阴影与 hover 圆角 */
-.bookHero { overflow: hidden; }
-
-/* 整卷视图：试卷纸本身就是 L2 主卡，卷内题目必须平面（不得卡中卡） */
-.exam-paper-sheet .q-card,
-.exam-paper-sheet .q-card:hover {
-  background: transparent !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
-}
+/* L2 内容卡（.q-card / .exam-paper-sheet / .kb-sec-card / .bookHero / .rows / .reading 等）
+   由模板 data-glass="2" 声明、pearl.css 唯一绘制；本层不再按类重绘或覆写背景/阴影/圆角。
+   整卷内题卡由模板取消 data-glass 且 sd-core 的 .q-card.is-paper-item 天然平面，不再需要回收规则。 */
 
 /* 单题/分栏对照（split-board）：整块是一张 L2 主卡，左右两栏为卡内平面分栏，
    修复「中间缺一大块卡片」（此前左右各自成卡、中缝露画布） */
@@ -214,26 +174,11 @@ input[type="search"]:focus,
   border-radius: 0;
 }
 
-/* 行式列表：底板一张 L2，条目全平，只用横线分隔。
-   不写 overflow:hidden（会裁阴影），首尾条目继承底板圆角。
-   子项只清 left/right/bottom，绝不写 border:0 以免盖掉分隔线。 */
-.rows > .pRow,
-.rows > .cRow,
-.rows > .trackLink,
-.rows > .sHit,
-.rows > details,
-.rows > summary {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-  border-left: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
+/* 行式列表：底板由模板 data-glass="2" + pearl 绘制；行本身平面（sd-core 默认值），
+   只补首尾条目圆角让 hover 高亮贴合底板圆角（.rows 为 overflow:visible，不裁阴影）。
+   分隔线与 hover 由 sd-core 的 .rows 规则统一提供。 */
 .rows > :first-child { border-top-left-radius: var(--r-card); border-top-right-radius: var(--r-card); }
 .rows > :last-child { border-bottom-left-radius: var(--r-card); border-bottom-right-radius: var(--r-card); }
-/* hover 高亮画在 summary 上（sd-core 给它 radius:0），必须继承首尾圆角，
-   否则 .rows 为 overflow:visible 时方形高亮会从圆角处溢出（胶囊变长方形） */
 .rows > details:first-child > summary {
   border-top-left-radius: var(--r-card);
   border-top-right-radius: var(--r-card);
@@ -243,30 +188,23 @@ input[type="search"]:focus,
   border-bottom-right-radius: var(--r-card);
 }
 .rows > details:only-child > summary { border-radius: var(--r-card); }
-.rows > * + * { border-top: 1px solid var(--xz-divider); }
-.rows > .pRow:hover,
-.rows > .cRow:hover,
-.rows > .trackLink:hover,
-.rows > .sHit:hover,
-.rows > summary:hover {
-  background: var(--surface-sub);
-  color: var(--accent);
-}
 
-/* 正文分节（primer / 例题 / 演算 / 随堂题 / 侧栏卡）的平面样式已写进 sd-core 默认值，
-   本层不再用整组 !important 反向清除（返修 3：从源头收敛） */
-.reading .reading-side-card.is-warn h4 { color: var(--warn); }
-
-/* L3 浮起：条与控件 */
-header.topbar,
+/* L3 浮起：条与控件（独立页顶栏另见下方 html body header.topbar，不重复绘制） */
 .focus-dock,
-.self-grade-bar,
-.exam-mode-bar {
+.self-grade-bar {
   background: var(--pearl-l3-bg);
   box-shadow: var(--pearl-l3-shadow);
   border-color: transparent;
   -webkit-backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
   backdrop-filter: blur(var(--glass-blur-md)) saturate(160%);
+}
+/* 整卷模式条随内容滚动（静止画布），保留 L3 配方但不加模糊 */
+.exam-mode-bar {
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .pill-btn,
 .subj-seg,
@@ -277,7 +215,7 @@ header.topbar,
 .scope-pill,
 .tag {
   border-radius: var(--r-pill);
-  border-color: transparent !important;
+  border-color: transparent;
 }
 .pill-btn:not(.primary):not(.danger):not(.active),
 .subj-seg.active {
@@ -359,15 +297,15 @@ html[data-theme="dark"] .q-tools .tool-btn.active-ok { color: #6ee7b7; }
 /* 选项判定：绿/红 tint 宝石行 + 实心宝石徽章 */
 .opt.correct { background: var(--pearl-tint-green-bg); box-shadow: var(--pearl-tint-green-shadow); border-color: transparent; color: var(--ok); }
 .opt.wrong { background: var(--pearl-tint-red-bg); box-shadow: var(--pearl-tint-red-shadow); border-color: transparent; color: var(--err); }
-/* 圆徽章：小圆上不要叠白/暗内环（会产生抗锯齿脏边）—— 干净渐变 + 顶部细高光 + 轻投影 */
+/* 圆徽章：与彩色宝石统一，直接复用 pearl.css 的绿/红宝石配方（不再自写渐变与阴影） */
 .opt.correct .opt-badge {
-  background: linear-gradient(160deg, #4ade80 0%, #10b981 58%, #047857 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px -2px rgba(16, 185, 129, 0.55);
+  background: var(--pearl-gem-green);
+  box-shadow: var(--pearl-gem-green-shadow);
   border: 0; color: #ffffff; overflow: hidden;
 }
 .opt.wrong .opt-badge {
-  background: linear-gradient(160deg, #fb7185 0%, #ef4444 58%, #dc2626 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px -2px rgba(220, 38, 38, 0.55);
+  background: var(--pearl-gem-red);
+  box-shadow: var(--pearl-gem-red-shadow);
   border: 0; color: #ffffff; overflow: hidden;
 }
 /* 错因备注：琥珀宝石 */
@@ -498,21 +436,8 @@ html[data-theme="dark"] .kbd-hint kbd {
   backdrop-filter: blur(var(--glass-blur-lg)) saturate(170%);
 }
 
-/* 焦点环与宿主一致；按钮/选择器需压过 controls 中更高权重的阴影状态 */
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  outline: none;
-}
-button:focus-visible,
-select:focus-visible {
-  box-shadow: var(--xz-focus-ring) !important;
-}
-input:focus-visible,
-textarea:focus-visible {
-  box-shadow: var(--xz-focus-ring);
-}
+/* 键盘焦点统一由 pearl.css 绘制：非 L1 控件用 2px outline（var(--pearl-focus-ring)），
+   L1 外壳用 focus-within 保留凹槽内影；本层不再覆盖 box-shadow 材质，也不清除 outline。 */
 
 /* 顶栏 / 侧边导航（独立打开时用；嵌入态被去框化隐藏） */
 html body header.topbar {
@@ -605,21 +530,8 @@ html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); pad
 /* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 html.sd-embedded .toast { top: 14px; }
 
-/* 整卷模式条随内容滚动（非吸顶），背景是静止画布 —— 不加模糊（滚动性能） */
-.exam-mode-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
-
 /* 筛选与排序浮层不加灰色遮罩（需要看着题列表调整条件）；答题卡等其他浮层仍正常压暗 */
 #backdrop.no-dim { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
-
-/* 整卷卷头（标题+分值表）在单题视图里裸落在画布上 —— 给它 L2 卡；
-   同时去掉卷头下那条多余细线（sd-core 的 border-bottom，与卡片圆角组合后像截断线） */
-#qContainer > .exam-head {
-  background: var(--pearl-l2-bg);
-  box-shadow: var(--pearl-l2-shadow);
-  border-radius: var(--r-card);
-  border-bottom: 0;
-}
-.exam-head { border-bottom: 0; }
 
 /* 理由输入框：占位文字离左边太近（sd-core 的 6px 4px 是搜索框内嵌场景） */
 .q-card.is-paper-item .reason-input,

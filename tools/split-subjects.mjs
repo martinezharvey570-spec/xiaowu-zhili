@@ -233,14 +233,24 @@ subjects.forEach((s, idx) => {
   }
   const qbHash = qChunks.length ? sha8(Object.keys(qbMap).map(id => `${id}:${qbMap[id].hash}`).join("|")) : "";
 
-  // 3) 搜索索引（每科一个，内容哈希）
-  const searchText = JSON.stringify(buildSearchIndex(s)) + "\n";
-  const searchHash = sha8(searchText);
-  const searchFile = `${s.id}.${searchHash}.json`;
-  const searchOut = path.join(searchDir, searchFile);
-  if (!fs.existsSync(searchOut)) fs.writeFileSync(searchOut, searchText);
-  keepSearch.add(searchFile);
-  const searchInfo = { path: `data/search/${searchFile}`, hash: searchHash, bytes: Buffer.byteLength(searchText, "utf8") };
+  // 3) 搜索索引按 kb / q 拆分为两个内容哈希文件（按搜索语境只取所需）
+  const fullSearch = buildSearchIndex(s);
+  const kbSearchText = JSON.stringify({ schema: 1, id: s.id, kind: 'kb', kb: fullSearch.kb }) + "\n";
+  const qSearchText = JSON.stringify({ schema: 1, id: s.id, kind: 'q', q: fullSearch.q }) + "\n";
+  const searchKbHash = sha8(kbSearchText);
+  const searchQHash = sha8(qSearchText);
+  const searchKbFile = `${s.id}.kb.${searchKbHash}.json`;
+  const searchQFile = `${s.id}.q.${searchQHash}.json`;
+  const searchKbOut = path.join(searchDir, searchKbFile);
+  const searchQOut = path.join(searchDir, searchQFile);
+  if (!fs.existsSync(searchKbOut)) fs.writeFileSync(searchKbOut, kbSearchText);
+  if (!fs.existsSync(searchQOut)) fs.writeFileSync(searchQOut, qSearchText);
+  keepSearch.add(searchKbFile);
+  keepSearch.add(searchQFile);
+  const searchInfo = {
+    kb: { path: `data/search/${searchKbFile}`, hash: searchKbHash, bytes: Buffer.byteLength(kbSearchText, "utf8") },
+    q: { path: `data/search/${searchQFile}`, hash: searchQHash, bytes: Buffer.byteLength(qSearchText, "utf8") }
+  };
 
   // 4) 总览目录（哈希覆盖最终文件字节；含 KB 章、题块、搜索索引路径/哈希与轻量筛选字段）
   const catalogText = JSON.stringify(buildCatalog(s, outlineKb, searchInfo, questionMeta, qbMap)) + "\n";
@@ -282,9 +292,12 @@ subjects.forEach((s, idx) => {
     kbHash,
     qb: qbMap,
     qbHash,
-    search: searchInfo.path,
-    searchHash,
-    searchBytes: searchInfo.bytes,
+    searchKb: searchInfo.kb.path,
+    searchKbHash: searchInfo.kb.hash,
+    searchKbBytes: searchInfo.kb.bytes,
+    searchQ: searchInfo.q.path,
+    searchQHash: searchInfo.q.hash,
+    searchQBytes: searchInfo.q.bytes,
     path: `data/subjects/${file}`,
     bytes: Buffer.byteLength(code, "utf8"),
     hash,
@@ -294,7 +307,7 @@ subjects.forEach((s, idx) => {
 });
 
 // 版本号覆盖学科文件、目录、KB 章与搜索索引最终哈希：只改一道题/一章/一个搜索字段也会得到新版本
-manifest.version = sha(manifest.subjects.map(s => `${s.id}:${s.hash}:${s.catalogHash}:${s.papers}:${s.kbHash}:${s.searchHash}:${s.qbHash}`).join("|")).slice(0, 10);
+manifest.version = sha(manifest.subjects.map(s => `${s.id}:${s.hash}:${s.catalogHash}:${s.papers}:${s.kbHash}:${s.searchKbHash}:${s.searchQHash}:${s.qbHash}`).join("|")).slice(0, 10);
 catalogIndex.version = sha(catalogIndex.subjects.map(s => `${s.id}:${s.hash}`).join("|")).slice(0, 10);
 
 // 上一版已发布清单（版本不同才更新），其引用的文件保留到下一次发布
@@ -321,6 +334,8 @@ const collectPrevRefs = (m) => {
       }
     }
     if (typeof x.search === "string") keepSearchPrev.add(path.posix.basename(x.search));
+    if (typeof x.searchKb === "string") keepSearchPrev.add(path.posix.basename(x.searchKb));
+    if (typeof x.searchQ === "string") keepSearchPrev.add(path.posix.basename(x.searchQ));
   }
 };
 collectPrevRefs(prevPublishedManifest);
@@ -335,6 +350,8 @@ for (const f of keepCatalogPrev) {
     }
   }
   if (cj.search && typeof cj.search.path === "string") keepSearchPrev.add(path.posix.basename(cj.search.path));
+  if (cj.search && cj.search.kb && typeof cj.search.kb.path === "string") keepSearchPrev.add(path.posix.basename(cj.search.kb.path));
+  if (cj.search && cj.search.q && typeof cj.search.q.path === "string") keepSearchPrev.add(path.posix.basename(cj.search.q.path));
 }
 
 // 5) 清理：仅在新文件全部写完后执行；保留当前与上一版引用的文件
@@ -438,5 +455,5 @@ console.log(`[split-subjects] catalog total: ${catalogBytes} B raw / ${gz(catalo
 console.log(`[split-subjects] kb files: ${keepKb.size} / ${kbRaw} B raw / ${gz([...keepKb].map(f => fs.readFileSync(path.join(kbDir, f), "utf8")).join(""))} B gzip (concatenated)`);
 console.log(`[split-subjects] search files: ${keepSearch.size} / ${searchRaw} B raw / ${gz([...keepSearch].map(f => fs.readFileSync(path.join(searchDir, f), "utf8")).join(""))} B gzip (concatenated)`);
 console.log(`[split-subjects] question blocks: ${keepQuestions.size} / ${qRaw} B raw / ${gz([...keepQuestions].map(f => fs.readFileSync(path.join(questionsDir, f), "utf8")).join(""))} B gzip (concatenated) / max block ${qMaxRaw} B raw ${qMaxGz} B gzip / sum-gzip ${qGzList.reduce((a, b) => a + b, 0)} B`);
-for (const s of manifest.subjects) console.log(`  - ${s.id.padEnd(10)} ${String(s.bytes).padStart(7)} B q=${s.questions}  kb=${s.kbSections} (${Object.keys(s.kb).length} ch)  qb=${Object.keys(s.qb || {}).length} blocks  ${s.path}  + ${s.catalog}  + ${s.search}`);
+for (const s of manifest.subjects) console.log(`  - ${s.id.padEnd(10)} ${String(s.bytes).padStart(7)} B q=${s.questions}  kb=${s.kbSections} (${Object.keys(s.kb).length} ch)  qb=${Object.keys(s.qb || {}).length} blocks  ${s.path}  + ${s.catalog}  + ${s.searchKb} + ${s.searchQ}`);
 console.log("[split-subjects] OK");

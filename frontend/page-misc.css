@@ -203,6 +203,9 @@ html:has(#studyPage:not(.hide)) body { scroll-behavior: auto; }
 .study-loading-actions { flex-basis: 100%; display: flex; gap: 8px; justify-content: center; align-items: center; }
 .study-loading-actions.hide { display: none; }
 
+/* 第三轮：待办搜索独立胶囊 L1 与其他宽搜索一致（覆盖通用 input 14px 圆角，不改材质） */
+#taskSearch.xz-field { border-radius: var(--r-pill); }
+
 /* ---------- 首页摘要失败/待更新提示条 ---------- */
 .home-sync-notice {
   display: flex;

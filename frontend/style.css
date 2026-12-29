@@ -137,10 +137,8 @@ button {
   min-height: 40px;
   user-select: none;
 }
-button:active:not(:disabled) { transform: scale(0.98); }
-button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
-  border-color: var(--blue) !important;
-  box-shadow: 0 0 0 3px rgba(21, 94, 239, 0.15);
+@media (prefers-reduced-motion: no-preference) {
+  button:active:not(:disabled) { transform: scale(0.98); }
 }
 .hide { display: none !important; }
 .muted, small { color: var(--muted); }
@@ -975,15 +973,7 @@ html.dark .outline.starred-btn {
   width: auto;
 }
 .task-controls { align-items: center; flex-wrap: wrap; }
-.mini-input {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  padding: 8px 12px;
-  background: var(--card);
-  color: var(--ink);
-  font-size: 13px;
-  width: 180px;
-}
+.mini-input { width: 180px; font-size: 13px; }
 .taskrow {
   display: flex;
   align-items: center;
@@ -2329,7 +2319,7 @@ dialog.wide-dialog { width: min(760px, calc(100vw - 24px)); }
     align-items: center;
     padding: 7px 12px;
   }
-  .mini-chips, .welcome-grid { grid-template-columns: 1fr; }
+  .mini-chips { grid-template-columns: 1fr; }
 }
 html { scroll-behavior: smooth; }
 body { width: 100%; }
@@ -2589,19 +2579,9 @@ header .header-left small, header .header-left p { overflow-wrap: anywhere; }
   margin-top: 18px;
 }
 .task-dialog .actions button { min-height: 42px; }
-.taskrow:hover { background: var(--surface); }
 .taskrow .tag { flex: 0 0 auto; }
 .task-del-btn { font-size: 19px; line-height: 1; }
 .task-del-btn:hover { background: #fef3f2; border-color: #fecdca; }
-#addTaskForm input:focus, .task-edit-form input:focus, .ai-todo-fields input:focus {
-  outline: none;
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px color-mix(in srgb,var(--blue) 12%,transparent);
-}
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
-  outline: 3px solid color-mix(in srgb,var(--blue) 42%,transparent);
-  outline-offset: 2px;
-}
 @media (max-width: 600px) {
   .task-dialog {
     width: calc(100vw - 16px);
@@ -2619,7 +2599,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .ai-todo-fields label { grid-template-columns: minmax(0,1fr); gap: 5px; }
   .task-dialog .actions { display: grid; grid-template-columns: 1fr; }
   .task-dialog .actions button { width: 100%; }
-  .taskrow { gap: 10px; padding: 13px 8px; }
+  .task-item { gap: 10px; padding: 12px 6px; }
   .tasktext { min-width: calc(100% - 84px); }
   .taskrow .tag { margin-left: 28px; }
   .task-del-btn { margin-left: auto; }
@@ -2677,27 +2657,13 @@ dialog.doc-dialog[open] { display: flex; }
   gap: 8px;
   flex-shrink: 0;
 }
-.doc-font-group {
-  display: inline-flex;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--card);
-}
 .doc-font-group button {
-  border: 0;
-  background: transparent;
-  color: var(--ink-secondary);
   font-size: 12.5px;
   font-weight: 700;
   min-height: 32px;
   height: 32px;
   padding: 0 10px;
-  cursor: pointer;
 }
-.doc-font-group button + button { border-left: 1px solid var(--line); }
-.doc-font-group button:hover { background: var(--surface); }
-.doc-font-group button.active { background: var(--blue-light); color: var(--blue); }
 .doc-tool-btn {
   height: 32px;
   min-height: 32px;
@@ -3123,11 +3089,6 @@ dialog.doc-dialog[open] { display: flex; }
 .pagehead button .ico, .panelhead button .ico, .notice-actions button .ico, .doc-tool-btn .ico, .doc-foot-link .ico {
   margin-right: 5px;
   vertical-align: -0.12em;
-}
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 * { scrollbar-width: none; scrollbar-color: rgba(16, 24, 40, .22) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -3832,18 +3793,33 @@ html.dark .md-step > i, html.dark .md-content .md-ol > li::before { background: 
   max-width: 420px;
   width: calc(100vw - 28px);
   padding: 0;
-  border-radius: 16px;
 }
 .ui-modal-box {
   display: grid;
-  gap: 14px;
-  padding: 20px;
+  gap: 10px;
+  padding: 22px 22px 18px;
 }
+.ui-modal-box .dialoghead { align-items: flex-start; margin-bottom: 0; }
 .ui-modal-msg {
-  margin: 0;
+  margin: 2px 0 8px;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--ink-secondary);
+}
+.ui-modal-msg:empty { display: none; }
+.ui-modal-box .actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 0;
+}
+.ui-modal-box .actions button { min-height: 40px; min-width: 88px; padding: 0 18px; }
+.ui-modal-dialog #uiPromptInput { width: 100%; box-sizing: border-box; min-height: 42px; padding: 0 16px; }
+@media (max-width: 480px) {
+  .ui-modal-box { padding: 20px 18px 16px; }
+  .ui-modal-box .actions button { flex: 1 1 0; min-width: 0; }
 }
 .ai-seg-school {
   white-space: nowrap;
@@ -4927,7 +4903,7 @@ html.dark body.on-ai-page .ask .ask-plus-btn:hover, html.dark body.on-ai-page .a
   }
 }
 @media (min-width: 761px) {
-  dialog:not(#docDialog) { padding: 24px 26px !important; border-radius: 20px !important; }
+  dialog:not(#docDialog) { padding: 24px 26px !important; }
 }
 @media (min-width: 900px) {
   dialog#docDialog.doc-dialog {
@@ -6506,19 +6482,13 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-radi
   border-radius: 999px;
 }
 /* 工具栏搜索输入的材质已由共享 controls.css 统一接管（L1 槽 + 内部透明），旧白底整块删除 */
-.xz-select-dropdown {
-  background: var(--lg-pop-bg) !important;
-  backdrop-filter: blur(26px) saturate(190%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(190%) !important;
-  border: 1px solid var(--lg-border-outer) !important;
-  border-radius: 18px !important;
-  box-shadow: var(--lg-shadow-float), var(--lg-border-inner) !important;
-}
 .welcome { padding: 20px 22px; }
 .quick { border-radius: 999px; }
 .quick:active { transform: scale(0.985); }
-.taskrow { padding: 13px 16px; margin-bottom: 8px; }
-.taskrow:last-child { margin-bottom: 0; }
+.task-item { min-inline-size: 0; padding: 12px 10px; margin-bottom: 0; }
+.task-item + .task-item { border-block-start: 1px solid var(--line); }
+.task-item:hover { background: var(--surface); border-radius: 12px; }
+.task-item:focus-within { background: color-mix(in srgb, var(--blue) 5%, transparent); border-radius: 12px; }
 .todo-action-btn { border-radius: 999px !important; }
 .msg.user .msg-bubble {
   border-radius: 22px 22px 6px 22px !important;
@@ -6598,14 +6568,14 @@ html.dark .welcome-card, html.dark #auth form {
   border: 1px solid rgba(255, 255, 255, 0.10) !important;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.11), 0 12px 34px -8px rgba(0, 0, 0, 0.45) !important;
 }
-.taskrow, .user-row, .sched-lesson, .sched-clist-item {
+.user-row, .sched-lesson, .sched-clist-item {
   transition: transform 0.18s var(--lg-spring), box-shadow 0.18s ease, border-color 0.18s ease;
 }
 .welcome-item {
   border-radius: 20px;
   transition: transform 0.18s var(--lg-spring), box-shadow 0.18s ease, border-color 0.18s ease;
 }
-.taskrow:hover, .user-row:hover, .notice-card:hover, .stats article:hover, .sched-lesson:hover, .welcome-item:hover {
+.user-row:hover, .notice-card:hover, .stats article:hover, .sched-lesson:hover, .welcome-item:hover {
   transform: translateY(-1.5px);
   border-color: rgba(21, 94, 239, 0.28) !important;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 1), 0 10px 24px -6px rgba(21, 94, 239, 0.12) !important;
@@ -6672,7 +6642,7 @@ html.dark .md-section-decision, html.dark .md-section-materials, html.dark .md-s
   backdrop-filter: blur(16px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(180%);
 }
-.ui-modal-msg, .sched-upload-drop, .sched-ai-preview {
+.sched-upload-drop, .sched-ai-preview {
   background: rgba(255, 255, 255, 0.68) !important;
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -6680,7 +6650,7 @@ html.dark .md-section-decision, html.dark .md-section-materials, html.dark .md-s
   border-radius: 18px;
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.94), 0 4px 14px rgba(15, 23, 42, 0.04) !important;
 }
-html.dark .ui-modal-msg, html.dark .sched-upload-drop, html.dark .sched-ai-preview {
+html.dark .sched-upload-drop, html.dark .sched-ai-preview {
   background: rgba(30, 41, 59, 0.66) !important;
   border-color: rgba(255, 255, 255, 0.11) !important;
 }
@@ -6897,8 +6867,6 @@ html.dark body.on-ai-page .msg.ai .msg-bubble {
 }
 #userProfileBtn.user { border: 1px solid rgba(15, 23, 42, 0.08) !important; }
 html.dark #userProfileBtn.user { border-color: rgba(255, 255, 255, 0.14) !important; }
-.school-search-wrap:focus-within { border-color: var(--blue) !important; }
-html.dark .school-search-wrap { border-color: rgba(255, 255, 255, 0.11) !important; }
 .school-item { border-radius: 16px !important; padding: 11px 14px !important; }
 .school-item:hover { transform: translateY(-1px); border-color: rgba(21, 94, 239, 0.28) !important; }
 .sched-seg-btn, .sched-dseg-btn { border-radius: 999px; }
@@ -6915,14 +6883,14 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   position: relative;
 }
 @media (max-width: 960px) {
-  .notice-card, .taskrow, .user-row, #knowledgeGrid .knowledge-card, .sched-lesson, .sched-clist-item, .welcome-item, .school-item {
+  .notice-card, .user-row, #knowledgeGrid .knowledge-card, .sched-lesson, .sched-clist-item, .welcome-item, .school-item {
     background: rgba(255, 255, 255, 0.72);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     border: 1px solid rgba(255, 255, 255, 0.90);
     box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.96), inset 0 -1px 0 rgba(15, 23, 42, 0.04), 0 6px 20px -6px rgba(15, 23, 42, 0.08);
   }
-  html.dark .notice-card, html.dark .taskrow, html.dark .user-row, html.dark #knowledgeGrid .knowledge-card, html.dark .sched-lesson, html.dark .sched-clist-item, html.dark .welcome-item, html.dark .school-item {
+  html.dark .notice-card, html.dark .user-row, html.dark #knowledgeGrid .knowledge-card, html.dark .sched-lesson, html.dark .sched-clist-item, html.dark .welcome-item, html.dark .school-item {
     background: rgba(24, 33, 50, 0.70) !important;
     border-color: rgba(255, 255, 255, 0.13) !important;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 8px 22px -6px rgba(0, 0, 0, 0.42) !important;
@@ -6931,7 +6899,7 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
     backdrop-filter: blur(28px) saturate(185%);
     -webkit-backdrop-filter: blur(28px) saturate(185%);
   }
-  .notice-card:active, .taskrow:active, .stats article:active, .sched-lesson:active, .quick:active, .home-sched-strip:active, .mobile-tabbar .tab-item:active {
+  .notice-card:active, .stats article:active, .sched-lesson:active, .quick:active, .home-sched-strip:active, .mobile-tabbar .tab-item:active {
     transform: scale3d(0.965, 0.965, 1) !important;
     filter: brightness(1.03);
     transition: transform 0.12s cubic-bezier(0.32, 0.72, 0.25, 1), filter 0.12s ease !important;
@@ -6963,21 +6931,6 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   -webkit-appearance: none;
   appearance: none;
 }
-.school-search-wrap input:focus-visible {
-  border: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 0 !important;
-  padding: 6px 4px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
-}
 .search-box input {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -6986,31 +6939,6 @@ button, .pill, .pill-btn, .sched-week-chip, .sched-date-chip, #avatar, #themeTog
   width: 100%;
   -webkit-appearance: none;
   appearance: none;
-}
-.search-box input:focus {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  padding: 6px 4px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
-}
-.search-box input:focus-visible {
-  border: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 0 !important;
-  padding: 6px 4px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
 }
 #schoolDialog .school-search-wrap, .school-search-wrap, .search-box {
   width: 100%;
@@ -7160,12 +7088,6 @@ html.dark .quick, html.dark .bubble-tools button, html.dark .todo-action-btn, ht
   -webkit-backdrop-filter: none !important;
   box-shadow: inset 0 1.5px 4px rgba(15, 23, 42, 0.08), inset 0 -1px 0 rgba(255, 255, 255, 0.88), 0 0 0 1px rgba(15, 23, 42, 0.06) !important;
 }
-.sched-d-seg, .sched-m-seg, .ai-seg {
-  background-clip: padding-box;
-  -webkit-background-clip: padding-box !important;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
 html.dark .sched-week-stepper {
   background: rgba(15, 23, 42, 0.52) !important;
   box-shadow: inset 0 1.5px 5px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.10) !important;
@@ -7179,7 +7101,7 @@ html.dark .sched-week-stepper {
     box-shadow: none !important;
   }
 }
-.panel, .welcome, .stats article, .notice-card, .taskrow, .user-row, #knowledgeGrid .knowledge-card, .sched-today-card {
+.panel, .welcome, .stats article, .notice-card, .user-row, #knowledgeGrid .knowledge-card, .sched-today-card {
   background-clip: padding-box;
   -webkit-background-clip: padding-box;
 }
@@ -7352,21 +7274,6 @@ html.dark .ask .ask-input-wrap {
 html.dark .school-item {
   background: linear-gradient(155deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.62) 100%) !important;
 }
-.xz-select-btn, .xz-select-trigger {
-  border: 0 !important;
-  border-radius: 999px !important;
-  background-clip: padding-box !important;
-  -webkit-background-clip: padding-box !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(15, 23, 42, 0.08), 0 3px 10px -2px rgba(15, 23, 42, 0.06) !important;
-}
-.xz-select.open .xz-select-btn, .xz-select.open .xz-select-trigger {
-  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.98), 0 0 0 2px rgba(37, 99, 235, 0.24), 0 6px 16px -3px rgba(37, 99, 235, 0.14) !important;
-}
-html.dark .xz-select-btn, html.dark .xz-select-trigger {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.11), 0 4px 12px rgba(0, 0, 0, 0.30) !important;
-}
 .xz-select-menu {
   border-radius: 22px;
   padding: 6px;
@@ -7385,25 +7292,7 @@ html.dark .xz-select-btn, html.dark .xz-select-trigger {
   padding: 8px 12px;
   transition: background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
 }
-.xz-select-opt:not(.active):hover, .ask-attach-opt:hover {
-  background: linear-gradient(180deg, rgba(203, 213, 225, 0.24) 0%, rgba(241, 245, 249, 0.38) 100%) !important;
-  box-shadow: inset 0 1.5px 3px rgba(15, 23, 42, 0.05), inset 0 -1px 0 rgba(255, 255, 255, 0.80) !important;
-}
-.xz-select-opt.active {
-  background: radial-gradient(120% 85% at 24% 0%, rgba(255, 255, 255, 0.82) 0%, transparent 62%), linear-gradient(135deg, rgba(37, 99, 235, 0.16), rgba(99, 102, 241, 0.10));
-  color: var(--blue);
-  font-weight: 700;
-  box-shadow: inset 0 1.25px 0 rgba(255, 255, 255, 0.94), 0 0 0 1px rgba(37, 99, 235, 0.22), 0 4px 12px -2px rgba(37, 99, 235, 0.16);
-}
-html.dark .xz-select-opt:not(.active):hover, html.dark .ask-attach-opt:hover {
-  background: linear-gradient(180deg, rgba(9, 14, 26, 0.38) 0%, rgba(15, 23, 42, 0.28) 100%) !important;
-  box-shadow: inset 0 1.5px 4px rgba(0, 0, 0, 0.34) !important;
-}
-html.dark .xz-select-opt.active {
-  background: radial-gradient(120% 85% at 24% 0%, rgba(255, 255, 255, 0.18) 0%, transparent 62%), linear-gradient(135deg, rgba(59, 130, 246, 0.30), rgba(99, 102, 241, 0.20)) !important;
-  color: #93c5fd !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(96, 165, 250, 0.30) !important;
-}
+.xz-select-opt.active { color: var(--blue); font-weight: 700; }
 .xz-cal-day { border-radius: 50% !important; }
 .xz-cal-day.selected {
   background: radial-gradient(120% 85% at 24% 0%, rgba(255, 255, 255, 0.36) 0%, transparent 62%), linear-gradient(160deg, #3b82f6 0%, #2563eb 56%, #4f46e5 100%) !important;
@@ -7738,7 +7627,6 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .welcome-bubble .welcome-bubble-
 .page img, .panel img, dialog img, .bubble img, .notice-card img { max-width: 100%; }
 .page pre, .panel pre, dialog pre { max-width: 100%; overflow-x: auto; }
 .page table, .panel table, dialog table, button, a, input, select, textarea { max-width: 100%; }
-:focus-visible { outline: 2px solid rgba(37, 99, 235, .72); outline-offset: 2px; }
 @media (max-width: 760px) {
   body.on-ai-page #messages { min-width: 0; }
   body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai {
@@ -7897,9 +7785,6 @@ body.on-ai-page #messages .welcome-item > div { flex: 1 1 auto; min-width: 0; }
 @media (max-width: 760px) {
   body.on-ai-page #messages .bubble-wrap.msg-ai { width: 100%; max-width: 100%; }
   body.on-ai-page #messages > .bubble-wrap.msg-ai > .welcome-bubble { padding: 12px 14px; }
-}
-@media (max-width: 420px) {
-  body.on-ai-page #messages .welcome-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 8px !important; }
 }
 @media (max-width: 760px) {
   body.on-ai-page #aiPage .chat, html.dark body.on-ai-page #aiPage .chat {
@@ -8079,31 +7964,25 @@ html.dark .sched-wk-btn:not(.on), html.dark .sched-sub-card {
     padding-inline: 22px;
   }
 }
-#taskSearch.mini-input, .task-controls .mini-input {
-  min-height: 42px;
-  padding: 9px 16px;
-  background-clip: padding-box;
-  -webkit-background-clip: padding-box;
-  outline: none;
-}
+#taskSearch.mini-input { min-height: 40px; padding: 0 16px; background-clip: padding-box; -webkit-background-clip: padding-box; outline: none; }
 .sched-field input:not([type="checkbox"]):not([type="radio"]) {
   min-height: 42px;
   padding: 9px 16px;
   background-clip: padding-box;
   -webkit-background-clip: padding-box;
 }
-html.dark #newTaskTitle, html.dark #taskSearch.mini-input, html.dark .task-controls .mini-input, html.dark .sched-field input:not([type="checkbox"]):not([type="radio"]) {
+html.dark #newTaskTitle, html.dark .sched-field input:not([type="checkbox"]):not([type="radio"]) {
   background: linear-gradient(180deg, rgba(9, 14, 26, 0.62) 0%, rgba(15, 23, 42, 0.48) 100%) !important;
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.48), inset 0 -1px 0 rgba(255, 255, 255, 0.10), 0 0 0 1px rgba(255, 255, 255, 0.10);
   color: var(--ink);
 }
-html.dark #newTaskTitle:focus, html.dark #taskSearch.mini-input:focus, html.dark .task-controls .mini-input:focus, html.dark .sched-field input:not([type="checkbox"]):not([type="radio"]):focus {
+html.dark #newTaskTitle:focus, html.dark .sched-field input:not([type="checkbox"]):not([type="radio"]):focus {
   background: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(30, 41, 59, 0.68) 100%) !important;
   box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.36), 0 0 0 2.5px rgba(59, 130, 246, 0.34) !important;
 }
 .xz-date-trigger {
   min-height: 42px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
   border-radius: 999px;
   background-clip: padding-box;
@@ -8126,7 +8005,7 @@ body.on-ai-page .ask .ask-input-wrap {
 body.on-ai-page .ask .ask-input-wrap:focus-within {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), 0 0 0 2px rgba(37, 99, 235, 0.28), 0 16px 40px -8px rgba(37, 99, 235, 0.18) !important;
 }
-.panel .taskrow, .panel .user-row, .panel .notice-card, .panel .sched-lesson, .panel .sched-clist-item, .panel .pill-btn:not(.active), .panel .outline, .panel .secondary, .notice-card .outline, .notice-card .ai-btn, .knowledge-card .outline, .knowledge-card .ai-btn {
+.panel .user-row, .panel .notice-card, .panel .sched-lesson, .panel .sched-clist-item, .panel .pill-btn:not(.active), .panel .outline, .panel .secondary, .notice-card .outline, .notice-card .ai-btn, .knowledge-card .outline, .knowledge-card .ai-btn {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -9054,24 +8933,6 @@ dialog .dialoghead > button { flex-shrink: 0; }
   justify-content: center;
   flex-shrink: 0;
 }
-dialog .dialoghead > button {
-  border: 0;
-  background: var(--pearl-l3-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.08);
-}
-.doc-close {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
-  border: 0;
-  background: var(--pearl-l3-bg);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.08);
-}
-html.dark dialog .dialoghead > button, html.dark .doc-close {
-  background: rgba(30, 41, 59, 0.80);
-  box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.18), 0 0 0 1px rgba(148, 197, 255, 0.16);
-}
 .notice-actions .icon-only {
   width: 32px;
   height: 32px;
@@ -9387,10 +9248,8 @@ html.dark #auth .auth-theme-btn { color: #f8fafc !important; }
   border: 0;
   cursor: pointer;
   color: var(--muted);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
   font-size: 12.5px;
-  transition: box-shadow 0.18s ease, color 0.16s ease, background 0.18s ease;
+  transition: color 0.16s ease;
 }
 .global-search-trigger .ico {
   width: 15px;
@@ -9412,11 +9271,6 @@ html.dark .global-search-trigger .gs-kbd {
   color: #94a3b8;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px rgba(148, 197, 255, 0.16);
 }
-.global-search-trigger:hover {
-  color: var(--blue) !important;
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l2-shadow-hover) !important;
-}
 @media (max-width: 760px) {
   .global-search-trigger {
     width: 38px;
@@ -9427,8 +9281,6 @@ html.dark .global-search-trigger .gs-kbd {
     aspect-ratio: 1 / 1;
     border-radius: var(--r-circle);
     justify-content: center;
-    background: var(--pearl-l3-bg);
-    box-shadow: var(--pearl-l3-shadow);
     color: var(--ink);
   }
   .global-search-trigger .gs-label, .global-search-trigger .gs-kbd { display: none; }
@@ -10136,12 +9988,6 @@ html.dark .spotlight-head { border-bottom-color: rgba(148, 197, 255, 0.10) !impo
   padding: 0 16px 0 38px !important;
   font-size: 14px !important;
 }
-#globalSearchDialog #closeGlobalSearchDlg {
-  width: 36px !important;
-  height: 36px !important;
-  min-width: 36px !important;
-  min-height: 36px !important;
-}
 #globalSearchDialog .spotlight-body { padding: 8px 12px 14px; gap: 6px; }
 #globalSearchDialog .spotlight-item { border-radius: 999px !important; padding: 8px 12px 8px 9px !important; }
 #globalSearchDialog .spotlight-item:hover, #globalSearchDialog .spotlight-item.is-active {
@@ -10172,7 +10018,6 @@ html.dark #globalSearchDialog .spotlight-item:hover, html.dark #globalSearchDial
 @media (max-width: 760px) {
   .user-row { border-radius: 24px; padding: 12px 15px !important; }
 }
-.taskrow:not(.user-row) { border-radius: 20px; padding: 12px 16px !important; }
 .taskrow .tag, .taskrow button:not(.task-del-btn) { border-radius: 999px !important; }
 .ct-row { border-radius: 18px; padding: 10px 14px; }
 dialog .ct-check-item, .ct-check-item { border-radius: 14px; padding: 10px 14px; }
@@ -11060,7 +10905,7 @@ html.dark .home-tool-tile.ht-sched .ht-ico { background: rgba(244, 63, 94, 0.22)
   flex: 0 0 36px !important;
   box-sizing: border-box;
 }
-dialog .dialoghead > button, dialog.campus-tool-dialog .dialoghead button, .task-del-btn {
+dialog .dialog-close, dialog.campus-tool-dialog .dialog-close, .task-del-btn {
   width: 34px;
   height: 34px;
   min-width: 34px;
@@ -11484,41 +11329,18 @@ main > header #menu {
   -webkit-backdrop-filter: blur(20px) saturate(185%);
   transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease;
 }
-main > header #globalSearchBtn.global-search-trigger {
-  background: var(--pearl-l3-bg) !important;
-  border: 0;
-  color: var(--ink);
-  backdrop-filter: blur(20px) saturate(185%);
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  box-shadow: var(--pearl-l3-shadow);
-  transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease !important;
-}
 #desktopSidebarToggle.desktop-rail-toggle, #docDialog #closeDocDialog, #docDialog .doc-m-btn:not(.is-ai) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none;
   transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease;
 }
-dialog .dialoghead button {
-  background: var(--pearl-l3-bg);
-  border: 0;
-  color: var(--ink);
-  backdrop-filter: blur(20px) saturate(185%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(185%);
-  box-shadow: var(--pearl-l3-shadow);
-  transition: transform 0.16s var(--lg-spring), box-shadow 0.18s ease !important;
-}
-main > header #menu:hover, main > header #globalSearchBtn.global-search-trigger:hover, #desktopSidebarToggle.desktop-rail-toggle:hover, #docDialog #closeDocDialog:hover, #docDialog .doc-m-btn:not(.is-ai):hover, dialog .dialoghead button:hover, #aiPage .chat-top-actions button:not(.primary):not(.danger):hover {
+main > header #menu:hover, #desktopSidebarToggle.desktop-rail-toggle:hover, #docDialog .doc-m-btn:not(.is-ai):hover, #aiPage .chat-top-actions button:not(.primary):not(.danger):hover {
   color: var(--blue) !important;
   box-shadow: var(--pearl-l2-shadow-hover) !important;
   transform: translateY(-1px);
 }
 main > header #menu:active, main > header #globalSearchBtn.global-search-trigger:active, #desktopSidebarToggle.desktop-rail-toggle:active {
   transform: scale(0.95);
-}
-html.dark main > header #globalSearchBtn.global-search-trigger, html.dark dialog .dialoghead button {
-  background: var(--pearl-l3-bg) !important;
-  color: var(--ink) !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
 }
 @media (min-width: 761px) {
   #docDialog .doc-reader-tools {
@@ -11669,13 +11491,9 @@ html.dark #globalSearchDialog #globalSearchInput:focus {
     min-height: 38px !important;
     padding: 0 8px 0 14px !important;
     justify-content: space-between;
-    background: var(--pearl-l1-bg) !important;
-    box-shadow: var(--pearl-l1-shadow) !important;
     border: 0;
     border-radius: var(--r-pill) !important;
     color: var(--muted) !important;
-    backdrop-filter: blur(14px) saturate(140%) !important;
-    -webkit-backdrop-filter: blur(14px) saturate(140%);
     transform: none;
   }
   main > header #globalSearchBtn.global-search-trigger .gs-label {
@@ -11684,15 +11502,6 @@ html.dark #globalSearchDialog #globalSearchInput:focus {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  main > header #globalSearchBtn.global-search-trigger:hover, html.dark main > header #globalSearchBtn.global-search-trigger:hover {
-    background: var(--pearl-l1-focus-bg) !important;
-    box-shadow: var(--pearl-l1-focus-shadow) !important;
-    color: var(--ink) !important;
-    transform: none !important;
-  }
-  main > header #globalSearchBtn.global-search-trigger:active, html.dark main > header #globalSearchBtn.global-search-trigger:active {
-    transform: scale(0.985) !important;
   }
   main > header #globalSearchBtn.global-search-trigger .gs-kbd {
     background: var(--pearl-l3-bg);
@@ -11760,7 +11569,11 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):no
   outline: none;
   transition: background 0.2s ease, box-shadow 0.2s cubic-bezier(0.32, 0.72, 0.25, 1);
 }
-#profileDialog input { padding: 11px 18px; }
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput),
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-trigger,
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select-trigger { padding: 0 16px; min-height: 42px; }
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-trigger.is-empty { color: var(--muted) !important; }
+#profileDialog input { padding: 0 16px; min-height: 42px; }
 #auth.auth:not(.hide) .authbox .input-group { border-radius: var(--r-pill) !important; }
 dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput):focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) select:focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select.open .xz-select-trigger, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #profileDialog input:focus, #auth .authbox input:not([type="checkbox"]):not([type="radio"]):focus, #auth.auth:not(.hide) .authbox label > input:focus, #auth.auth:not(.hide) .authbox .input-group input:focus, #auth.auth:not(.hide) .authbox #username:focus, #auth.auth:not(.hide) .authbox #displayName:focus, #auth.auth:not(.hide) .authbox #password:focus, .sched-field input:not([type="checkbox"]):not([type="radio"]):focus, .sched-field select:focus, .sched-field .xz-select.open .xz-select-trigger, .sched-field .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #addTaskForm input:not([type="checkbox"]):not([type="radio"]):focus, #addTaskForm .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #newTaskTitle:focus, #academicPage .elig-grid input:focus, .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .elig-grid input:focus, .campus-tool-page .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .ct-inline-form input:focus, .campus-tool-page .ct-inline-form .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger {
   background: var(--pearl-l1-focus-bg) !important;
@@ -11806,7 +11619,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   background: var(--pearl-l1-focus-bg) !important;
   box-shadow: var(--pearl-l1-focus-shadow) !important;
 }
-.sched-d-seg, .sched-m-seg, #schedToolsTabs, #academicTabs, #schedulePage .sched-week-stepper, .doc-font-group, .doc-m-font-seg, .authbox .tabs, .progress-track, .stat-bar-track, .gov-bar-track, html.dark .doc-m-font-seg, html.dark .sched-d-seg, html.dark .sched-m-seg, html.dark #schedToolsTabs, html.dark #academicTabs {
+#schedulePage .sched-week-stepper, .progress-track, .stat-bar-track, .gov-bar-track {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
@@ -11821,7 +11634,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   border: 0 !important;
   box-shadow: var(--pearl-l2-shadow) !important;
 }
-.taskrow, .user-row, .sched-lesson, .sched-sub-card.is-accent, html.dark .taskrow, html.dark .user-row, html.dark .sched-lesson, html.dark .sched-sub-card.is-accent {
+.user-row, .sched-lesson, .sched-sub-card.is-accent, html.dark .user-row, html.dark .sched-lesson, html.dark .sched-sub-card.is-accent {
   border-radius: 20px !important;
   background: var(--pearl-l2-bg) !important;
   backdrop-filter: none;
@@ -11937,7 +11750,7 @@ html.dark #gpaResetDemoBtn:hover, html.dark #clearDone:hover { color: #fca5a5 !i
     box-shadow: var(--pearl-l3-shadow-hover) !important;
   }
 }
-main > header #menu, #desktopSidebarToggle.desktop-rail-toggle, dialog:not(#xzNativeSettingsDlg) .dialoghead button, #docDialog #closeDocDialog, #globalSearchDialog #closeGlobalSearchDlg, #docDialog .doc-m-btn:not(.is-ai), #docBackTopBtn, .notice-actions button.icon-only:not(.danger), .sug-nav-btn, html.dark main > header #menu, html.dark #desktopSidebarToggle.desktop-rail-toggle, html.dark dialog:not(#xzNativeSettingsDlg) .dialoghead button, html.dark #docDialog #closeDocDialog, html.dark #globalSearchDialog #closeGlobalSearchDlg, html.dark #docDialog .doc-m-btn:not(.is-ai), html.dark #docBackTopBtn {
+main > header #menu, #desktopSidebarToggle.desktop-rail-toggle, #docDialog .doc-m-btn:not(.is-ai), #docBackTopBtn, .notice-actions button.icon-only:not(.danger), .sug-nav-btn, html.dark main > header #menu, html.dark #desktopSidebarToggle.desktop-rail-toggle, html.dark #docDialog .doc-m-btn:not(.is-ai), html.dark #docBackTopBtn {
   border-radius: var(--r-circle) !important;
   border: 0 !important;
   background: var(--pearl-l3-bg) !important;
@@ -11960,18 +11773,6 @@ main > header #menu, #desktopSidebarToggle.desktop-rail-toggle, dialog:not(#xzNa
     box-shadow: var(--pearl-l3-shadow) !important;
     color: var(--ink);
   }
-}
-#docDialog .doc-font-group button:not(.active), .doc-m-font-seg button:not(.active) {
-  background: transparent !important;
-  box-shadow: none !important;
-  border: 0 !important;
-}
-.doc-font-group button.active, .doc-m-font-seg button.active, .authbox .tabs button.selected {
-  border: 0 !important;
-  border-radius: var(--r-pill) !important;
-  background: radial-gradient(125% 95% at 24% 0%, rgba(191, 219, 254, 0.28) 0%, transparent 64%), linear-gradient(150deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
-  color: #ffffff !important;
-  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.24), inset 0 -2px 4px rgba(15, 23, 42, 0.16), 0 3px 10px -2px rgba(37, 99, 235, 0.36) !important;
 }
 /* .xz-select-menu 已改用 controls.css 的近实底菜单配方（可读性稳色回退） */
 dialog:not(#xzNativeSettingsDlg), dialog:not(#docDialog):not(#xzNativeSettingsDlg), dialog.task-dialog, #profileDialog, #dialog, #editTaskDialog, #aiTodoDialog, #docDialog, #schoolDialog, #uiConfirmDialog, #uiPromptDialog, #scheduleCourseDialog, #scheduleTimetableDialog, #scheduleAiImportDialog, #globalSearchDialog, #customDocDialog, .xz-cal-pop, .ask-attach-pop, .doc-m-pop, .mobile-tabbar, body.on-ai-page .ask .ask-input-wrap, .scroll-bottom-btn, body #toast.toast, html.dark dialog:not(#xzNativeSettingsDlg), html.dark dialog:not(#docDialog):not(#xzNativeSettingsDlg), html.dark #profileDialog, html.dark .xz-cal-pop, html.dark .ask-attach-pop, html.dark .doc-m-pop, html.dark .mobile-tabbar, html.dark body.on-ai-page .ask .ask-input-wrap, html.dark .scroll-bottom-btn, html.dark body #toast.toast {
@@ -12225,9 +12026,6 @@ html.dark .sched-ai-wb-clear { color: #fca5a5; background: rgba(239, 68, 68, 0.1
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   padding: 4px;
-  border-radius: var(--r-pill);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
 }
 .toolbox-topbar-track .tb-tab {
   position: relative;
@@ -12257,10 +12055,6 @@ html.dark .sched-ai-wb-clear { color: #fca5a5; background: rgba(239, 68, 68, 0.1
 }
 .toolbox-topbar-track .tb-tab:not(.active):hover { color: var(--ink); }
 .toolbox-topbar-track .tb-tab.active { color: #ffffff; }
-.toolbox-topbar-track:not(.lg-slide-host) .tb-tab.active {
-  background: radial-gradient(125% 95% at 24% 0%, rgba(191, 219, 254, 0.28) 0%, transparent 64%), linear-gradient(150deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
-  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.24), 0 4px 12px -2px rgba(37, 99, 235, 0.36) !important;
-}
 html.dark .toolbox-topbar-track .tb-tab:not(.active) { color: #cbd5e1; }
 html.dark .toolbox-topbar-track .tb-tab:not(.active):hover { color: #ffffff; }
 @media (max-width: 760px) {
@@ -12882,22 +12676,7 @@ html.dark #recent .notice-ai-link {
   height: 48px;
   padding: 0 7px 0 15px;
   border-radius: var(--r-pill, 999px);
-  background: var(--pearl-l4-bg);
-  backdrop-filter: blur(26px) saturate(175%);
-  -webkit-backdrop-filter: blur(26px) saturate(175%);
-  border: 1px solid rgba(15, 23, 42, 0.085);
-  box-shadow: var(--pearl-l4-shadow);
   margin-bottom: 14px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-html.dark .home-ai-form { border-color: rgba(255, 255, 255, 0.10); }
-.home-ai-form:focus-within {
-  border-color: rgba(37, 99, 235, 0.38);
-  box-shadow: var(--pearl-l4-shadow), 0 0 0 3px rgba(37, 99, 235, 0.10);
-}
-html.dark .home-ai-form:focus-within {
-  border-color: rgba(96, 165, 250, 0.45);
-  box-shadow: var(--pearl-l4-shadow), 0 0 0 3px rgba(59, 130, 246, 0.16);
 }
 .home-ai-ico {
   width: 17px;
@@ -12931,9 +12710,6 @@ html.dark .home-ai-form:focus-within {
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease, transform 0.16s ease;
 }
-.home-ai-send.is-idle { background: rgba(15, 23, 42, 0.075); color: var(--muted); }
-html.dark .home-ai-send.is-idle { background: rgba(255, 255, 255, 0.11); color: #94a3b8; }
-.home-ai-send:not(.is-idle), .home-ai-form:focus-within .home-ai-send { background: var(--blue); color: #ffffff; }
 .home-ai-tools {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -13960,7 +13736,6 @@ body .xz-select.open.drop-up .xz-select-menu { top: auto !important; bottom: cal
 @media (max-width: 350px) {
   #aiPage #aiHeaderGroup { --action-size: 34px; --brand-size: 24px; }
   #aiHeaderGroup .ai-seg-btn { padding: 5px 6px !important; min-width: 37px; }
-  body.on-ai-page #messages .welcome-grid { grid-template-columns: minmax(0,1fr) !important; }
   body.on-ai-page #aiPage #aiHeaderGroup .ai-options.open { padding: 6px 3px 8px !important; }
 }
 @media (max-width: 1000px) and (max-height: 520px) {
@@ -13990,13 +13765,6 @@ body .xz-select.open.drop-up .xz-select-menu { top: auto !important; bottom: cal
 .kpi-warn { color: var(--status-warn) !important; }
 .kpi-danger { color: var(--status-danger) !important; }
 .kpi-accent { color: var(--blue) !important; }
-
-button:focus-visible,
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
-  box-shadow: var(--focus-ring);
-}
 
 /* 2. 清理原 HTML/JS 内联样式为标准语义类（严格遵循 4px/8px 栅格） */
 .navcaption-admin { margin-top: 14px; }
@@ -14051,7 +13819,7 @@ select:focus-visible {
 }
 
 /* 4. 统一全站 13 个 <dialog> 头部关闭钮与图片全屏灯箱关闭钮（Pearl L1 柔光圆珠） */
-dialog .dialoghead > button:last-child,
+dialog .dialog-close,
 #docDialog .doc-close {
   width: 34px;
   height: 34px;
@@ -14060,17 +13828,19 @@ dialog .dialoghead > button:last-child,
   padding: 0;
   border: 0;
   border-radius: var(--r-circle);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
+  background: var(--pearl-l3-bg);
+  box-shadow: var(--pearl-l3-shadow);
   color: var(--muted);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   transition: color 0.15s ease, transform 0.15s ease, box-shadow 0.18s ease;
 }
-dialog .dialoghead > button:last-child:hover,
+dialog .dialog-close:hover,
 #docDialog .doc-close:hover {
-  color: var(--ink) !important;
+  color: var(--ink);
+  box-shadow: var(--pearl-l3-shadow-hover);
   transform: scale(1.04);
 }
 .img-lightbox-close {
@@ -14276,8 +14046,7 @@ html.study-lock body { overflow: hidden !important; }
    保留模糊的只有悬浮在滚动内容之上的表面：吸顶 header、
    固定侧栏/底栏、弹层、toast。
    ========================================================= */
-.pill-btn, .pill-btn.active, .outline, .secondary, .xz-select-trigger, .xz-select-menu,
-.ai-seg, .seg, .doc-font-group, .doc-m-font-seg,
+.pill-btn, .pill-btn.active, .outline, .secondary,
 .toolbar select, .xz-search-input, textarea,
 .study-aa-btn, .desktop-rail-toggle, .sched-date-chip, .sched-week-chip,
 .sched-link-btn, .doc-m-btn.is-ai, .ai-btn, .sched-ai-wb-add,
@@ -14286,11 +14055,6 @@ html.study-lock body { overflow: hidden !important; }
   backdrop-filter: none !important;
 }
 
-/* 圆角宪章：L4 弹窗统一 26px（旧规则 14/20px 偏差） */
-dialog, dialog:not(#docDialog), dialog.wide-dialog, dialog.doc-dialog, dialog#docDialog.doc-dialog,
-dialog.task-dialog, dialog.spotlight-dialog, dialog.ui-modal-dialog, dialog.campus-tool-dialog, dialog.school-dialog {
-  border-radius: var(--r-modal) !important;
-}
 #sidebar, #sidebar * { -webkit-backdrop-filter: none; backdrop-filter: none !important; }
 
 /* 课表矩阵是横向滚动容器（overflow-x:auto 使纵向也变 auto）：

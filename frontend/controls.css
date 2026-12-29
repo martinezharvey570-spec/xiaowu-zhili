@@ -1,12 +1,19 @@
 /* =========================================================
-   controls.css · 统一交互控件材质（唯一来源）
-   覆盖：搜索 / 输入域 / 分段控制器 / 滑块 / 筛选胶囊 / 下拉 / 弹窗。
-   本文件在 pearl.css 之后、页面布局 CSS 之前加载；
-   组件只声明层级、尺寸与语义状态，玻璃配方全部来自 pearl.css 变量。
-   本文件零 !important —— 旧规则的材质声明随迁移同批删除。
+   controls.css · 公共控件几何 / 布局 / 状态（唯一实现）
+   覆盖：搜索 / 独立输入域 / 首页 AI 输入 / 分段轨道与滑块 / 筛选胶囊 /
+         自定义下拉（结构壳 + 触发 + 菜单）/ 弹窗 backdrop / 状态徽章。
+   材质：只在 pearl.css 的 [data-glass="1..4"] 上定义一次；本文件不写新配方，
+         仅在状态变化时引用 pearl 的公开变量（如 hover/open 用 l3-shadow-hover）。
+   - 搜索：外壳 data-glass="1"（40px 高，内层 input 36px 且零材质）。
+   - 独立 input.xz-field / textarea.xz-field / select 直接 data-glass="1"（多行加 .is-textarea）。
+   - 首页 AI：#homeAiForm 作为唯一 48px L1 输入面，发送键 data-glass="3"（激活 data-tone="primary"）。
+   - 分段：轨道 data-glass="1" + .lg-track，选中底只由 slider.js 的 .lg-slide-pill（data-glass="3"）绘制。
+   - 下拉：.xz-select 结构壳透明；触发 data-glass="1"（录入）/ "3"（筛选）；菜单 data-glass="4" + .is-menu。
+   过渡期兼容：带 :not([data-glass]) 的规则只服务尚未补标记的旧节点，
+   M/C 补齐 HTML/JS 标记后整块删除（见交接清单）。本文件零 !important。
    ========================================================= */
 
-/* ============ 搜索：外壳 L1，内部输入透明 ============ */
+/* ============ 1. 搜索外壳：40px L1 槽 / 36px 透明输入 ============ */
 .search-box,
 .school-search-wrap,
 .kb-search-shell {
@@ -14,48 +21,51 @@
   display: flex;
   align-items: center;
   min-width: 0;
+  height: 40px;
+  padding: 2px 16px;
   border-radius: var(--r-pill);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
-  border: 0;
-  -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-  backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
   transition: background 0.15s ease, box-shadow 0.15s ease;
 }
-.search-box:focus-within,
-.school-search-wrap:focus-within,
-.kb-search-shell:focus-within {
-  background: var(--pearl-l1-focus-bg);
-  box-shadow: var(--pearl-l1-focus-shadow);
-}
-/* 内部输入：零材质（.xz-search-input 为工具栏等搜索框内 input 的统一结构类） */
-.search-box input,
-.search-box .xz-search-input,
-.school-search-wrap input,
-.kb-search-shell input {
+.search-box > input,
+.school-search-wrap > input,
+.kb-search-shell > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 0;
   background: transparent;
   background-image: none;
-  border: 0;
   box-shadow: none;
   outline: none;
   color: var(--ink);
+  font-size: 14px;
+  -webkit-appearance: none;
+  appearance: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.search-box input:focus,
-.search-box input:focus-visible,
-.search-box .xz-search-input:focus,
-.search-box .xz-search-input:focus-visible,
-.school-search-wrap input:focus,
-.school-search-wrap input:focus-visible,
-.kb-search-shell input:focus,
-.kb-search-shell input:focus-visible {
-  background: transparent;
+/* 过渡兼容：M 给 .search-box / .school-search-wrap 补 data-glass="1" 后删除本块 */
+.search-box:not([data-glass]),
+.school-search-wrap:not([data-glass]),
+.kb-search-shell:not([data-glass]) {
   border: 0;
-  box-shadow: none;
-  outline: none;
+  background: var(--pearl-l1-bg);
+  box-shadow: var(--pearl-l1-shadow);
+  -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
+  backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
 }
-/* 清空按钮与原生取消按钮不重复绘制 */
+.search-box:not([data-glass]):focus-within,
+.school-search-wrap:not([data-glass]):focus-within,
+.kb-search-shell:not([data-glass]):focus-within {
+  background: var(--pearl-l1-focus-bg);
+  box-shadow: var(--pearl-l1-focus-shadow);
+}
+/* 清空按钮：槽内透明图标动作（玻璃由外壳唯一绘制） */
 .search-box .clear-btn {
   position: absolute;
   right: 8px;
@@ -65,6 +75,7 @@
   border: 0;
   border-radius: var(--r-circle);
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
   font-size: 15px;
   display: grid;
@@ -72,92 +83,108 @@
   cursor: pointer;
 }
 .search-box .clear-btn:hover { color: var(--ink); }
-.search-box input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.search-box input::-webkit-search-cancel-button,
+.school-search-wrap input::-webkit-search-cancel-button,
+.kb-search-shell input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 
-/* ============ 表单输入域：L1 胶囊槽 / textarea 18px ============ */
-.toolbar .xz-field,
-input.xz-field {
+/* ============ 2. 独立输入域：input/select 直接 L1；textarea 18px ============ */
+input.xz-field,
+textarea.xz-field,
+select.xz-field {
+  border: 0;
   border-radius: var(--r-field);
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+input.xz-field,
+select.xz-field { min-height: 40px; padding: 0 16px; }
+textarea.xz-field { padding: 10px 16px; border-radius: var(--r-textarea); }
+input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
+/* 过渡兼容：M 补 data-glass="1" 后删除 */
+input.xz-field:not([data-glass]),
+textarea.xz-field:not([data-glass]),
+select.xz-field:not([data-glass]) {
   background: var(--pearl-l1-bg);
   box-shadow: var(--pearl-l1-shadow);
-  border: 0;
   -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
   backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
 }
-.toolbar .xz-field:focus,
-.toolbar .xz-field:focus-visible,
-input.xz-field:focus,
-input.xz-field:focus-visible {
+input.xz-field:not([data-glass]):focus,
+textarea.xz-field:not([data-glass]):focus,
+select.xz-field:not([data-glass]):focus {
   background: var(--pearl-l1-focus-bg);
   box-shadow: var(--pearl-l1-focus-shadow);
   outline: none;
 }
-/* 搜索外壳（L1）内部的输入框永远零材质：即使位于 .toolbar 内，也不再叠一层 L1 槽（杜绝“框中框”） */
-.toolbar .search-box input,
-.toolbar .school-search-wrap input,
-.toolbar .kb-search-shell input,
-.toolbar .search-box .xz-search-input,
-.search-box[data-glass="1"] > input {
-  background: transparent;
-  background-image: none;
+
+/* ============ 3. 首页 AI 输入：48px 唯一 L1 输入面，发送键 L3 ============ */
+.home-ai-form {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 48px;
+  padding: 0 7px 0 15px;
+  border-radius: var(--r-pill);
+  margin-bottom: 14px;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.home-ai-form > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
   border: 0;
-  border-radius: 0;
+  background: transparent;
   box-shadow: none;
   outline: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  color: var(--ink);
+  font-size: 13.5px;
 }
-textarea.xz-field {
-  border-radius: var(--r-textarea);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
-  border: 0;
-  -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-  backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-}
-textarea.xz-field:focus,
-textarea.xz-field:focus-visible {
-  background: var(--pearl-l1-focus-bg);
-  box-shadow: var(--pearl-l1-focus-shadow);
-  outline: none;
+.home-ai-form .home-ai-send {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-/* 待办工具条搜索（独立输入，无外层 shell）：与全站 L1 录入域同配方 */
-#taskSearch.mini-input,
-.task-controls .mini-input {
-  border-radius: var(--r-field);
-  background: var(--pearl-l1-bg);
-  box-shadow: var(--pearl-l1-shadow);
-  border: 0;
-  -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-  backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-}
-#taskSearch.mini-input:focus,
-.task-controls .mini-input:focus {
-  background: var(--pearl-l1-focus-bg);
-  box-shadow: var(--pearl-l1-focus-shadow);
-  outline: none;
-}
-
-/* ============ 分段控制器：轨道 L1 + 唯一 L3 滑块 ============ */
+/* ============ 4. 分段控制器：轨道 L1 + 唯一 L3 滑块（slider.js） ============ */
+/* 轨道几何（旧类名兼容；新节点统一补 .lg-track + data-glass="1"） */
 .ai-seg,
 .seg,
+.kb-seg,
 .doc-font-group,
-.doc-m-font-seg,
-.kb-seg {
+.doc-m-font-seg {
   display: inline-flex;
   align-items: center;
   position: relative;
   gap: 2px;
   padding: 2px;
   border-radius: var(--r-pill);
+}
+.lg-track { position: relative; }
+/* 过渡兼容：轨道补 data-glass="1" 后删除 */
+.ai-seg:not([data-glass]),
+.seg:not([data-glass]),
+.kb-seg:not([data-glass]),
+.doc-font-group:not([data-glass]),
+.doc-m-font-seg:not([data-glass]) {
+  border: 0;
   background: var(--pearl-l1-bg);
   box-shadow: var(--pearl-l1-shadow);
-  border: 0;
   -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
   backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
 }
-.ai-seg > .ai-seg-btn,
+/* 轨道内按钮：永远透明、无壳，只承担文字与点击；选中底只有滑块 */
+.lg-track > button,
+.ai-seg > button,
 .seg > button,
 .doc-font-group > button,
 .doc-m-font-seg > button,
@@ -173,21 +200,32 @@ textarea.xz-field:focus-visible {
   cursor: pointer;
   white-space: nowrap;
   transition: color 0.15s ease;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-.ai-seg > .ai-seg-btn:hover,
-.seg > button:hover,
-.doc-font-group > button:hover,
-.doc-m-font-seg > button:hover,
-.kb-seg > button:hover { color: var(--ink, #0b1220); }
-/* 选中项：文字直接白色（滑块底从出生即就位，无蓝→白过渡闪烁） */
-.ai-seg > .ai-seg-btn.active,
-.kb-seg > button.active {
-  background: transparent;
-  box-shadow: none;
+.lg-track > button:not(:disabled):hover,
+.ai-seg > button:not(:disabled):hover,
+.seg > button:not(:disabled):hover,
+.doc-font-group > button:not(:disabled):hover,
+.doc-m-font-seg > button:not(:disabled):hover,
+.kb-seg > button:not(:disabled):hover { color: var(--ink, #0b1220); }
+/* 蓝滑块存在时，选中项文字统一白色（与滑块同位） */
+.lg-slide-pill.is-blue ~ button.active,
+.lg-slide-pill.is-blue ~ button.on,
+.lg-slide-pill.is-blue ~ button.selected,
+.lg-slide-host:has(> .lg-slide-pill.is-blue) > :is(.active, .on, .selected) { color: #ffffff; }
+.lg-slide-pill.is-blue ~ button.active:hover,
+.lg-slide-pill.is-blue ~ button.on:hover,
+.lg-slide-pill.is-blue ~ button.selected:hover,
+.lg-slide-host:has(> .lg-slide-pill.is-blue) > :is(.active, .on, .selected):hover { color: #ffffff; }
+/* 未绑定回退：无滑块时选中项自身呈 L3 主行动底，选中信息不丢；有滑块后不再画第二层 */
+:is(.lg-track, .ai-seg, .seg, .kb-seg, .doc-font-group, .doc-m-font-seg):not(.lg-slide-host) > :is(button.active, button.on, button.selected) {
+  background: var(--pearl-primary-bg);
+  box-shadow: var(--pearl-primary-shadow);
   color: #ffffff;
 }
 
-/* ---- 滑块（slider.js 生成）：唯一可见选中表面 ---- */
+/* ---- 滑块（slider.js 生成）：唯一可见选中表面，L3 主行动 ---- */
 .lg-slide-pill {
   position: absolute;
   top: 0;
@@ -211,22 +249,15 @@ textarea.xz-field:focus-visible {
   box-shadow: var(--pearl-primary-shadow);
   border-radius: var(--r-pill);
 }
-.lg-slide-pill.is-blue ~ .ai-seg-btn.active,
-.lg-slide-pill.is-blue ~ button.active { color: #ffffff; }
 .lg-slide-pill.is-nav-glass {
   background: var(--pearl-l3-bg);
   box-shadow: var(--pearl-l3-shadow);
   border-radius: var(--r-pill);
 }
-html.dark .lg-slide-pill.is-nav-glass,
-[data-theme="dark"] .lg-slide-pill.is-nav-glass {
-  background: var(--pearl-l3-bg);
-  box-shadow: var(--pearl-l3-shadow);
-}
 .lg-slide-host { position: relative; }
 .lg-slide-host > .lg-slide-item { position: relative; z-index: 1; }
 
-/* ============ 筛选胶囊组：透明组 + L3 胶囊 ============ */
+/* ============ 5. 筛选胶囊组：透明组 + L3 胶囊 ============ */
 .cat-pills,
 #knowledgePills {
   display: flex;
@@ -266,17 +297,17 @@ html.dark .lg-slide-pill.is-nav-glass,
 }
 .pill-btn:disabled { opacity: 0.48; cursor: default; }
 
-/* 自习室「Aa」字号胶囊：与 data-glass="3" 同配方的 L3 珍珠按键 */
-button.study-aa-btn {
-  background: var(--pearl-l3-bg);
-  box-shadow: var(--pearl-l3-shadow);
+/* ============ 6. 自定义下拉：结构壳透明 / 触发 L1 或 L3 / 菜单 L4 ============ */
+/* 结构壳：只做定位，不画玻璃 */
+.xz-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 112px;
+  background: none;
+  box-shadow: none;
+  border: 0;
 }
-button.study-aa-btn:hover:not(:disabled) {
-  box-shadow: var(--pearl-l3-shadow-hover);
-}
-
-/* ============ 自定义下拉：录入语境 L1 触发器 / 菜单 L4 ============ */
-.xz-select { position: relative; display: inline-flex; align-items: center; min-width: 112px; }
 .xz-select.is-full { width: 100%; }
 .xz-select-trigger {
   width: 100%;
@@ -285,35 +316,44 @@ button.study-aa-btn:hover:not(:disabled) {
   justify-content: space-between;
   gap: 8px;
   min-height: 38px;
-  padding: 0 12px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--r-field);
   color: var(--ink, #0b1220);
   font-size: 13.5px;
   font-weight: 500;
   font-family: inherit;
-  cursor: pointer;
   text-align: left;
-  border-radius: var(--r-field);
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+/* 筛选语境（data-glass="3"）：胶囊 */
+.xz-select-trigger[data-glass="3"] { border-radius: var(--r-pill); }
+/* 状态：只引用 pearl 已定义的影子变量，不另写配方 */
+.xz-select-trigger[data-glass="1"]:hover:not(:disabled),
+.xz-select.open .xz-select-trigger[data-glass="1"] { background: var(--pearl-l1-focus-bg); }
+.xz-select.open .xz-select-trigger[data-glass="1"] { box-shadow: var(--pearl-l1-focus-shadow); }
+.xz-select-trigger[data-glass="3"]:hover:not(:disabled),
+.xz-select.open .xz-select-trigger[data-glass="3"] { box-shadow: var(--pearl-l3-shadow-hover); }
+.xz-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.xz-select-trigger[data-glass="1"]:disabled { background: var(--pearl-l1-disabled-bg); box-shadow: none; }
+/* 过渡兼容：M 给触发器补 data-glass 后删除本块 */
+.xz-select-trigger:not([data-glass]) {
   background: var(--pearl-l1-bg);
   box-shadow: var(--pearl-l1-shadow);
-  border: 0;
   -webkit-backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
   backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
-  transition: box-shadow 0.15s ease, background 0.15s ease;
 }
-/* 工具栏筛选语境：L3 上凸珍珠胶囊（一凹一凸） */
-.xz-select.is-filter .xz-select-trigger {
+.xz-select.is-filter .xz-select-trigger:not([data-glass]) {
+  border-radius: var(--r-pill);
   background: var(--pearl-l3-bg);
   box-shadow: var(--pearl-l3-shadow);
-  border-radius: var(--r-pill);
 }
-.xz-select-trigger:hover:not(:disabled),
-.xz-select.open .xz-select-trigger { box-shadow: var(--pearl-l1-focus-shadow); color: var(--ink, #0b1220); }
-.xz-select.is-filter .xz-select-trigger:hover:not(:disabled),
-.xz-select.is-filter.open .xz-select-trigger { box-shadow: var(--pearl-l3-shadow-hover); }
-.xz-select-trigger:disabled { opacity: 0.55; cursor: not-allowed; }
+.xz-select.is-filter .xz-select-trigger:not([data-glass]):hover:not(:disabled),
+.xz-select.is-filter.open .xz-select-trigger:not([data-glass]) { box-shadow: var(--pearl-l3-shadow-hover); }
 .xz-select-caret { width: 14px; height: 14px; color: var(--muted, #475569); flex-shrink: 0; transition: transform 0.18s; }
 .xz-select.open .xz-select-caret { transform: rotate(180deg); color: var(--blue, #2563eb); }
-/* 菜单：L4 浮层；可读性优先用近实心底（玻璃稳色回退），避免下层亮色内容透底「看穿」 */
+/* 菜单：L4 浮层（data-glass="4".is-menu），选项默认平面，选中用文字色 + 勾 */
 .xz-select-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -324,16 +364,19 @@ button.study-aa-btn:hover:not(:disabled) {
   display: none;
   gap: 2px;
   z-index: 60;
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 252, 255, 0.95) 100%);
-  box-shadow: var(--pearl-l4-shadow);
-  border: 0;
-  -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
-  backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
   padding: 6px;
 }
-html.dark .xz-select-menu,
-[data-theme="dark"] .xz-select-menu {
+/* 过渡兼容：M 给菜单补 data-glass="4" 后删除本块（近实底为无模糊时的可读性稳色） */
+.xz-select-menu:not([data-glass]) {
+  border: 0;
+  border-radius: var(--r-menu);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97) 0%, rgba(250, 252, 255, 0.95) 100%);
+  box-shadow: var(--pearl-l4-shadow);
+  -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
+  backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
+}
+html.dark .xz-select-menu:not([data-glass]),
+[data-theme="dark"] .xz-select-menu:not([data-glass]) {
   background: linear-gradient(180deg, rgba(13, 17, 26, 0.97) 0%, rgba(7, 10, 16, 0.95) 100%);
 }
 .xz-select.open .xz-select-menu { display: grid; }
@@ -346,6 +389,7 @@ html.dark .xz-select-menu,
   border: 0;
   border-radius: 12px;
   background: transparent;
+  box-shadow: none;
   color: var(--ink, #0b1220);
   font-size: 13.5px;
   font-weight: 500;
@@ -355,15 +399,17 @@ html.dark .xz-select-menu,
   white-space: nowrap;
   padding: 8px 10px;
 }
-.xz-select-opt:hover { background: var(--surface, rgba(15, 23, 42, 0.05)); }
+.xz-select-opt:hover,
+.xz-select-opt:focus-visible { background: rgba(120, 130, 145, 0.14); }
+.xz-select-opt.active,
 .xz-select-opt[aria-selected="true"] { color: var(--blue, #2563eb); font-weight: 600; }
 .xz-select-check { width: 14px; height: 14px; color: var(--blue, #2563eb); flex-shrink: 0; }
 
-/* ============ 原生弹窗：L4 + 毛玻璃 backdrop ============ */
-dialog[open] {
+/* ============ 7. 原生弹窗：L4 由 data-glass="4" 绘制，这里只补 backdrop 与未标记回退 ============ */
+dialog[open]:not([data-glass]) {
+  border: 0;
   background: var(--pearl-l4-bg);
   box-shadow: var(--pearl-l4-shadow);
-  border: 0;
   -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
   backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
 }
@@ -375,10 +421,19 @@ html.dark dialog[open]::backdrop,
   background: rgba(2, 4, 8, 0.60);
 }
 
-/* ============ 状态徽章：字色与图标，不是按钮 ============ */
+/* ============ 8. 状态徽章：字色与图标，不是按钮 ============ */
 .pill-badge {
   border-radius: var(--r-pill);
   font-size: 12px;
   font-weight: 600;
   padding: 4px 10px;
+}
+
+/* ============ 9. 减少动画：滑块/胶囊不播放位移与按压缩放，选中态仍即时呈现 ============ */
+@media (prefers-reduced-motion: reduce) {
+  .lg-slide-pill,
+  .lg-slide-pill.is-pressing { transition: none; }
+  .pill-btn { transition: none; }
+  .pill-btn:active:not(:disabled) { transform: none; }
+  .xz-select-caret { transition: none; }
 }

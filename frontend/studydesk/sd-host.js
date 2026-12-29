@@ -24,6 +24,8 @@
   var CONFLICT_BACKUP_PREFIX = "sd_cloud_conflict_backup_";
   var SNAP_SCHEMA = 1;
   var MAX_CONFLICT_RETRIES = 2;
+  /* 短时间内复用「刚完整验证过」的状态：仅用于宿主重复下发 init 的并行/紧邻拉取合并，必须有新鲜验证时才生效 */
+  var RECENT_VERIFY_MS = 2000;
 
   var cfg = { token: "", apiBase: "/api", enabled: false };
   var pushTimer = null;
@@ -44,6 +46,9 @@
     lastRawJSON: null,
     pullPromise: null,
     pushPromise: null,
+    verifiedAt: 0,
+    verifiedOwner: "",
+    verifiedEpoch: -1,
     conflictRetries: 0,
     conflictFrozen: false,
     conflictDetail: "",
@@ -366,9 +371,24 @@
     sync.lastRawJSON = lsGet(window.STORAGE_KEY);
     sync.pullPromise = null;
     sync.pushPromise = null;
+    sync.verifiedAt = 0;
+    sync.verifiedOwner = "";
+    sync.verifiedEpoch = -1;
     sync.conflictRetries = 0;
     sync.conflictFrozen = false;
     sync.conflictDetail = "";
+  }
+
+  function invalidateRecentVerify() {
+    sync.verifiedAt = 0;
+    sync.verifiedOwner = "";
+    sync.verifiedEpoch = -1;
+  }
+
+  function markRecentVerify(owner) {
+    sync.verifiedAt = Date.now();
+    sync.verifiedOwner = String(owner || sync.owner || "");
+    sync.verifiedEpoch = sync.epoch;
   }
 
   function loadPendingIntoState(owner) {
@@ -530,6 +550,7 @@
       clearPushTimer();
       sync.pullPromise = null;
       sync.pushPromise = null;
+      invalidateRecentVerify();
       sync.identityOk = true;
       sync.sessionActive = true;
     }
@@ -708,6 +729,22 @@
       sync.epoch === epoch && tokenSub(cfg.token) === owner);
   }
 
+  function canReuseRecentVerify(opts, owner) {
+    if (opts && (opts.forceFull || opts.fresh)) return false;
+    if (!sync.verifiedAt || Date.now() - sync.verifiedAt > RECENT_VERIFY_MS) return false;
+    if (typeof navigator !== "undefined" && navigator && navigator.onLine === false) return false;
+    if (!cfg.enabled || !sync.sessionActive || !sync.identityOk || !sync.restoreOk || sync.switching) return false;
+    if (!owner || sync.owner !== owner || tokenSub(cfg.token) !== owner) return false;
+    if (sync.verifiedOwner !== owner || sync.verifiedEpoch !== sync.epoch) return false;
+    if (sync.dirty || sync.pendingRecords || sync.pushPromise) return false;
+    if (readPending(owner)) return false;
+    var local = inspectLocal(owner);
+    if (!local.valid || local.pending || !local.raw || local.parsed === null) return false;
+    if (local.meta && local.meta.pending) return false;
+    if (local.rev !== getVerifiedRev()) return false;
+    return true;
+  }
+
   function applyNotModified(owner) {
     var local = inspectLocal(owner);
     if (!local.valid) return false;
@@ -733,9 +770,11 @@
       }
     }
     if (sync.dirty) {
+      invalidateRecentVerify();
       status("syncing");
       schedulePush(0);
     } else {
+      markRecentVerify(owner);
       status("synced", sync.legacyNotice || "");
     }
     return true;
@@ -744,6 +783,7 @@
   function applyFullResponse(owner, data) {
     if (!data || typeof data.rev !== "number" || !isFinite(data.rev) || data.rev < 0 || !isPlainObject(data.records)) {
       sync.restoreOk = false;
+      invalidateRecentVerify();
       status("offline", "同步响应格式无效，已保留本地数据");
       return;
     }
@@ -776,6 +816,7 @@
     var committed = commitSnapshot(owner, merged, serverRev, stillDirty);
     if (!committed) {
       sync.restoreOk = false;
+      invalidateRecentVerify();
       status("offline", "恢复失败：本地存储不可用，已保留原数据，可重试");
       return;
     }
@@ -786,6 +827,7 @@
     sync.pendingRecords = stillDirty ? merged : null;
     sync.restoreOk = true;
     sync.switching = false;
+    if (!stillDirty) markRecentVerify(owner); else invalidateRecentVerify();
     if (!stillDirty) { sync.conflictRetries = 0; sync.conflictFrozen = false; sync.conflictDetail = ""; }
     if (conflictCount) saveConflictBackup(owner, serverRev, serverRecs, localEdits);
     renderStudy();
@@ -805,6 +847,12 @@
       return Promise.resolve();
     }
     if (sync.pullPromise) return sync.pullPromise;
+    if (canReuseRecentVerify(opts, sync.owner)) {
+      /* 同账号、同 epoch、无待同步修改、在线且刚完整验证成功：复用之，不重复 GET */
+      log("reuse recent verified state", sync.owner);
+      status("synced", sync.legacyNotice || "");
+      return Promise.resolve();
+    }
     var epoch = sync.epoch, owner = sync.owner;
     status("syncing");
     var local = inspectLocal(owner);
@@ -856,6 +904,7 @@
         if (sessionCurrent(epoch, owner)) {
           /* 恢复/刷新失败：阻止默认记录 PUT 与退出 flush，直到下一次成功恢复 */
           sync.restoreOk = false;
+          invalidateRecentVerify();
           status("offline", String(e && e.message || e));
         }
       });
@@ -933,6 +982,7 @@
         sync.pendingRecords = latest;
         sync.dirty = true;
         sync.restoreOk = true;
+        markRecentVerify(snapshot.owner);
         sync.conflictRetries = 0;
         status("syncing");
         schedulePush(0);
@@ -965,6 +1015,7 @@
     sync.pendingRecords = null;
     sync.restoreOk = true;
     sync.switching = false;
+    markRecentVerify(snapshot.owner);
     sync.conflictRetries = 0;
     sync.conflictFrozen = false;
     sync.conflictDetail = "";
@@ -992,6 +1043,7 @@
     var committed = commitSnapshot(snapshot.owner, merged, conflictRev, stillDirty);
     if (!committed) {
       sync.restoreOk = false;
+      invalidateRecentVerify();
       status("offline", "冲突合并结果无法写入本地，已保留原数据，可重试");
       return;
     }
@@ -1001,6 +1053,7 @@
     sync.pendingRecords = stillDirty ? merged : null;
     sync.restoreOk = true;
     sync.switching = false;
+    if (!stillDirty) markRecentVerify(snapshot.owner); else invalidateRecentVerify();
     renderStudy();
     if (!stillDirty) {
       sync.dirty = false;
@@ -1133,6 +1186,7 @@
     if (!sync.sessionActive || !sync.owner) return;
     var owner = sync.owner;
     var norm = canonRecordsJSON(parsed);
+    if (norm !== sync.cleanNormJSON) invalidateRecentVerify();
 
     if (!cfg.enabled) {
       /* 宿主已登出 / 纯本地：保存到待上传（归属该 owner），重新登录同账号后再同步 */
@@ -1185,6 +1239,7 @@
       /* 缺少可信的完整基线：不能继续声称该 rev 已验证，下次必须完整 GET 合并 */
       clearVerified();
       lsRemove(SNAP_KEY);
+      invalidateRecentVerify();
     }
     sync.pendingRecords = normRecs;
     writePending(owner, sync.editSeq, getRev(), normRecs);
@@ -1482,6 +1537,7 @@
         sync.epoch += 1;
         clearPushTimer();
         sync.pullPromise = null; sync.pushPromise = null;
+        invalidateRecentVerify();
         sync.identityOk = false;
         sync.restoreOk = false;
         sync.switching = false;
@@ -1495,6 +1551,7 @@
         sync.epoch += 1;
         clearPushTimer();
         sync.pullPromise = null; sync.pushPromise = null;
+        invalidateRecentVerify();
         sync.identityOk = false;
         sync.restoreOk = false;
         sync.switching = false;
@@ -1512,6 +1569,7 @@
         sync.epoch += 1;
         clearPushTimer();
         sync.pullPromise = null; sync.pushPromise = null;
+        invalidateRecentVerify();
         sync.identityOk = true;
         sync.sessionActive = true;
       }
@@ -1528,6 +1586,7 @@
       sync.epoch += 1;
       clearPushTimer();
       sync.pullPromise = null; sync.pushPromise = null;
+      invalidateRecentVerify();
       sync.identityOk = false;
       sync.restoreOk = false;
       sync.switching = false;
@@ -1557,12 +1616,17 @@
     pushWithKeepalive();
   }
   window.addEventListener("pagehide", flush);
-  document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
-  window.addEventListener("online", function () {
-    if (!cfg.enabled || !sync.sessionActive || !sync.owner) return;
-    if (!sync.restoreOk) pull();
+  function refreshFromForeground() {
+    if (!cfg.enabled || !sync.sessionActive || !sync.owner || !sync.identityOk) return;
+    if (!sync.restoreOk) pull({ fresh: true });
     else if (sync.dirty) schedulePush(0);
+    else pull({ fresh: true });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) flush();
+    else refreshFromForeground();
   });
+  window.addEventListener("online", refreshFromForeground);
 
   /* ---------- 嵌入态滚轮转发 ----------
    * iframe 内的文档是 overflow:hidden，本身不可滚动；而浏览器默认不会把 iframe 内的

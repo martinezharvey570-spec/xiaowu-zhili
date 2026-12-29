@@ -94,6 +94,7 @@
   --r-card: 22px;
   --r-card-tight: 20px;
   --r-modal: 26px;
+  --r-menu: 18px; /* L4 同级紧凑菜单尺寸变体（[data-glass="4"].is-menu） */
   /* 自习室沿用的别名 */
   --r-lg: 22px;
   --r-md: 16px;
@@ -107,6 +108,7 @@
   --status-danger: #dc2626;
   --status-danger-bg: rgba(220, 38, 38, 0.09);
   --focus-ring: 0 0 0 3px rgba(37, 99, 235, 0.22);
+  --pearl-focus-ring: #2563eb; /* 非 L1 控件的键盘焦点轮廓色（不只靠阴影） */
   --glass-blur-sm: 14px;
   --glass-blur-md: 20px;
   --glass-blur-lg: 26px;
@@ -168,6 +170,7 @@ html.dark,
   --status-danger: #f87171;
   --status-danger-bg: rgba(248, 113, 113, 0.14);
   --focus-ring: 0 0 0 3px rgba(96, 165, 250, 0.36);
+  --pearl-focus-ring: #93c5fd;
 }
 
 /* =========================================================
@@ -186,9 +189,12 @@ html.dark,
   backdrop-filter: blur(var(--pearl-blur-l1)) saturate(120%);
 }
 [data-glass="1"].is-textarea { border-radius: var(--r-textarea); }
-[data-glass="1"]:focus-within {
+/* L1 聚焦：保留凹槽内影 + 由 focus-shadow 自带清晰蓝环；独立 input/select 自身聚焦同样命中 */
+[data-glass="1"]:focus-within,
+[data-glass="1"]:focus-visible {
   background: var(--pearl-l1-focus-bg);
   box-shadow: var(--pearl-l1-focus-shadow);
+  outline: none;
 }
 [data-glass="1"].is-disabled,
 [data-glass="1"]:has(input:disabled),
@@ -197,11 +203,9 @@ html.dark,
   background: var(--pearl-l1-disabled-bg);
   box-shadow: none;
 }
-/* L1 内部文字输入必须透明，杜绝框中框 */
-[data-glass="1"] > input,
-[data-glass="1"] > textarea,
-[data-glass="1"] input[type="search"],
-[data-glass="1"] input[type="text"] {
+/* L1 内部文字输入必须透明、无焦点框，杜绝框中框（焦点归外壳） */
+[data-glass="1"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+[data-glass="1"] textarea {
   background: transparent;
   border: 0;
   box-shadow: none;
@@ -247,15 +251,29 @@ html.dark,
   -webkit-backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
   backdrop-filter: blur(var(--pearl-blur-l4)) saturate(var(--pearl-sat));
 }
+/* L4 同级紧凑尺寸变体（浮动菜单），不新增材质等级 */
+[data-glass="4"].is-menu { border-radius: var(--r-menu); }
 
-/* ---- 焦点可见但不抹材质 ---- */
-:where([data-glass]):focus-visible,
-:where([data-glass]):focus-within {
-  outline: none;
+/* ---- 焦点：L1 外壳由 focus-shadow 保留内影；其余控件用清晰轮廓，不覆盖自身材质阴影 ---- */
+:where(a, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--pearl-focus-ring);
+  outline-offset: 2px;
 }
-:where(button, input, textarea, select, [tabindex]):focus-visible {
+/* 玻璃节点自身或内部聚焦：轮廓不替换 box-shadow，材质完整保留 */
+[data-glass="2"]:focus-visible,
+[data-glass="3"]:focus-visible,
+[data-glass="4"]:focus-visible {
+  outline: 2px solid var(--pearl-focus-ring);
+  outline-offset: 2px;
+}
+/* L1 内：文字输入不再重复画焦点；内部动作按钮仍给轮廓 */
+[data-glass="1"] :where(input, textarea, select):focus-visible {
   outline: none;
-  box-shadow: var(--focus-ring);
+  box-shadow: none;
+}
+[data-glass="1"] :where(button, [role="button"]):focus-visible {
+  outline: 2px solid var(--pearl-focus-ring);
+  outline-offset: 1px;
 }
 
 /* ---- 降级：不支持背景模糊时用同明暗关系的稳色底 ---- */
@@ -268,9 +286,12 @@ html.dark,
   html.dark [data-glass="2"], [data-theme="dark"] [data-glass="2"] { background: linear-gradient(166deg, rgba(16, 21, 32, 0.94) 0%, rgba(9, 13, 21, 0.90) 100%); }
   html.dark [data-glass="3"], [data-theme="dark"] [data-glass="3"] { background: linear-gradient(180deg, rgba(22, 28, 40, 0.96) 0%, rgba(13, 17, 25, 0.93) 100%); }
   html.dark [data-glass="4"], [data-theme="dark"] [data-glass="4"] { background: linear-gradient(166deg, rgba(13, 17, 26, 0.98) 0%, rgba(7, 10, 16, 0.96) 100%); }
+  /* 无模糊回退下仍保留 L1 聚焦态（深色回退选择器权重更高，需显式补回） */
+  html.dark [data-glass="1"]:focus-within, [data-theme="dark"] [data-glass="1"]:focus-within { background: var(--pearl-l1-focus-bg); }
 }
 
-/* ---- 减少动画：滑块直接落位（slider.js 同步判断） ---- */
+/* ---- 减少动画：玻璃节点禁位移/按压缩放；滑块落位与选中反馈见 controls.css / slider.js ---- */
 @media (prefers-reduced-motion: reduce) {
-  .lg-slide-pill { transition: none; }
+  [data-glass="3"]:where(button, [role="button"]):active:not(:disabled) { transform: none; }
+  [data-glass="2"].is-clickable:hover { transform: none; }
 }

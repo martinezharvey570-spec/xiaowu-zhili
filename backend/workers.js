@@ -5685,8 +5685,11 @@ async function handleSyncRoutes(reqCtx) {
             /* recentNotices 只带短摘要（前 120 字）；正文通过 GET /api/notices/:id 按需补取 */
             env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
             (async () => {
-                const nRow = await env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first();
-                const tRows = await env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id).all();
+                /* 通知计数（最新 200 条）与待办统计（同排序前 500 条）互不依赖，并行查询；任一失败整体拒绝并沿用 stats partial 语义 */
+                const [nRow, tRows] = await Promise.all([
+                    env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first(),
+                    env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id).all()
+                ]);
                 let pending = 0, done = 0;
                 for (const row of (tRows.results || [])) {
                     if (row.status === "pending") pending += Number(row.c) || 0;

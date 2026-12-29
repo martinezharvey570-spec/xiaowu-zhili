@@ -86,6 +86,12 @@
 - **静态校验**：`node docs/glass/check.mjs gate out.json`（要求：共享样式零 `!important`、`!important` 总数 < 4971、双入口三件套同版本、`data-glass` 标记存在、缓存名已更新、无 `kb-mini-seg` / `#studyPage .search-box` 旧覆盖）。
 - **第二轮 CSS 规则检查**：`node docs/glass/css-rules-check.mjs`（默认输出 JSON 报告；`--strict` 有违规退出 1；`--baseline <json>` / `--max-important N` 可覆盖预算；检查逐文件 `!important`、共享文件零强制、未定义 `--pearl-*` / 旧 `--pearl-l2-inner-*`、宽泛 `.toolbar input`、新 `@layer`、页面/弹窗专属材质覆盖与 `data-glass` 字面量）。组件归属与运行时待采集项见 `docs/glass/css-component-inventory.md`（静态清单，不等于运行时覆盖）。
 - **第二轮清理结果**：10 份 CSS `!important` 4944 → 2609（≤3000 目标达成；`pearl.css`/`controls.css` 0，`legacyInner` 0）；`css-rules-check --strict` errors 0 / warnings 0（宽泛 `.toolbar input[type]` 迁为 `.xz-field` / `.xz-search-input` 结构类，页面/弹窗专属材质收回到共享 pearl/controls 规则）。移动端 AI 顶栏（≤760px）在 `page-ai.css` 末尾统一为贴紧全局顶栏的整宽轻量吸顶、去内部多余分割线并对齐内容边距，**不改动任何胶囊按钮的材质、圆角、阴影、尺寸与交互**。
+- **第三轮重构（基线 2da1772，归档 `docs/glass/baseline-2da1772.json`）**：
+  - 自习室：恢复讲义时**目录与预测目标章同 tick 并发**（按最终哈希 URL 去重；230ms 模拟下起点差 P75 0ms、恢复可读 P75 487→247ms）；fetch 统一对响应头+正文读取超时/Abort；新增 `sd-content-ready` 匿名遥测（page/attempt/timings/result，无用户内容，不阻塞渲染与同步）；搜索索引拆为 `data/search/<id>.kb.<hash>.json` 与 `.q.<hash>.json`（讲义/题库只取所需，跨类型并行）；状态模板统一 `.study-state`，视觉表面显式 `data-glass`。
+  - 主站：入场预热不再请求固定 `catalog/index.json`，改由 `sync-web-assets` 从自习室内联清单生成 `__XZ_STUDY_CATALOGS` 映射直接暖当前科哈希目录（跳过弱网/save-data/离线，学生跳过管理员 CSS 预取）；SW 可选预缓存 4 并发 + 单项 3.5s 超时/总预算 6.5s；课表只渲染当前 960px 断点可见视图、跨断点补渲染；待办清单改为外层单一 L2 + 平面行；13 个原生弹窗显式 `.dialog-close`；手机 AI 欢迎 4 卡片恢复 2×2；待办搜索为统一胶囊 L1；弹窗胶囊控件内边距统一 16px、空态/占位同色；`ui_confirm/ui_prompt` 统一紧凑布局。
+  - 公共控件：`pearl.css` 统一焦点（L1 focus-within 保留内影 + 蓝环，其余 outline）、无模糊/暗色/减弱动画回退、L4 紧凑菜单；`controls.css` 重写为搜索外壳 L1、独立 `xz-field` L1、首页 AI L1/L3、分段轨道 L1 + slider 唯一 L3、下拉触发 L1(表单)/L3(筛选) + L4 菜单；`slider.js` 重绑先销毁旧实例、每容器最多一枚滑块、destroy 回收。
+  - 后端/同步：`/sync/home` 通知与待办统计并行（60ms 模拟约 123→63ms，口径与 partial 不变）；`sd-host` 合并并行 pull 并 2s 安全复用已验证状态（切号/刷新/离线/dirty/前台恢复强制重验，无修改零 PUT）；本地预览样例 JWT `sub` 与 `/api/status user_id` 统一并校验 Bearer 身份（修复演示登录「无法确认登录账号」），旧无效 token 返回 401。
+  - 指标：10 份 CSS `!important` 2609→2443（≤2609 不允许增长；第三轮建议目标 1505 尚差 938，剩余集中在 style 1743 / page-ai 456 等旧材质桥接，未凑数）；`css-rules-check --strict --baseline docs/glass/baseline-2da1772.json` errors 0 / warnings 0；`measure-v3.cjs` 可重算体积/深比较题块；`gate` errors 0；SW `xiaowu-zhili-v1237`。
 - **拆分脚本**：`tools/split-studydesk.mjs` 的入口模板已同步共享三件套与版本号；禁止对拆分后的源码直接重拆。
 
 ---

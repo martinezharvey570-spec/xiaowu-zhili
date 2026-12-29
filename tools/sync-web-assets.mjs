@@ -56,9 +56,22 @@ function rewriteText(text, map) {
   return s;
 }
 
-// 2) 入口 HTML：回写 ?v= 哈希；index.html 同时写入内联懒加载映射
+// 2) 入口 HTML：回写 ?v= 哈希；index.html 写入内联懒加载映射与自习室当前科哈希目录映射（预热用，无需额外请求汇总清单）
 const lazyMap = {};
 for (const rel of manifest.lazyAssets || []) lazyMap[path.posix.basename(rel)] = urlOf(rel);
+const studyCatalogMap = {};
+try {
+  const deskHtml = fileText('studydesk/index.html');
+  const mm = deskHtml.match(/<script id="sd-boot-manifest"[^>]*>([\s\S]*?)<\/script>/);
+  if (mm) {
+    const boot = JSON.parse(mm[1]);
+    for (const s of boot.subjects || []) {
+      if (s && s.id && typeof s.catalog === 'string' && /^data\/catalog\/assets\/[A-Za-z0-9_.-]+\.json$/.test(s.catalog)) {
+        studyCatalogMap[s.id] = '/studydesk/' + s.catalog;
+      }
+    }
+  }
+} catch (err) {}
 for (const entry of manifest.entries) {
   const raw = fileText(entry);
   const eol = eolOf(raw);
@@ -68,6 +81,10 @@ for (const entry of manifest.entries) {
     if (!blockRe.test(next)) throw new Error(entry + ' 缺少 @xz-lazy-assets 映射占位');
     const json = JSON.stringify(lazyMap).replace(/<\//g, '<\\/');
     next = next.replace(blockRe, (m, a, b) => a + 'window.__XZ_LAZY_ASSETS = ' + json + ';' + b);
+    const studyRe = /(\/\* @xz-study-catalogs:start \*\/)[\s\S]*?(\/\* @xz-study-catalogs:end \*\/)/;
+    if (!studyRe.test(next)) throw new Error(entry + ' 缺少 @xz-study-catalogs 映射占位');
+    const studyJson = JSON.stringify(studyCatalogMap).replace(/<\//g, '<\\/');
+    next = next.replace(studyRe, (m, a, b) => a + 'window.__XZ_STUDY_CATALOGS = ' + studyJson + ';' + b);
   }
   if (next !== raw.replace(/\r\n/g, '\n')) outputs.set(entry, next.replace(/\n/g, eol));
 }

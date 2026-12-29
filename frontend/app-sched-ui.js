@@ -247,15 +247,15 @@
             </label>
             <label class="sched-ai-ed-field">
               <span>星期</span>
-              <select data-ed-k="day">${dayOpts(c.day)}</select>
+              <select data-ed-k="day" data-xz-purpose="form">${dayOpts(c.day)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>开始节</span>
-              <select data-ed-k="start">${periodOpts(c.start)}</select>
+              <select data-ed-k="start" data-xz-purpose="form">${periodOpts(c.start)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>结束节</span>
-              <select data-ed-k="end">${periodOpts(c.end)}</select>
+              <select data-ed-k="end" data-xz-purpose="form">${periodOpts(c.end)}</select>
             </label>
             <label class="sched-ai-ed-field">
               <span>周次</span>
@@ -271,7 +271,7 @@
             </label>
             <label class="sched-ai-ed-field">
               <span>类型</span>
-              <select data-ed-k="type">${typeOpts(c.type)}</select>
+              <select data-ed-k="type" data-xz-purpose="form">${typeOpts(c.type)}</select>
             </label>
           </div>
           <div class="sched-ai-ed-actions">

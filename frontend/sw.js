@@ -1,15 +1,15 @@
-const CACHE_NAME = "xiaowu-zhili-v1234";
+const CACHE_NAME = "xiaowu-zhili-v1237";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
-  "/pearl.css?v=1b363cd3",
-  "/controls.css?v=bf6d90eb",
-  "/slider.js?v=22f4d107",
-  "/style.css?v=5315bd21",
-  "/page-misc.css?v=f95f14da",
-  "/app.js?v=e42fb00a",
+  "/pearl.css?v=95532fe4",
+  "/controls.css?v=5aa8bbf4",
+  "/slider.js?v=f90a7248",
+  "/style.css?v=d4c2f7fe",
+  "/page-misc.css?v=0fbaba5a",
+  "/app.js?v=40b6eab6",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=b8481482",
   "/manifest.json"
@@ -18,17 +18,17 @@ const OPTIONAL_ASSETS = [
   "/icon-192.png",
   "/icon-512.png",
   "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=348f5e79",
-  "/studydesk/sd-theme-bridge.css?v=3815cd66",
-  "/studydesk/sd-app.js?v=4189e9c0",
-  "/studydesk/sd-host.js?v=a2aa5530",
+  "/studydesk/sd-core.css?v=66c7bea1",
+  "/studydesk/sd-theme-bridge.css?v=6b95ccf6",
+  "/studydesk/sd-app.js?v=da8c28b4",
+  "/studydesk/sd-host.js?v=a56f315a",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
   "/app-schools.js?v=322c17b0",
   "/app-tools.js?v=a96aa1bb",
-  "/app-sched-ui.js?v=490ef152",
-  "/page-ai.css?v=596bace1",
-  "/page-knowledge.css?v=2f0fa5a0",
+  "/app-sched-ui.js?v=190987a5",
+  "/page-ai.css?v=03cbd179",
+  "/page-knowledge.css?v=7f64f29b",
   "/page-schedule.css?v=e734320d",
   "/page-admin.css?v=d19366c9"
 ];
@@ -46,7 +46,7 @@ function isImmutableUrl(url) {
     || /^\/studydesk\/data\/subjects\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.js$/.test(url.pathname)
     || /^\/studydesk\/data\/catalog\/assets\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
     || /^\/studydesk\/data\/kb\/[A-Za-z0-9_]+\.[A-Za-z0-9_-]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
-    || /^\/studydesk\/data\/search\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
+    || /^\/studydesk\/data\/search\/[A-Za-z0-9_]+(?:\.[A-Za-z0-9_-]+)?\.[0-9a-f]{8}\.json$/.test(url.pathname)
     || /^\/studydesk\/data\/questions\/[A-Za-z0-9_]+\.[A-Za-z0-9_-]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
 }
 async function matchAnyCache(req) {
@@ -115,17 +115,27 @@ function cacheInBackground(e, key, resp) {
 }
 
 const PRECACHE_OPTIONAL_CONCURRENCY = 4;
-/* 可选预缓存：最多 4 个并发，逐个校验 basic/ok 并写入；单项失败（网络/非 2xx/配额）只跳过该项 */
+const PRECACHE_OPTIONAL_TIMEOUT_MS = 3500;
+const PRECACHE_OPTIONAL_BUDGET_MS = 6500;
+/* 可选预缓存：最多 4 个并发，单项超时/总体预算到即停止，校验 basic/ok 后写入；失败只跳过该项，不拖住新版接管 */
 async function precacheOptional(cache, urls) {
+  const deadline = Date.now() + PRECACHE_OPTIONAL_BUDGET_MS;
   let next = 0;
   const worker = async () => {
     while (next < urls.length) {
+      if (Date.now() >= deadline) return;
       const url = urls[next++];
+      const ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (err) {} }, PRECACHE_OPTIONAL_TIMEOUT_MS) : null;
       try {
-        const resp = await fetch(url);
+        const resp = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (Date.now() >= deadline) continue;
         if (!isCacheableResponse(resp)) continue;
         await cache.put(url, resp);
-      } catch (err) {}
+      } catch (err) {
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
   };
   const n = Math.min(PRECACHE_OPTIONAL_CONCURRENCY, urls.length);

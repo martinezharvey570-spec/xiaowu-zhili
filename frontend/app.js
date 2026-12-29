@@ -885,7 +885,10 @@ const homeAiInputEl = $("homeAiInput");
 const homeAiSendBtnEl = $("homeAiSendBtn");
 const syncHomeAiBtn = () => {
   if (!homeAiInputEl || !homeAiSendBtnEl) return;
-  homeAiSendBtnEl.classList.toggle("is-idle", !homeAiInputEl.value.trim());
+  const idle = !homeAiInputEl.value.trim();
+  homeAiSendBtnEl.classList.toggle("is-idle", idle);
+  if (idle) homeAiSendBtnEl.removeAttribute("data-tone");
+  else homeAiSendBtnEl.dataset.tone = "primary";
 };
 homeAiInputEl?.addEventListener("input", syncHomeAiBtn);
 homeAiFormEl?.addEventListener("submit", e => {
@@ -1249,7 +1252,10 @@ let __pageCssPrefetchStarted = false;
 function prefetch_page_css_lazy() {
   if (__pageCssPrefetchStarted) return;
   __pageCssPrefetchStarted = true;
-  const pages = [...new Set(Object.values(PAGE_CSS_FILES))].map(href => Object.keys(PAGE_CSS_FILES).find(pg => PAGE_CSS_FILES[pg] === href));
+  const isAdmin = typeof me !== "undefined" && me && me.role === "admin";
+  const pages = [...new Set(Object.values(PAGE_CSS_FILES))]
+    .map(href => Object.keys(PAGE_CSS_FILES).find(pg => PAGE_CSS_FILES[pg] === href))
+    .filter(pg => pg && (isAdmin || (pg !== "users" && pg !== "analytics")));
   let idx = 0;
   const step = () => {
     if (idx >= pages.length) return;
@@ -1835,7 +1841,7 @@ function render_tasks() {
   $("taskList").innerHTML =
     list
       .map(
-        t => `<div class="taskrow ${t.status === "completed" ? "done" : ""}">
+        t => `<div class="taskrow task-item ${t.status === "completed" ? "done" : ""}">
           <input type="checkbox" data-task="${t.id}" ${t.status === "completed" ? "checked" : ""}>
           <div class="tasktext">
             <b data-edit-task="${t.id}" title="点击修改待办内容">${esc(t.title)}</b>
@@ -4816,7 +4822,7 @@ async function load_users() {
               <small>用户名：${esc(u.username)} · 注册：${date(u.created_at)}</small>
             </div>
             <div class="user-row-ops">
-              <select data-role="${u.id}" ${u.id === me.id ? "disabled" : ""}>
+              <select data-role="${u.id}" data-xz-purpose="form" ${u.id === me.id ? "disabled" : ""}>
                 <option value="student" ${u.role === "student" ? "selected" : ""}>学生</option>
                 <option value="admin" ${u.role === "admin" ? "selected" : ""}>管理员</option>
               </select>
@@ -5388,30 +5394,46 @@ function sync_xz_select(sel) {
   const curOpt = sel.options[sel.selectedIndex] || sel.options[0];
   if (label && curOpt) label.textContent = curOpt.textContent;
   wrap.querySelectorAll(".xz-select-opt").forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.val === sel.value);
+    const on = btn.dataset.val === sel.value;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-selected", on ? "true" : "false");
     const chk = btn.querySelector(".xz-select-check");
-    if (chk) chk.style.visibility = btn.dataset.val === sel.value ? "visible" : "hidden";
+    if (chk) chk.style.visibility = on ? "visible" : "hidden";
   });
 }
 
-function enhance_selects(root = document) {
+function close_xz_selects(except) {
+  document.querySelectorAll(".xz-select.open").forEach(o => {
+    if (except && o === except) return;
+    o.classList.remove("open");
+    o.querySelector(".xz-select-trigger")?.setAttribute("aria-expanded", "false");
+  });
+}
+
+function enhance_selects(root = document, opts = {}) {
   if (!root) return;
   root.querySelectorAll("select:not(.hide):not(.xz-native-select-hidden)").forEach(sel => {
+    const purpose = sel.dataset.xzPurpose === "filter" ? "filter" : "form";
     sel.classList.add("xz-native-select-hidden");
     const wrap = document.createElement("div");
-    wrap.className = "xz-select" + (sel.closest(".twocol, form") ? " is-full" : "");
+    wrap.className = "xz-select" + (sel.closest(".twocol, form") ? " is-full" : "") + (purpose === "filter" ? " is-filter" : " is-form");
     const trigger = document.createElement("button");
     trigger.type = "button";
     trigger.className = "xz-select-trigger";
+    trigger.dataset.glass = purpose === "filter" ? "3" : "1";
+    trigger.setAttribute("aria-haspopup", "listbox");
+    trigger.setAttribute("aria-expanded", "false");
     trigger.disabled = sel.disabled;
     trigger.innerHTML = `<span class="xz-select-val"></span><svg class="xz-select-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
 
     const menu = document.createElement("div");
-    menu.className = "xz-select-menu";
+    menu.className = "xz-select-menu is-menu";
+    menu.dataset.glass = "4";
+    menu.setAttribute("role", "listbox");
 
     const rebuildOptions = () => {
       menu.innerHTML = [...sel.options].map(opt =>
-        `<button type="button" class="xz-select-opt" data-val="${esc(opt.value)}"><span>${esc(opt.textContent)}</span><svg class="xz-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 9.5 17 19 7.5"/></svg></button>`
+        `<button type="button" class="xz-select-opt" role="option" data-val="${esc(opt.value)}"><span>${esc(opt.textContent)}</span><svg class="xz-select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 9.5 17 19 7.5"/></svg></button>`
       ).join("");
       menu.querySelectorAll(".xz-select-opt").forEach(optBtn => {
         optBtn.onclick = e => {
@@ -5419,6 +5441,7 @@ function enhance_selects(root = document) {
           sel.value = optBtn.dataset.val;
           sync_xz_select(sel);
           wrap.classList.remove("open");
+          trigger.setAttribute("aria-expanded", "false");
           sel.dispatchEvent(new Event("change", { bubbles: true }));
         };
       });
@@ -5428,7 +5451,8 @@ function enhance_selects(root = document) {
     trigger.onclick = e => {
       e.stopPropagation();
       const willOpen = !wrap.classList.contains("open");
-      document.querySelectorAll(".xz-select.open").forEach(o => o.classList.remove("open"));
+      close_xz_selects(wrap);
+      trigger.setAttribute("aria-expanded", "false");
       if (willOpen) {
         const rect = trigger.getBoundingClientRect();
         const above = rect.top - (document.querySelector("main > header")?.getBoundingClientRect().bottom || 0) - 10;
@@ -5437,6 +5461,7 @@ function enhance_selects(root = document) {
         wrap.classList.toggle("drop-up", up);
         menu.style.setProperty("max-height", Math.max(44, Math.min(270, up ? above : below)) + "px", "important");
         wrap.classList.add("open");
+        trigger.setAttribute("aria-expanded", "true");
       }
     };
 
@@ -5447,12 +5472,11 @@ function enhance_selects(root = document) {
     rebuildOptions();
 
     sel.addEventListener("change", () => sync_xz_select(sel));
+    if (opts && opts.focus) trigger.focus();
   });
 }
 
-document.addEventListener("click", () => {
-  document.querySelectorAll(".xz-select.open").forEach(o => o.classList.remove("open"));
-});
+document.addEventListener("click", () => close_xz_selects());
 
 enhance_selects(document);
 
@@ -6512,11 +6536,23 @@ function render_schedule_all() {
     __lazyDirty.homeStrip = true;
   }
   if (cur_page !== "schedule") return;
-  render_schedule_desktop(now);
-  render_schedule_mobile(now);
+  /* 只渲染当前布局断点可见的课表视图（CSS 断点 960px），另一视图标记待更新，跨断点时补渲染 */
+  const mobileView = window.innerWidth <= 960;
+  if (mobileView) { render_schedule_mobile(now); __lazyDirty.schedMob = false; __lazyDirty.schedDesk = true; }
+  else { render_schedule_desktop(now); __lazyDirty.schedDesk = false; __lazyDirty.schedMob = true; }
   const manageVisible = !$("schedDeskViewManage")?.classList.contains("hide") || !$("schedMobViewManage")?.classList.contains("hide");
   if (manageVisible) render_schedule_manage();
 }
+(function bind_schedule_breakpoint() {
+  let lastMobile = window.innerWidth <= 960;
+  const syncView = () => {
+    const nowMobile = window.innerWidth <= 960;
+    if (nowMobile === lastMobile) return;
+    lastMobile = nowMobile;
+    if (cur_page === "schedule") render_schedule_all();
+  };
+  window.addEventListener("resize", syncView, { passive: true });
+})();
 
 function open_schedule_course_dlg(idx, prefill) {
   schedState.editingIdx = typeof idx === "number" ? idx : -1;
@@ -7295,6 +7331,20 @@ window.extract_docx_for_ai = (...a) => ensure_sched_ui().then(() => window.extra
   };
 
   $("globalSearchBtn")?.addEventListener("click", openSpotlight);
+  /* 顶栏全局搜索：宽屏展开式 L1，窄屏收起为 L3 圆钮（仅切换标记，不复制按钮） */
+  (function syncGlobalSearchBtnLevel() {
+    const gsb = $("globalSearchBtn");
+    if (!gsb) return;
+    const mq = window.matchMedia ? window.matchMedia("(max-width: 760px)") : null;
+    const apply = () => {
+      const compact = !!(mq && mq.matches);
+      gsb.dataset.glass = compact ? "3" : "1";
+      gsb.classList.toggle("is-icon", compact);
+    };
+    apply();
+    if (mq && mq.addEventListener) mq.addEventListener("change", apply);
+    else if (mq && mq.addListener) mq.addListener(apply);
+  })();
   $("closeGlobalSearchDlg")?.addEventListener("click", () => dlg?.close());
   dlg?.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
@@ -8853,7 +8903,22 @@ function study_toggle_fullscreen() {
 window.addEventListener("message", ev => {
   const d = ev && ev.data;
   if (!d || typeof d !== "object" || d.source !== "studydesk") return;
-  if (d.type === "sd-progress") {
+  if (d.type === "sd-content-ready") {
+    /* 第三轮内容就绪遥测：只记录页面类型/匿名序号/耗时/结果，不含用户、题干、笔记或搜索内容；不阻塞渲染与同步 */
+    try {
+      const rec = {
+        page: String(d.page || "").slice(0, 16),
+        attempt: (d.attemptId !== undefined ? d.attemptId : (d.attempt !== undefined ? d.attempt : d.seq)),
+        result: String(d.result || "ok").slice(0, 24),
+        timings: (d.timings && typeof d.timings === "object") ? d.timings : {},
+        at: Math.round(performance.now())
+      };
+      const log = (window.__studyContentReadyLog || (window.__studyContentReadyLog = []));
+      log.push(rec);
+      if (log.length > 60) log.splice(0, log.length - 60);
+      if (window.console && console.debug) console.debug("[study-v3] content-ready", rec);
+    } catch (e) {}
+  } else if (d.type === "sd-progress") {
     study_progress_text = typeof d.label === "string" && d.label ? d.label : "";
     if (study_progress_text && !study_ready && !study_fatal) study_loading_text(study_progress_text);
   } else if (d.type === "sd-ready") {
@@ -9072,6 +9137,10 @@ function study_prewarm() {
   let skip = false;
   try {
     if (navigator.connection && navigator.connection.saveData) skip = true;
+    if (!skip && navigator.connection) {
+      const et = String(navigator.connection.effectiveType || "");
+      if (et === "slow-2g" || et === "2g") skip = true;
+    }
     if (!skip && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-data: reduce)").matches) skip = true;
   } catch (e) {}
   if (skip) { study_prewarm_state = -1; return; }
@@ -9088,8 +9157,17 @@ function study_prewarm() {
       if (p && typeof p.catch === "function") p.catch(() => {});
     } catch (e) {}
   };
+  /* 入口已知映射：按本地保存/默认学科直接暖最终哈希目录；不再预热固定 catalog/index.json（与启动实际请求不一致） */
+  const map = (window.__XZ_STUDY_CATALOGS && typeof window.__XZ_STUDY_CATALOGS === "object") ? window.__XZ_STUDY_CATALOGS : {};
+  let sid = "";
+  try {
+    const raw = localStorage.getItem("studydesk_screen_v2");
+    if (raw) { const saved = JSON.parse(raw); sid = saved && saved.ui && saved.ui.subjectId || ""; }
+    if (!sid) sid = localStorage.getItem("sd_subject") || "";
+  } catch (e) {}
+  if (!sid || !map[sid]) sid = map.phys_c2 ? "phys_c2" : (Object.keys(map)[0] || "");
   warm("studydesk/");
-  warm("studydesk/data/catalog/index.json");
+  if (sid && map[sid]) warm(map[sid]);
 }
 (function bind_study_prewarm() {
   const targets = document.querySelectorAll('[data-page="study"], [data-goto="study"]');

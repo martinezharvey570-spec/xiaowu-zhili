@@ -68,31 +68,6 @@ body.on-ai-page .ask #askSubmitBtn.is-idle { border: 0; }
   -webkit-appearance: none;
   appearance: none;
 }
-#schoolDialog .school-search-wrap input:focus {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  padding: 10px 4px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
-}
-#schoolDialog .school-search-wrap input:focus-visible {
-  border: 0 !important;
-  outline: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-radius: 0 !important;
-  padding: 10px 4px !important;
-  flex: 1 !important;
-  min-width: 0 !important;
-  width: 100% !important;
-  -webkit-appearance: none !important;
-  appearance: none !important;
-}
 body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai a {
   color: #175cd3 !important;
   text-decoration: underline;
@@ -669,7 +644,7 @@ body.on-ai-page #messages .bubble-wrap.msg-ai > .bubble.msg-ai tbody tr:last-chi
   font-size: 12.5px !important;
   font-weight: 600 !important;
 }
-#aiOptionsBar .ai-seg .ai-seg-btn.active { color: #ffffff; }
+
 #askForm.ask { position: relative; }
 #askForm.ask #aiSlashMenu .ai-slash-item {
   width: 100% !important;
