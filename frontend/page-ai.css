@@ -932,12 +932,12 @@ body.on-ai-page #askForm .ask-input-wrap { align-items: stretch; }
   }
 
   body.on-ai-page #aiPage #aiHeaderGroup #aiOptionsBar.open {
-    display: flex !important;
-    padding: 4px 0 9px !important;
-    gap: 8px !important;
-    border-bottom: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    display: flex;
+    padding: 4px 0 9px;
+    gap: 8px;
+    border-bottom: 0;
+    background: transparent;
+    box-shadow: none;
   }
   /* 高校选择仅贴右对齐，不改胶囊本身 */
   #aiHeaderGroup #aiOptionsBar .ai-seg-group:has(#aiSchoolBtn) {
@@ -949,109 +949,116 @@ body.on-ai-page #askForm .ask-input-wrap { align-items: stretch; }
   /* 热门提问条与顶栏内容左右对齐（16px），弱化边界；内部按钮/标签外观不变 */
   body.on-ai-page #aiPage .suggestions-bar {
     margin-inline: -14px;
-    padding: 6px 16px !important;
-    border-bottom: 1px solid rgba(15, 23, 42, 0.055) !important;
-    background: transparent !important;
+    padding: 6px 16px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.055);
+    background: transparent;
   }
 }
 
 /* ---- 手机 AI 参数/学校面板开关（toggleAiConfig）与原版细长条欢迎卡片 ---- */
 @media (max-width: 760px) {
-  #aiPage #aiHeaderGroup #aiOptionsBar:not(.open) {
-    display: none !important;
+  body.on-ai-page #aiPage #aiHeaderGroup #aiOptionsBar:not(.open) {
+    display: none;
   }
-  #aiPage #toggleAiConfig.added {
-    background: var(--pearl-primary-bg) !important;
-    color: #ffffff !important;
+  body.on-ai-page #aiPage #toggleAiConfig.added {
+    background: var(--pearl-primary-bg);
+    color: #ffffff;
   }
 
-  /* 原版细长条 2×2 欢迎卡：裸彩色小图标 + 紧凑双行文字（约 44px 高，10px 副标题完整单行不折行） */
-  body.on-ai-page #messages .welcome-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 7px !important;
-    width: 100% !important;
-    margin: 0 0 9px !important;
-    align-items: stretch !important;
+  /* 原版细长条 2×2 欢迎卡：裸彩色小图标 + 紧凑双行文字（常规屏单行省略防裁切，≤385px 允许自然折行） */
+  html body.on-ai-page #messages .welcome-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+    margin: 0 0 9px;
+    align-items: stretch;
   }
-  body.on-ai-page #messages .welcome-grid > .welcome-item,
-  body.on-ai-page #messages .welcome-item {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    justify-content: flex-start !important;
-    height: 44px !important;
-    min-height: 44px !important;
-    max-height: 44px !important;
-    box-sizing: border-box !important;
-    padding: 5px 9px !important;
-    gap: 7px !important;
-    border-radius: 12px !important;
-    border: 1px solid rgba(15, 23, 42, 0.06) !important;
-    background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(243, 247, 253, 0.82) 100%) !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
-    transform: none !important;
-    overflow: hidden !important;
-    cursor: pointer !important;
+  html body.on-ai-page #messages .welcome-grid > .welcome-item,
+  html body.on-ai-page #messages .welcome-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    height: auto;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 6px 9px;
+    gap: 7px;
+    border-radius: 12px;
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(243, 247, 253, 0.82) 100%);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    transform: none;
+    overflow: hidden;
+    cursor: pointer;
   }
   html.dark body.on-ai-page #messages .welcome-item {
-    background: linear-gradient(155deg, rgba(30, 41, 59, 0.84) 0%, rgba(15, 23, 42, 0.76) 100%) !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-    box-shadow: none !important;
+    background: linear-gradient(155deg, rgba(30, 41, 59, 0.84) 0%, rgba(15, 23, 42, 0.76) 100%);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: none;
   }
-  body.on-ai-page #messages .welcome-item:hover {
-    transform: none !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+  html body.on-ai-page #messages .welcome-item:hover {
+    transform: none;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
   }
-  /* 裸彩色小图标（无方块底色，恢复原版清秀感） */
-  body.on-ai-page #messages .welcome-item > span,
-  body.on-ai-page #messages .welcome-item:nth-child(n) > span {
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    flex: 0 0 17px !important;
+  /* 裸彩色小图标（无方块底色，恢复原版清秀感；覆盖 style.css:12934 仅保留 3 处必要尺寸强制） */
+  html body.on-ai-page #messages .welcome-item > span,
+  html body.on-ai-page #messages .welcome-item:nth-child(n) > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex: 0 0 17px;
     width: 17px !important;
     height: 17px !important;
     min-width: 17px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
-  body.on-ai-page #messages .welcome-item:nth-child(1) > span { color: #2563eb !important; }
-  body.on-ai-page #messages .welcome-item:nth-child(2) > span { color: #10b981 !important; }
-  body.on-ai-page #messages .welcome-item:nth-child(3) > span { color: #8b5cf6 !important; }
-  body.on-ai-page #messages .welcome-item:nth-child(4) > span { color: #f59e0b !important; }
-  body.on-ai-page #messages .welcome-item > span .ico { width: 17px !important; height: 17px !important; }
-  body.on-ai-page #messages .welcome-item > div {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    gap: 1px !important;
+  html body.on-ai-page #messages .welcome-item:nth-child(1) > span { color: #2563eb; }
+  html body.on-ai-page #messages .welcome-item:nth-child(2) > span { color: #10b981; }
+  html body.on-ai-page #messages .welcome-item:nth-child(3) > span { color: #8b5cf6; }
+  html body.on-ai-page #messages .welcome-item:nth-child(4) > span { color: #f59e0b; }
+  html body.on-ai-page #messages .welcome-item > span .ico { width: 17px; height: 17px; }
+  html body.on-ai-page #messages .welcome-item > div {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
   }
-  body.on-ai-page #messages .welcome-item b {
-    display: block !important;
-    font-size: 12px !important;
-    font-weight: 700 !important;
-    line-height: 1.25 !important;
-    color: var(--ink) !important;
-    white-space: nowrap !important;
-    overflow: visible !important;
+  html body.on-ai-page #messages .welcome-item b {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  body.on-ai-page #messages .welcome-item small {
-    display: block !important;
-    font-size: 10px !important;
-    letter-spacing: -0.01em !important;
-    line-height: 1.25 !important;
-    color: var(--muted) !important;
-    white-space: nowrap !important;
-    overflow: visible !important;
-    text-overflow: clip !important;
-    overflow-wrap: normal !important;
-    word-break: keep-all !important;
+  html body.on-ai-page #messages .welcome-item small {
+    display: block;
+    font-size: 10px;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 385px) {
+  html body.on-ai-page #messages .welcome-item small {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
   }
 }

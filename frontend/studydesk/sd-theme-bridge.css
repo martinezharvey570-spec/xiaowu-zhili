@@ -512,19 +512,19 @@ html.sd-embedded body.is-global main.main-stage { max-width: var(--doc-max); pad
 
 /* 浮层：宿主在打开时切到视口模式，这里只保证定位基准正确 */
 /* 统一提示胶囊：与主站白底蓝字胶囊一致，不再用反白黑底块 */
-.toast, html.sd-embedded .toast {
-  background: var(--pearl-l3-bg) !important;
-  color: var(--accent) !important;
-  border: 0 !important;
-  border-radius: 999px !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+html body .toast, html.sd-embedded body .toast {
+  background: var(--pearl-l3-bg);
+  color: var(--accent);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--pearl-l3-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
-[data-theme="dark"] .toast {
-  background: var(--pearl-l3-bg) !important;
-  color: #93c5fd !important;
-  box-shadow: var(--pearl-l3-shadow) !important;
+html[data-theme="dark"] body .toast, html.sd-embedded[data-theme="dark"] body .toast {
+  background: var(--pearl-l3-bg);
+  color: #93c5fd;
+  box-shadow: var(--pearl-l3-shadow);
 }
 html.sd-embedded .toast { top: 14px; }
 

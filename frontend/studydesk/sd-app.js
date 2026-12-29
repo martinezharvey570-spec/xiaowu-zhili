@@ -4066,10 +4066,13 @@ function buildPracticeResultHtml(d) {
       <button class="pill-btn" onclick="closePracticeResult()">返回列表</button>
     </div>`;
 }
+let __practiceResultSeq = 0;
 function openPracticeResult() {
   if (!canUsePracticeResult()) return;
   if (!currentFiltered.length) { showToast('当前列表暂无题目，无法结算'); return; }
   const sid = state.subjectId;
+  const viewSnap = state.view;
+  const seq = ++__practiceResultSeq;
   const data = computePracticeResult();
   const showResult = () => {
     window.__practiceWrongIds = data.wrongIds.slice();
@@ -4080,11 +4083,11 @@ function openPracticeResult() {
   if (wrongBlocks.length && __subjectManifest) {
     showToast('正在加载错题详情…');
     loadQuestionBlocks(sid, wrongBlocks).then(() => {
-      if (state.subjectId !== sid) return;
+      if (seq !== __practiceResultSeq || state.subjectId !== sid || state.view !== viewSnap || !canUsePracticeResult()) return;
       data.wrongItems.forEach(w => { w.q = __resolveQuestionObj(curSubject(), w.q); });
       showResult();
     }, () => {
-      if (state.subjectId !== sid) return;
+      if (seq !== __practiceResultSeq || state.subjectId !== sid || state.view !== viewSnap || !canUsePracticeResult()) return;
       showResult();
     });
     return;

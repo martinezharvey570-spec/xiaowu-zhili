@@ -6848,7 +6848,7 @@ html.dark body::before {
 .stats article span, .stats.stats-4 article span, .quick .ico-wrap, .hero-list p .ico, .msg-avatar, .aiicon, .dialoghead button, dialog .dialoghead button, #docDialog #docOutlineToggle, #docDialog .doc-icon-btn, .icon-btn, .clear-btn, .ask button, #sendBtn, .ask-thumb-remove, .sched-step-btn {
   border-radius: 50% !important;
 }
-dialog:not(#docDialog) .actions button, .due-tag, .src-read-btn, .src-badge, .nav-badge, #knowledgeGrid .knowledge-card .tag, #docDialog .doc-dialog-badges .tag, #knowledgePills .pill, .ask-file-chip, .ask-attach-opt, .bubble-tools button, .notice-actions .ai-btn, .notice-actions .outline, .notice-actions .danger, .school-custom-action button {
+dialog:not(#docDialog) .actions button, .due-tag, .src-read-btn, .src-badge, .nav-badge, #knowledgeGrid .knowledge-card .tag, #docDialog .doc-dialog-badges .tag, #knowledgePills .pill-btn, .ask-file-chip, .ask-attach-opt, .bubble-tools button, .notice-actions .ai-btn, .notice-actions .outline, .notice-actions .danger, .school-custom-action button {
   border-radius: 999px !important;
 }
 .ask-thumb-item, .md-table-wrap, .doc-paper .doc-table { border-radius: 18px !important; }
@@ -13480,7 +13480,7 @@ body .xz-select.open.drop-up .xz-select-menu { top: auto !important; bottom: cal
   }
   #aiHeaderGroup #aiMobileStatus.ready { display: none; }
   body.on-ai-page #aiPage #aiHeaderGroup .chat-topbar { padding: 7px 4px !important; }
-  body.on-ai-page #messages .welcome-item small { white-space: normal !important; overflow-wrap: anywhere; }
+  body.on-ai-page #messages .welcome-item small { white-space: normal; overflow-wrap: anywhere; }
   main > header .header-titles small {
     display: block;
     white-space: nowrap;

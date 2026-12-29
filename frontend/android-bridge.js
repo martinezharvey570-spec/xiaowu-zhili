@@ -331,17 +331,13 @@
       + ".app-ptr-bar svg{width:20px;height:20px;display:block;color:var(--blue,#155eef);transition:transform .1s linear;}"
       + ".app-ptr-bar.is-spinning svg{animation:xzPtrSpin .75s linear infinite;}"
       + "@keyframes xzPtrSpin{to{transform:rotate(360deg);}}"
-      + ".toast{top:auto !important;bottom:calc(28px + env(safe-area-inset-bottom,0px)) !important;left:50% !important;transform:translate(-50%,16px) scale(.96) !important;background:#ffffff !important;color:#0f172a !important;border:1px solid #e2e8f0 !important;border-radius:999px !important;padding:9px 16px !important;font-size:13.5px !important;font-weight:500 !important;line-height:1.4 !important;box-shadow:0 8px 28px rgba(15,23,42,.12) !important;display:inline-flex !important;align-items:center !important;gap:8px !important;max-width:min(360px,calc(100vw - 32px)) !important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);}"
-      + ".toast.show{transform:translate(-50%,0) scale(1) !important;}"
-      + "html.dark .toast{background:#1e293b !important;color:#f8fafc !important;border-color:#334155 !important;box-shadow:0 10px 28px rgba(0,0,0,.38) !important;}"
       + ".toast-ico{width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:11px;font-weight:700;}"
       + ".toast-ico.ok{background:#dcfce7;color:#15803d;}"
       + ".toast-ico.warn{background:#fee2e2;color:#dc2626;}"
       + ".toast-ico.info{background:#dbeafe;color:#1d4ed8;}"
       + "html.dark .toast-ico.ok{background:rgba(34,197,94,.18);color:#4ade80;}"
       + "html.dark .toast-ico.warn{background:rgba(239,68,68,.18);color:#f87171;}"
-      + "html.dark .toast-ico.info{background:rgba(59,130,246,.2);color:#60a5fa;}"
-      + "@media (max-width:760px){.toast{bottom:calc(76px + env(safe-area-inset-bottom,0px)) !important;}body.on-ai-page .toast{bottom:calc(132px + env(safe-area-inset-bottom,0px)) !important;}}";
+      + "html.dark .toast-ico.info{background:rgba(59,130,246,.2);color:#60a5fa;}";
     (document.head || document.documentElement).appendChild(st);
   })();
 })();

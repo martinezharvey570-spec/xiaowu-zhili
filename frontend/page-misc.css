@@ -100,30 +100,30 @@ html.dark #recent .notice-ai-link:hover {
 #studyPage .pagehead .notice-actions { gap: 8px; }
 #studyPage .pagehead .outline { display: inline-flex; align-items: center; gap: 5px; }
 
-.study-font-seg {
-  display: inline-flex !important;
-  align-items: center !important;
-  flex: 0 0 auto !important;
-  gap: 2px !important;
-  padding: 3px !important;
-  height: 34px !important;
-  box-sizing: border-box !important;
-  border-radius: 999px !important;
+#studyPage .study-font-seg {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 3px;
+  height: 34px;
+  box-sizing: border-box;
+  border-radius: 999px;
 }
 #studyPage .study-font-seg > button {
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 0 10px !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  line-height: normal !important;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: normal;
 }
 #studyPage .study-more-font-row {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 10px !important;
-  padding: 6px 8px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
 }
 #studyPage .study-more-font-lbl { font-size: 13px; color: var(--ink); white-space: nowrap; }
 

@@ -1303,6 +1303,7 @@
       canResult: canResult,
       studyMode: st.studyMode || "quiz",
       kbExpandMode: st.kbExpandMode || "compact",
+      size: st.size || "md",
       search: kbSide ? (st.kbSearchKw || "") : (st.searchKw || ""),
       searchKind: kbSide ? "kb" : "bank",
       totalQuestions: totalQuestions,
@@ -1534,6 +1535,9 @@
       cfg.apiBase = d.apiBase || "/api";
       cfg.enabled = !!cfg.token;
       if (typeof d.dark === "boolean") applyTheme(d.dark);
+      if ((d.size === "sm" || d.size === "md" || d.size === "lg") && typeof window.setPref === "function") {
+        try { if (!window.state || window.state.size !== d.size) window.setPref("size", d.size); } catch (e) {}
+      }
       hookSaveRecords();
       hookApp();
       stateReady = true;

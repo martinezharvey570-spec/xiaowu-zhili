@@ -629,6 +629,13 @@ function handle_session_expired(manual = false) {
   ++sessionEpoch;
   window.dispatchEvent(new Event("xz-session-end"));
   window.close_ai_studio?.();
+  if (typeof study_post === "function") study_post({ type: "xz-logout" });
+  if (typeof study_set_viewport === "function") study_set_viewport(false);
+  if (typeof study_close_more === "function") study_close_more();
+  const sp = $("studyPage");
+  if (sp) sp.classList.remove("is-fullscreen");
+  document.documentElement.classList.remove("study-lock");
+  document.body.style.overflow = "";
   document.querySelectorAll("dialog[open]").forEach(d => d.close());
   closeFloatingMenus();
   if (typeof ai_abort_handler === "function") ai_abort_handler();
@@ -846,9 +853,7 @@ document.addEventListener("click", e => {
 
 const set_ai_config_open = (is_open) => {
   const bar = $("aiOptionsBar");
-  const sug = document.querySelector("#aiPage .suggestions-bar");
   bar?.classList.toggle("open", is_open);
-  // 参数行与下方热门提问功能行一起收放
   $("toggleAiConfig")?.classList.toggle("added", is_open);
   $("toggleAiConfig")?.setAttribute("aria-expanded", String(is_open));
   if (is_open) {
@@ -856,12 +861,6 @@ const set_ai_config_open = (is_open) => {
     setTimeout(() => window.sync_nav_sliders?.(), 60);
   }
 };
-$("toggleAiConfig")?.addEventListener("click", (e) => {
-  e.stopPropagation();
-  if (window.innerWidth >= 761) return;
-  const is_open = !($("aiOptionsBar")?.classList.contains("open"));
-  set_ai_config_open(is_open);
-});
 window.__set_ai_config_open = set_ai_config_open;
 
 document.querySelectorAll(".nav, .tab-item").forEach(b => {
@@ -1084,6 +1083,7 @@ let last_toolbox_page = "parser";
 function closeFloatingMenus() {
   $("chatSessionsPop")?.classList.add("hide");
   $("chatHistoryBtn")?.setAttribute("aria-expanded","false");
+  if (typeof study_close_more === "function") study_close_more();
   if (typeof close_xz_selects === "function") close_xz_selects(); else document.querySelectorAll(".xz-select.open").forEach(el => { el.classList.remove("open"); el.querySelector(".xz-select-trigger")?.setAttribute("aria-expanded", "false"); });
 }
 let _histNav = false;   // popstate 触发的导航不回写历史
@@ -1161,7 +1161,8 @@ function go(p) {
   if (typeof window.close_all_date_pickers === "function") window.close_all_date_pickers();
   if (typeof close_xz_selects === "function") close_xz_selects();
   if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
-  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  if (document.body) document.body.scrollTop = 0;
   /* T1.5/T2c：进入页面时补绘；摘要模式下通知/待办进入页面才拉完整列表（带加载占位与重试） */
   if (p === "notices") {
     if (__summary_needs_notices()) __load_notices_page();
@@ -4207,9 +4208,7 @@ $("askForm").onsubmit = async e => {
   auto_resize_question();
 
   if (window.innerWidth < 761) {
-    $("aiOptionsBar")?.classList.remove("open");
-    $("toggleAiConfig")?.setAttribute("aria-expanded","false");
-    $("toggleAiConfig")?.classList.remove("added");
+    set_ai_config_open(false);
   }
 
   const userMsgEl = create_message(q, "user");
@@ -5461,16 +5460,25 @@ function enhance_selects(root = document, opts = {}) {
 
     trigger.onclick = e => {
       e.stopPropagation();
+      trigger.disabled = sel.disabled;
+      if (sel.disabled) return;
       const willOpen = !wrap.classList.contains("open");
       close_xz_selects(wrap);
       trigger.setAttribute("aria-expanded", "false");
       if (willOpen) {
         const rect = trigger.getBoundingClientRect();
-        const above = rect.top - (document.querySelector("main > header")?.getBoundingClientRect().bottom || 0) - 10;
-        const below = window.innerHeight - rect.bottom - 80;
+        const hdrBottom = document.querySelector("main > header")?.getBoundingClientRect().bottom || 0;
+        const tabbar = document.querySelector(".mobile-tabbar");
+        const tabReserve = (tabbar && window.innerWidth <= 960 && !document.body.classList.contains("kb-open"))
+          ? (tabbar.getBoundingClientRect().height || 64) + 16
+          : 16;
+        const above = Math.max(0, rect.top - hdrBottom - 10);
+        const below = Math.max(0, window.innerHeight - rect.bottom - tabReserve);
         const up = below < 210 && above > below;
         wrap.classList.toggle("drop-up", up);
-        menu.style.setProperty("max-height", Math.max(44, Math.min(270, up ? above : below)) + "px", "important");
+        const avail = up ? above : below;
+        const maxH = avail >= 44 ? Math.min(270, avail) : avail;
+        menu.style.setProperty("max-height", Math.max(0, Math.floor(maxH)) + "px", "important");
         wrap.classList.add("open");
         trigger.setAttribute("aria-expanded", "true");
       } else {
@@ -5490,6 +5498,9 @@ function enhance_selects(root = document, opts = {}) {
 }
 
 document.addEventListener("click", () => close_xz_selects());
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeFloatingMenus();
+});
 
 enhance_selects(document);
 
@@ -5619,7 +5630,8 @@ document.querySelectorAll("[data-goto-task]").forEach(b => {
     new MutationObserver(mirror).observe(status,{attributes:true,childList:true,subtree:true,characterData:true});
     mirror();
   }
-  btn?.addEventListener("click", () => {
+  btn?.addEventListener("click", (e) => {
+    e.stopPropagation();
     if (window.innerWidth >= 761) {
       const collapsed = document.body.classList.toggle("ai-panel-collapsed");
       try { localStorage.setItem(KEY, collapsed ? "1" : "0"); } catch {}
@@ -5628,6 +5640,8 @@ document.querySelectorAll("[data-goto-task]").forEach(b => {
         requestAnimationFrame(() => window.sync_nav_sliders?.());
         setTimeout(() => window.sync_nav_sliders?.(), 80);
       }
+    } else {
+      set_ai_config_open(!$("aiOptionsBar")?.classList.contains("open"));
     }
   });
 })();
@@ -7047,7 +7061,7 @@ window.extract_docx_for_ai = (...a) => ensure_sched_ui().then(() => window.extra
       B(el, "button", "button.active", "is-blue")
     );
     B(document.querySelector(".cat-pills"), ".pill-btn", ".pill-btn.active", "is-blue");
-    B(document.getElementById("knowledgePills"), ".pill", ".pill.active", "is-blue");
+    B(document.getElementById("knowledgePills"), ".pill-btn", ".pill-btn.active", "is-blue");
     B(document.getElementById("schedDeskDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
     B(document.getElementById("schedDateStrip"), ".sched-date-chip", ".sched-date-chip.on", "is-blue");
     B(document.getElementById("schedDeskWeekStrip"), ".sched-week-chip", ".sched-week-chip.on", "is-blue");
@@ -7596,7 +7610,6 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
 
     box.querySelectorAll("[data-np-open-doc]").forEach(btn => {
       btn.addEventListener("click", () => {
-        $("noticeParserDialog")?.close();
         open_doc_reader(btn.dataset.npOpenDoc);
       });
     });
@@ -7651,7 +7664,6 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
       if (addedTasks > 0 && typeof load_tasks === "function") load_tasks();
       if (btn) { btn.disabled = false; btn.innerHTML = `${ico("check")}一键写入待办与倒计时`; }
       toast(`写入成功：新增 ${addedTasks} 项待办${addedExams ? `、${addedExams} 场考试倒计时` : ""}`);
-      $("noticeParserDialog")?.close();
     });
   };
 
@@ -8075,13 +8087,11 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
 
       listEl.querySelectorAll("[data-elig-doc]").forEach(btn => {
         btn.addEventListener("click", () => {
-          $("gpaCalcDialog")?.close();
           open_doc_reader(btn.dataset.eligDoc);
         });
       });
       listEl.querySelectorAll("[data-elig-guide]").forEach(btn => {
         btn.addEventListener("click", () => {
-          $("gpaCalcDialog")?.close();
           window.open_guide_wizard?.(btn.dataset.eligGuide);
         });
       });
@@ -8808,6 +8818,14 @@ function study_apply_state(st) {
     study_show(study_el("studySearchClear"), !!input.value);
   }
   if (typeof sync_xz_select === "function") sync_xz_select(study_el("studySubject"));
+  if (st.size) {
+    const revMap = { sm: "-1", md: "0", lg: "1" };
+    const lvl = revMap[st.size];
+    if (lvl !== undefined) {
+      try { localStorage.setItem(STUDY_FONT_KEY, lvl); } catch (e) {}
+      study_apply_font(lvl);
+    }
+  }
 }
 
 /* ---------- 阅读字号：原版「Aa」椭圆胶囊，点一下循环切换 ---------- */
@@ -8910,7 +8928,8 @@ function study_send_init() {
     type: "xz-init",
     token: token || "",
     apiBase: api_base || "/api",
-    dark: document.body.classList.contains("dark")
+    dark: document.documentElement.classList.contains("dark"),
+    size: STUDY_FONT_MAP[study_font_level()] || "md"
   });
 }
 

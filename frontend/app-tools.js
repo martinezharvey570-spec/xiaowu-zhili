@@ -171,7 +171,8 @@
   };
 
   const buildWordHtml = (guide, form) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const _now = new Date();
+    const today = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, "0")}-${String(_now.getDate()).padStart(2, "0")}`;
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(guide.docFormTitle)}</title>
 <style>
   body { font-family: "SimSun", "Songti SC", serif; color: #111; margin: 28px 34px; line-height: 1.75; }
@@ -388,7 +389,8 @@
   const computeGpaMetrics = list => {
     let totalCred = 0, weightedGp = 0, weightedScore = 0, failCount = 0;
     list.forEach(c => {
-      const cr = Math.max(0.5, Number(c.credit) || 0);
+      const rawCr = Number(c.credit);
+      const cr = Number.isFinite(rawCr) ? Math.max(0, rawCr) : 0;
       const sc = Math.min(100, Math.max(0, Number(c.score) || 0));
       const gp = scoreToGp(sc);
       totalCred += cr;
@@ -484,7 +486,6 @@
   $("gpaAskAiBtn")?.addEventListener("click", () => {
     if (!gpaCourses.length) return toast("请先录入至少一门课程成绩后再让 AI 诊断");
     const m = computeGpaMetrics(gpaCourses);
-    $("gpaCalcDialog")?.close();
     go("ai");
     const qEl = $("question");
     if (qEl) {
