@@ -954,7 +954,7 @@ body.on-ai-page #askForm .ask-input-wrap { align-items: stretch; }
   }
 }
 
-/* === 恢复原版 AI 欢迎四卡片（2×2 等大白卡 + 四色图标方块） === */
+/* AI 欢迎四卡片：等大白卡 + 四色图标方块，副标题完整两行显示 */
 body.on-ai-page #messages .welcome-grid {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -969,12 +969,12 @@ body.on-ai-page #messages .welcome-item {
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-start !important;
-  height: 66px !important;
-  min-height: 66px !important;
-  max-height: 66px !important;
+  height: 80px !important;
+  min-height: 80px !important;
+  max-height: 80px !important;
   box-sizing: border-box !important;
   padding: 10px 11px !important;
-  gap: 9px !important;
+  gap: 8px !important;
   border-radius: 15px !important;
   border: 1px solid var(--line) !important;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.88) 0%, rgba(245, 248, 253, 0.82) 100%) !important;
@@ -992,7 +992,6 @@ body.on-ai-page #messages .welcome-item:hover {
   transform: translateY(-1px) !important;
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08) !important;
 }
-/* 四色图标小方块：蓝 / 绿 / 紫 / 琥珀（覆盖旧 span 透明无尺寸规则） */
 body.on-ai-page #messages .welcome-item > span,
 body.on-ai-page #messages .welcome-item:nth-child(n) > span {
   display: inline-flex !important;
@@ -1019,7 +1018,7 @@ body.on-ai-page #messages .welcome-item > div {
   display: flex !important;
   flex-direction: column !important;
   justify-content: center !important;
-  gap: 2px !important;
+  gap: 3px !important;
 }
 body.on-ai-page #messages .welcome-item b {
   display: block !important;
@@ -1030,15 +1029,13 @@ body.on-ai-page #messages .welcome-item b {
   white-space: nowrap !important;
 }
 body.on-ai-page #messages .welcome-item small {
-  display: -webkit-box !important;
-  -webkit-box-orient: vertical !important;
-  -webkit-line-clamp: 1 !important;
-  overflow: hidden !important;
+  display: block !important;
+  overflow: visible !important;
   font-size: 10.5px !important;
-  line-height: 1.3 !important;
+  line-height: 1.38 !important;
   color: var(--muted) !important;
-  white-space: nowrap !important;
-  overflow-wrap: normal !important;
-  word-break: keep-all !important;
-  text-overflow: ellipsis !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+  text-overflow: clip !important;
 }
