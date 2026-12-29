@@ -1692,7 +1692,7 @@ function pageArt(id){
   <g class="pa-drift" style="animation-delay:-3.4s"><g fill="${PALE}" stroke="#9fb4dc" stroke-width="1.2"><ellipse cx="352" cy="40" rx="15" ry="7"/><ellipse cx="364" cy="35" rx="10" ry="6"/></g></g>
   <g class="pa-swing" style="transform-origin:172px 46px;animation-duration:4.6s"><path d="M172 46v18" stroke="${MID}" stroke-width="1.4"/><rect x="164" y="64" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="172" cy="83" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M172 98v8" stroke="${ACC}" stroke-width="1.8"/></g>
   <g class="pa-swing" style="transform-origin:346px 54px;animation-duration:5.4s;animation-delay:-1.3s"><path d="M346 54v12" stroke="${MID}" stroke-width="1.4"/><rect x="338" y="66" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="346" cy="85" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M346 100v8" stroke="${ACC}" stroke-width="1.8"/></g>`})();
- return `<svg viewBox="0 0 394 228" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
+ return `<svg viewBox="0 0 394 228" preserveAspectRatio="xMaxYMax slice" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
 }
 function goLesson(k){
  __startAttempt();
