@@ -9065,8 +9065,16 @@ function study_init_toolbar() {
   study_el("studyViews")?.addEventListener("click", e => {
     const btn = e.target.closest("[data-view]");
     if (!btn || btn.classList.contains("hide")) return;
-    if (!study_ready) { study_pending_view = btn.dataset.view; return; }
-    study_cmd("view", btn.dataset.view);
+    // 乐观即时切选中态：蓝滑块与文字同帧响应，不等 iframe 渲染/回传，杜绝先闪底色再慢一步滑过去
+    const want = btn.dataset.view;
+    document.querySelectorAll("#studyViews [data-view]").forEach(b => {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    study_el("studyViews")?.__xzSlider?.sync(false, true);
+    if (!study_ready) { study_pending_view = want; return; }
+    study_cmd("view", want);
   });
   // 加载占位上的操作：重试加载 / 回到总览
   study_el("studyLoadingRetry")?.addEventListener("click", () => {

@@ -13682,7 +13682,7 @@ dialog .dialog-close:hover,
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }.study-bar .toolbar { margin-bottom: 10px; flex-wrap: nowrap; }
-.study-bar .cat-pills { margin-bottom: 0; }
+.study-bar .study-view-seg { margin-bottom: 0; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; } .study-view-seg > button { flex: 1 1 auto; padding: 0 14px; height: 30px; font-size: 12.5px; font-weight: 600; }
 .study-bar .search-box { flex: 1 1 auto; min-width: 0; }
 .study-sub {
   display: flex;
@@ -13787,7 +13787,7 @@ html.study-lock body { overflow: hidden !important; }
   .study-bar .toolbar { flex-wrap: wrap; }
   .study-bar .toolbar select { flex: 0 0 auto; max-width: 132px; }
   .study-bar .search-box { flex: 1 1 100%; order: 2; }
-  .study-bar .cat-pills { gap: 6px; }
+  .study-bar .study-view-seg { gap: 2px; }
   .study-actions { display: none; }
   #studyPage .study-font { display: none !important; }
   .study-more { margin-left: auto; }
