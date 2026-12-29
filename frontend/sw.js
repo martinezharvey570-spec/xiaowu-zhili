@@ -1,14 +1,14 @@
-const CACHE_NAME = "xiaowu-zhili-v1233";
+const CACHE_NAME = "xiaowu-zhili-v1234";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
   "/pearl.css?v=1b363cd3",
-  "/controls.css?v=ab27b8b4",
+  "/controls.css?v=bf6d90eb",
   "/slider.js?v=22f4d107",
-  "/style.css?v=48ba76d3",
-  "/page-misc.css?v=ddc86942",
+  "/style.css?v=5315bd21",
+  "/page-misc.css?v=f95f14da",
   "/app.js?v=e42fb00a",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=b8481482",
@@ -20,7 +20,7 @@ const OPTIONAL_ASSETS = [
   "/studydesk/index.html",
   "/studydesk/sd-core.css?v=348f5e79",
   "/studydesk/sd-theme-bridge.css?v=3815cd66",
-  "/studydesk/sd-app.js?v=a571d24e",
+  "/studydesk/sd-app.js?v=4189e9c0",
   "/studydesk/sd-host.js?v=a2aa5530",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",
@@ -46,7 +46,8 @@ function isImmutableUrl(url) {
     || /^\/studydesk\/data\/subjects\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.js$/.test(url.pathname)
     || /^\/studydesk\/data\/catalog\/assets\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
     || /^\/studydesk\/data\/kb\/[A-Za-z0-9_]+\.[A-Za-z0-9_-]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
-    || /^\/studydesk\/data\/search\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
+    || /^\/studydesk\/data\/search\/[A-Za-z0-9_]+\.[0-9a-f]{8}\.json$/.test(url.pathname)
+    || /^\/studydesk\/data\/questions\/[A-Za-z0-9_]+\.[A-Za-z0-9_-]+\.[0-9a-f]{8}\.json$/.test(url.pathname);
 }
 async function matchAnyCache(req) {
   const cur = await caches.open(CACHE_NAME);

@@ -129,8 +129,6 @@ html.dark #recent .notice-ai-link:hover {
   padding: 0 15px;
   border: 0;
   border-radius: var(--r-pill);
-  background: var(--pearl-l3-bg) !important;
-  box-shadow: var(--pearl-l3-shadow);
   color: var(--ink);
   font-size: 14px;
   font-weight: 700;
@@ -142,7 +140,6 @@ html.dark #recent .notice-ai-link:hover {
 }
 #studyPage .study-aa-btn small { font-size: inherit; font-weight: inherit; margin-left: 0; }
 #studyPage .study-aa-btn:hover {
-  box-shadow: var(--pearl-l3-shadow-hover) !important;
   color: var(--blue) !important;
 }
 #studyPage .study-aa-btn:active { transform: scale(0.96); }
@@ -157,13 +154,13 @@ html.dark #recent .notice-ai-link:hover {
 }
 #studyPage .study-more-pop.open { display: grid; }
 #studyPage .study-more-pop .doc-m-pop-item.hide { display: none; }
-#studyPage .study-more-pop .doc-m-pop-item {
+#studyPage .study-more-pop .doc-m-pop-item:not(.study-aa-btn) {
   border: 0;
   background: transparent;
   color: var(--ink);
   font-family: inherit;
 }
-#studyPage .study-more-pop .doc-m-pop-item:hover { background: var(--surface); color: var(--blue); }
+#studyPage .study-more-pop .doc-m-pop-item:not(.study-aa-btn):hover { background: var(--surface); color: var(--blue); }
 #studyFrame {
   display: block;
   width: 100%;

@@ -85,7 +85,7 @@
 - **嵌入自习室**：`sd-theme-bridge.css` 只做主题别名、材质映射（引用 `--pearl-*`）与嵌入布局/滚动协调，不自创色号、不重复定义 token。
 - **静态校验**：`node docs/glass/check.mjs gate out.json`（要求：共享样式零 `!important`、`!important` 总数 < 4971、双入口三件套同版本、`data-glass` 标记存在、缓存名已更新、无 `kb-mini-seg` / `#studyPage .search-box` 旧覆盖）。
 - **第二轮 CSS 规则检查**：`node docs/glass/css-rules-check.mjs`（默认输出 JSON 报告；`--strict` 有违规退出 1；`--baseline <json>` / `--max-important N` 可覆盖预算；检查逐文件 `!important`、共享文件零强制、未定义 `--pearl-*` / 旧 `--pearl-l2-inner-*`、宽泛 `.toolbar input`、新 `@layer`、页面/弹窗专属材质覆盖与 `data-glass` 字面量）。组件归属与运行时待采集项见 `docs/glass/css-component-inventory.md`（静态清单，不等于运行时覆盖）。
-- **第二轮清理结果**：10 份 CSS `!important` 4944 → 约 2600（≤3000 目标达成；`pearl.css`/`controls.css` 0，`legacyInner` 0；仍保留 21 条基线存量规则：宽泛 toolbar input 10 + 页面/弹窗专属材质 11）。移动端 AI 顶栏（≤760px）在 `page-ai.css` 末尾统一为贴紧全局顶栏的整宽轻量吸顶、去内部多余分割线并对齐内容边距，**不改动任何胶囊按钮的材质、圆角、阴影、尺寸与交互**。
+- **第二轮清理结果**：10 份 CSS `!important` 4944 → 2609（≤3000 目标达成；`pearl.css`/`controls.css` 0，`legacyInner` 0）；`css-rules-check --strict` errors 0 / warnings 0（宽泛 `.toolbar input[type]` 迁为 `.xz-field` / `.xz-search-input` 结构类，页面/弹窗专属材质收回到共享 pearl/controls 规则）。移动端 AI 顶栏（≤760px）在 `page-ai.css` 末尾统一为贴紧全局顶栏的整宽轻量吸顶、去内部多余分割线并对齐内容边距，**不改动任何胶囊按钮的材质、圆角、阴影、尺寸与交互**。
 - **拆分脚本**：`tools/split-studydesk.mjs` 的入口模板已同步共享三件套与版本号；禁止对拆分后的源码直接重拆。
 
 ---
@@ -157,7 +157,7 @@ xiaowu-zhili/
   - `studydesk/index.html` 内联启动清单 `#sd-boot-manifest`（约 2.3KB gzip，正常路径不请求 `data/subjects/index.json`），每科含 `path/hash/catalog/kb/search/papers/hasKb/questions` 等元数据（`tools/split-subjects.mjs` 生成，幂等；保留上一代文件供旧标签页过渡）。
   - **总览只取目录**：`data/catalog/assets/<id>.<hash>.json`（独立 `assets/` 只放哈希文件，整目录长缓存；含章节/讲义小节/整卷映射、题目 `id/chapter/type/a` 最小判题信息与 `topicCounts`，不含题干/选项/解析/正文）；新用户进入只加载当前科目录并直接渲染总览与统计（缺判题信息显示「待计算」，不写 0）；宿主工具条 `hasKb/paperCount/totalQuestions/searchKind` 来自清单元数据，不依赖整科；总览切科只取目录。点击章节/开始刷题/整卷/错题在**同一次点击**内按需加载后续数据后到达目标，失败保留原画面可重试。
   - **讲义按章分包**：`data/kb/<id>.<chapterId>.<hash8>.json`（物理 6 / Java 14 / 数据库 11 = 31 章）；直接恢复讲义只请求「清单 + 当前科目录 + 目标章」，不请求题库/其他章/搜索索引；跨章导航按需加载缺失章并缓存，迟到响应不覆盖新选择；讲义页不加载题库也可阅读/记笔记/标学完，自测题点击后再懒加载题库，练习计数取自目录。
-  - **题库按需**：`data/subjects/<id>.<hash>.js` 仅含题库/元数据（有讲义学科已剥离讲义正文，保留轻量大纲）；进入分章练习/整卷/错题/继续练习时才加载当前科题库（P1 题块级拆分尚未实施，题库仍为整科单文件）。
+  - **题库按章/题块按需**：`data/subjects/<id>.<hash>.js` 仅保留轻量筛选索引与元信息（`questions:[]` + `questionIndex`，不含题干/选项/解析/讲义正文）；真实题目拆为 `data/questions/<id>.<blockId>.<hash8>.json`（159 块，单块最大约 38.8KB gzip）：分章练习只加载当前页 20 题所需块，整卷只加载本卷块且完整后计时，错题/收藏按记录 id 定位涉及块，搜索/讲义自测题/导出打印按需补块；切页/切章/切筛选/失败清理在途 Promise 可重试，迟到响应不覆盖新状态。
   - **搜索索引按需**：`data/search/<id>.<hash8>.json`（15 科，含完整原搜索字段）；首次在讲义/题库输入搜索词时加载当前科索引，未就绪显示加载中、不误报 0 结果；命中结果与原全文检索一致，点击讲义命中按需加载目标章。索引体积较大（物理/Java/数据库约 414/494/488KB gzip），仅在搜索时获取。
   - 加载占位 2s 后更新具体阶段、8s 后给出重试/回到总览；致命失败经 `sd-fatal` 展示错误页（不进入正常 ready）；目标脚本/KB 章/搜索索引 404 时每页面至多拉取一次 `subjects/index.json`，版本不同则替换清单重试一次。
   - `sw.js` 对 `?v=` 与内容哈希文件（分科 JS、目录、KB 章、搜索索引）缓存优先，对无版本清单/外壳先用缓存并后台刷新；所有缓存写入纳入生命周期且吞掉配额错误，核心预缓存失败保留旧版接管；`frontend/_headers` 仅对 `/studydesk/data/{catalog/assets,kb,search}/*` 与哈希分科 JS 设一年 immutable，固定名 `index.json`/入口保持可重新验证；主站自习室入口悬停/聚焦/触摸时仅预热入口 HTML 与 `catalog/index.json`（跳过 save-data/离线，不预取整科）

@@ -23,6 +23,7 @@ const catalogDir = path.join(dataDir, "catalog");
 const catalogAssetsDir = path.join(catalogDir, "assets"); // 仅内容哈希文件；固定名 index.json 留在上级
 const kbDir = path.join(dataDir, "kb");
 const searchDir = path.join(dataDir, "search");
+const questionsDir = path.join(dataDir, "questions");
 const htmlFile = path.join(deskDir, "index.html");
 
 const raw = fs.readFileSync(srcFile, "utf8");
@@ -31,7 +32,7 @@ if (!m) throw new Error("无法从 data/subjects.js 解析 window.SD_SUBJECTS");
 const subjects = JSON.parse(m[1]);
 if (!Array.isArray(subjects) || !subjects.length) throw new Error("学科为空");
 
-for (const d of [outDir, catalogDir, catalogAssetsDir, kbDir, searchDir]) fs.mkdirSync(d, { recursive: true });
+for (const d of [outDir, catalogDir, catalogAssetsDir, kbDir, searchDir, questionsDir]) fs.mkdirSync(d, { recursive: true });
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const sha8 = s => sha(s).slice(0, 8);
@@ -98,28 +99,54 @@ function buildTopicCounts(s) {
   }
   return m;
 }
-function buildCatalog(s, outlineKb, searchInfo) {
-  const questions = Array.isArray(s.questions) ? s.questions : [];
+function buildCatalog(s, outlineKb, searchInfo, questionMeta, questionBlocks) {
   const { questions: _q, knowledgeBase: _kb, ...info } = s;
   return {
     schema: 2,
     grading: 1,
     ...info,
-    questions: questions.map(q => {
-      const out = { id: q.id, chapter: q.chapter, type: q.type };
-      if (isChoiceQuestion(q)) out.a = choiceAnswerNorm(q);
-      return out;
-    }),
+    questions: questionMeta,
     knowledgeBase: outlineKb,
+    questionBlocks,
     search: searchInfo,
     topicCounts: buildTopicCounts(s)
   };
 }
-function buildSubjectPayload(s, outlineKb) {
-  const hasKb = Array.isArray(s.knowledgeBase) && s.knowledgeBase.length > 0;
-  if (!hasKb) return s; // 无讲义学科保持原样单文件
+function buildSubjectPayload(s, outlineKb, questionMeta) {
   const out = {};
-  for (const k of Object.keys(s)) out[k] = k === 'knowledgeBase' ? outlineKb : s[k];
+  for (const k of Object.keys(s)) {
+    if (k === 'knowledgeBase') out[k] = outlineKb;
+    else if (k === 'questions') { out.questions = []; out.questionIndex = questionMeta; }
+    else out[k] = s[k];
+  }
+  return out;
+}
+/* 题库分块：大科按连续章节段切 32 题块，小科（≤180 题）合并为 96 题块（1–2 块） */
+function splitQuestionBlocks(s) {
+  const qs = Array.isArray(s.questions) ? s.questions : [];
+  const chunks = [];
+  if (qs.length <= 180) {
+    for (let i = 0; i < qs.length; i += 96) chunks.push(qs.slice(i, i + 96));
+  } else {
+    let i = 0;
+    while (i < qs.length) {
+      const ch = qs[i].chapter;
+      let j = i + 1;
+      while (j < qs.length && qs[j].chapter === ch) j++;
+      for (let a = i; a < j; a += 32) chunks.push(qs.slice(a, Math.min(a + 32, j)));
+      i = j;
+    }
+  }
+  return chunks.map((arr, idx) => ({ blockId: 'b' + String(idx + 1).padStart(2, '0'), questions: arr }));
+}
+function questionMetaOf(q, blockId) {
+  const out = { id: q.id, chapter: q.chapter, type: q.type };
+  if (isChoiceQuestion(q)) out.a = choiceAnswerNorm(q);
+  if (q.topic !== undefined) out.topic = q.topic;
+  if (q.scope !== undefined) out.scope = q.scope;
+  if (q.freq !== undefined) out.freq = q.freq;
+  if (q.level !== undefined) out.level = q.level;
+  out.block = blockId;
   return out;
 }
 /* 全文搜索索引：讲义字段与原 reader()/renderKB(db) 搜索逐字段一致；题库字段与原 getFilteredList 搜索 blob 一致 */
@@ -158,6 +185,7 @@ const keepSubjects = new Set();
 const keepCatalog = new Set();
 const keepKb = new Set();
 const keepSearch = new Set();
+const keepQuestions = new Set();
 const seen = new Set();
 
 subjects.forEach((s, idx) => {
@@ -186,7 +214,26 @@ subjects.forEach((s, idx) => {
   const outlineKb = sourceKb.map(c => outlineChapter(c, kbMap[c.id] ? { path: kbMap[c.id].path, hash: kbMap[c.id].hash, bytes: kbMap[c.id].bytes } : null));
   const kbHash = kbEntries.length ? sha8(kbEntries.map(e => `${e.id}:${e.hash}`).join("|")) : "";
 
-  // 2) 搜索索引（每科一个，内容哈希）
+  // 2) 题库按章节/连续题块拆分（内容哈希 JSON；无正文题目再塞回单科元数据文件）
+  const qChunks = splitQuestionBlocks(s);
+  const qbMap = {};
+  const questionMeta = [];
+  let maxBlockBytes = 0;
+  for (const chunk of qChunks) {
+    const qText = JSON.stringify({ schema: 1, id: s.id, block: chunk.blockId, questions: chunk.questions }) + "\n";
+    const qHash = sha8(qText);
+    const qFile = `${s.id}.${chunk.blockId}.${qHash}.json`;
+    const qOut = path.join(questionsDir, qFile);
+    if (!fs.existsSync(qOut)) fs.writeFileSync(qOut, qText);
+    keepQuestions.add(qFile);
+    const bytes = Buffer.byteLength(qText, "utf8");
+    if (bytes > maxBlockBytes) maxBlockBytes = bytes;
+    qbMap[chunk.blockId] = { path: `data/questions/${qFile}`, hash: qHash, bytes, count: chunk.questions.length };
+    for (const q of chunk.questions) questionMeta.push(questionMetaOf(q, chunk.blockId));
+  }
+  const qbHash = qChunks.length ? sha8(Object.keys(qbMap).map(id => `${id}:${qbMap[id].hash}`).join("|")) : "";
+
+  // 3) 搜索索引（每科一个，内容哈希）
   const searchText = JSON.stringify(buildSearchIndex(s)) + "\n";
   const searchHash = sha8(searchText);
   const searchFile = `${s.id}.${searchHash}.json`;
@@ -195,8 +242,8 @@ subjects.forEach((s, idx) => {
   keepSearch.add(searchFile);
   const searchInfo = { path: `data/search/${searchFile}`, hash: searchHash, bytes: Buffer.byteLength(searchText, "utf8") };
 
-  // 3) 总览目录（哈希覆盖最终文件字节；含 KB 章路径/哈希与搜索索引路径/哈希）
-  const catalogText = JSON.stringify(buildCatalog(s, outlineKb, searchInfo)) + "\n";
+  // 4) 总览目录（哈希覆盖最终文件字节；含 KB 章、题块、搜索索引路径/哈希与轻量筛选字段）
+  const catalogText = JSON.stringify(buildCatalog(s, outlineKb, searchInfo, questionMeta, qbMap)) + "\n";
   const catalogHash = sha8(catalogText);
   const catalogFile = `${s.id}.${catalogHash}.json`;
   const catalogOut = path.join(catalogAssetsDir, catalogFile);
@@ -210,8 +257,8 @@ subjects.forEach((s, idx) => {
     bytes: Buffer.byteLength(catalogText, "utf8")
   });
 
-  // 4) 单科题库文件：按 id 注册，不依赖数组下标；有讲义学科剥离完整 KB 正文
-  const payload = buildSubjectPayload(s, outlineKb);
+  // 5) 单科元数据文件：按 id 注册，不依赖数组下标；不再内嵌题干/解析与讲义正文，只保留轻量索引
+  const payload = buildSubjectPayload(s, outlineKb, questionMeta);
   const json = JSON.stringify(payload);
   const code = `window.SD_SUBJECTS=window.SD_SUBJECTS||[];\n(function(a,s){for(var i=0;i<a.length;i++){if(a[i]&&a[i].id===s.id){a[i]=s;return}}a.push(s)})(window.SD_SUBJECTS,${json});\n`;
   const hash = sha8(code);
@@ -233,6 +280,8 @@ subjects.forEach((s, idx) => {
     hasKb: kbCount(s) > 0,
     kb: kbMap,
     kbHash,
+    qb: qbMap,
+    qbHash,
     search: searchInfo.path,
     searchHash,
     searchBytes: searchInfo.bytes,
@@ -245,7 +294,7 @@ subjects.forEach((s, idx) => {
 });
 
 // 版本号覆盖学科文件、目录、KB 章与搜索索引最终哈希：只改一道题/一章/一个搜索字段也会得到新版本
-manifest.version = sha(manifest.subjects.map(s => `${s.id}:${s.hash}:${s.catalogHash}:${s.papers}:${s.kbHash}:${s.searchHash}`).join("|")).slice(0, 10);
+manifest.version = sha(manifest.subjects.map(s => `${s.id}:${s.hash}:${s.catalogHash}:${s.papers}:${s.kbHash}:${s.searchHash}:${s.qbHash}`).join("|")).slice(0, 10);
 catalogIndex.version = sha(catalogIndex.subjects.map(s => `${s.id}:${s.hash}`).join("|")).slice(0, 10);
 
 // 上一版已发布清单（版本不同才更新），其引用的文件保留到下一次发布
@@ -255,6 +304,7 @@ const keepSubjectPrev = filesOf(prevPublishedManifest, "data/subjects/");
 const keepCatalogPrev = filesOf(prevPublishedCatalog, "data/catalog/");
 const keepKbPrev = new Set();
 const keepSearchPrev = new Set();
+const keepQuestionsPrev = new Set();
 const collectPrevRefs = (m) => {
   for (const x of ((m && m.subjects) || [])) {
     if (!x) continue;
@@ -262,6 +312,12 @@ const collectPrevRefs = (m) => {
       for (const k of Object.keys(x.kb)) {
         const p = x.kb[k] && x.kb[k].path;
         if (typeof p === "string") keepKbPrev.add(path.posix.basename(p));
+      }
+    }
+    if (x.qb && typeof x.qb === "object") {
+      for (const k of Object.keys(x.qb)) {
+        const p = x.qb[k] && x.qb[k].path;
+        if (typeof p === "string") keepQuestionsPrev.add(path.posix.basename(p));
       }
     }
     if (typeof x.search === "string") keepSearchPrev.add(path.posix.basename(x.search));
@@ -272,6 +328,12 @@ for (const f of keepCatalogPrev) {
   const cj = readJsonSafe(path.join(catalogAssetsDir, path.posix.basename(f)));
   if (!cj) continue;
   for (const ch of (cj.knowledgeBase || [])) if (ch && typeof ch.path === "string") keepKbPrev.add(path.posix.basename(ch.path));
+  if (cj.questionBlocks && typeof cj.questionBlocks === "object") {
+    for (const k of Object.keys(cj.questionBlocks)) {
+      const p = cj.questionBlocks[k] && cj.questionBlocks[k].path;
+      if (typeof p === "string") keepQuestionsPrev.add(path.posix.basename(p));
+    }
+  }
   if (cj.search && typeof cj.search.path === "string") keepSearchPrev.add(path.posix.basename(cj.search.path));
 }
 
@@ -302,6 +364,13 @@ for (const f of fs.readdirSync(searchDir)) {
   if (!keepSearch.has(f) && !keepSearchPrev.has(f)) {
     fs.unlinkSync(path.join(searchDir, f));
     console.log("[split-subjects] removed stale search", f);
+  }
+}
+for (const f of fs.readdirSync(questionsDir)) {
+  if (!/\.json$/.test(f)) continue;
+  if (!keepQuestions.has(f) && !keepQuestionsPrev.has(f)) {
+    fs.unlinkSync(path.join(questionsDir, f));
+    console.log("[split-subjects] removed stale question block", f);
   }
 }
 // 迁移清理：旧布局曾把哈希目录文件直接放在 data/catalog/ 下；目录尚未被应用消费，旧标签页无需保留
@@ -358,11 +427,16 @@ const total = manifest.subjects.reduce((n, s) => n + s.bytes, 0);
 const catalogBytes = catalogIndex.subjects.reduce((n, s) => n + s.bytes, 0);
 const kbRaw = [...keepKb].reduce((n, f) => n + Buffer.byteLength(fs.readFileSync(path.join(kbDir, f), "utf8"), "utf8"), 0);
 const searchRaw = [...keepSearch].reduce((n, f) => n + Buffer.byteLength(fs.readFileSync(path.join(searchDir, f), "utf8"), "utf8"), 0);
+const qRaw = [...keepQuestions].reduce((n, f) => n + Buffer.byteLength(fs.readFileSync(path.join(questionsDir, f), "utf8"), "utf8"), 0);
+const qGzList = [...keepQuestions].map(f => gz(fs.readFileSync(path.join(questionsDir, f), "utf8")));
+const qMaxGz = qGzList.length ? Math.max(...qGzList) : 0;
+const qMaxRaw = [...keepQuestions].reduce((n, f) => Math.max(n, Buffer.byteLength(fs.readFileSync(path.join(questionsDir, f), "utf8"), "utf8")), 0);
 console.log("[split-subjects] subjects:", manifest.count, "manifest version:", manifest.version, "catalog version:", catalogIndex.version);
 console.log("[split-subjects] per-subject question-bank bytes total:", total);
 console.log(`[split-subjects] inline boot manifest: ${Buffer.byteLength(inlineJson, "utf8")} B raw / ${gz(inlineJson)} B gzip`);
 console.log(`[split-subjects] catalog total: ${catalogBytes} B raw / ${gz(catalogIndex.subjects.map(x => fs.readFileSync(path.join(catalogAssetsDir, path.posix.basename(x.path)), "utf8")).join(""))} B gzip (concatenated)`);
 console.log(`[split-subjects] kb files: ${keepKb.size} / ${kbRaw} B raw / ${gz([...keepKb].map(f => fs.readFileSync(path.join(kbDir, f), "utf8")).join(""))} B gzip (concatenated)`);
 console.log(`[split-subjects] search files: ${keepSearch.size} / ${searchRaw} B raw / ${gz([...keepSearch].map(f => fs.readFileSync(path.join(searchDir, f), "utf8")).join(""))} B gzip (concatenated)`);
-for (const s of manifest.subjects) console.log(`  - ${s.id.padEnd(10)} ${String(s.bytes).padStart(9)} B q=${s.questions}  kb=${s.kbSections} (${Object.keys(s.kb).length} ch)  ${s.path}  + ${s.catalog}  + ${s.search}`);
+console.log(`[split-subjects] question blocks: ${keepQuestions.size} / ${qRaw} B raw / ${gz([...keepQuestions].map(f => fs.readFileSync(path.join(questionsDir, f), "utf8")).join(""))} B gzip (concatenated) / max block ${qMaxRaw} B raw ${qMaxGz} B gzip / sum-gzip ${qGzList.reduce((a, b) => a + b, 0)} B`);
+for (const s of manifest.subjects) console.log(`  - ${s.id.padEnd(10)} ${String(s.bytes).padStart(7)} B q=${s.questions}  kb=${s.kbSections} (${Object.keys(s.kb).length} ch)  qb=${Object.keys(s.qb || {}).length} blocks  ${s.path}  + ${s.catalog}  + ${s.search}`);
 console.log("[split-subjects] OK");

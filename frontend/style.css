@@ -4391,7 +4391,6 @@ dialog[open]::backdrop { animation: xzBackdropFade .2s ease; }
     padding: 2px;
     border-radius: 8px;
     border: 1px solid var(--line);
-    background: var(--surface);
     flex-shrink: 0;
   }
   #docDialog .doc-font-group.is-compact button {
@@ -6503,7 +6502,7 @@ input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-radi
     background: transparent !important;
   }
 }
-.search, .toolbar input[type="search"], .toolbar input[type="text"], .config-toggle-btn, .chat-topbar .icon-btn, .chat-topbar button {
+.search, .xz-search-input, .config-toggle-btn, .chat-topbar .icon-btn, .chat-topbar button {
   border-radius: 999px;
 }
 /* 工具栏搜索输入的材质已由共享 controls.css 统一接管（L1 槽 + 内部透明），旧白底整块删除 */
@@ -6669,7 +6668,7 @@ html.dark .md-section-decision, html.dark .md-section-materials, html.dark .md-s
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
 }
 .ask-attach-chip, .ask-attach-preview > div { border-radius: 999px !important; }
-#docDialog .doc-font-group, .doc-m-font-seg {
+.doc-reader-tools .doc-font-group, .doc-m-font-seg {
   backdrop-filter: blur(16px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(16px) saturate(180%);
 }
@@ -11532,9 +11531,7 @@ html.dark main > header #globalSearchBtn.global-search-trigger, html.dark dialog
     min-height: 36px;
     padding: 3px;
     border-radius: 999px;
-    background: var(--pearl-l3-bg);
     border: 0;
-    box-shadow: var(--pearl-l3-shadow);
   }
   #docDialog .doc-font-group button {
     height: 30px;
@@ -11752,7 +11749,7 @@ html.dark #globalSearchDialog #globalSearchInput:focus {
     min-height: 38px !important;
   }
 }
-dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput), dialog:not(#docDialog):not(#xzNativeSettingsDlg) select, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select-trigger, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-trigger, #profileDialog input, #auth .authbox input:not([type="checkbox"]):not([type="radio"]), #auth.auth:not(.hide) .authbox label > input, #auth.auth:not(.hide) .authbox .input-group input, #auth.auth:not(.hide) .authbox #username, #auth.auth:not(.hide) .authbox #displayName, #auth.auth:not(.hide) .authbox #password, .sched-field input:not([type="checkbox"]):not([type="radio"]), .sched-field select, .sched-field .xz-select-trigger, .sched-field .xz-date-trigger, #addTaskForm input:not([type="checkbox"]):not([type="radio"]), #addTaskForm .xz-date-trigger, #newTaskTitle, #academicPage .elig-grid input:not([type="checkbox"]):not([type="radio"]), #academicPage .elig-grid select, #academicPage .elig-grid .xz-select-trigger, .campus-tool-page .elig-grid input:not([type="checkbox"]):not([type="radio"]), .campus-tool-page .elig-grid select, .campus-tool-page .elig-grid .xz-select-trigger, .campus-tool-page .ct-inline-form input:not([type="checkbox"]):not([type="radio"]), .campus-tool-page .ct-inline-form .xz-date-trigger, html.dark #academicPage .elig-grid input:not([type="checkbox"]):not([type="radio"]), html.dark #academicPage .elig-grid select, html.dark #academicPage .elig-grid .xz-select-trigger, html.dark .campus-tool-page .elig-grid input:not([type="checkbox"]):not([type="radio"]), html.dark .campus-tool-page .elig-grid .xz-select-trigger, html.dark .campus-tool-page .ct-inline-form input:not([type="checkbox"]):not([type="radio"]), html.dark .campus-tool-page .ct-inline-form .xz-date-trigger {
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput), dialog:not(#docDialog):not(#xzNativeSettingsDlg) select, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select-trigger, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-trigger, #profileDialog input, #auth .authbox input:not([type="checkbox"]):not([type="radio"]), #auth.auth:not(.hide) .authbox label > input, #auth.auth:not(.hide) .authbox .input-group input, #auth.auth:not(.hide) .authbox #username, #auth.auth:not(.hide) .authbox #displayName, #auth.auth:not(.hide) .authbox #password, .sched-field input:not([type="checkbox"]):not([type="radio"]), .sched-field select, .sched-field .xz-select-trigger, .sched-field .xz-date-trigger, #addTaskForm input:not([type="checkbox"]):not([type="radio"]), #addTaskForm .xz-date-trigger, #newTaskTitle, #academicPage .elig-grid input:not([type="checkbox"]):not([type="radio"]), #academicPage .elig-grid select, .elig-grid .xz-select-trigger, .campus-tool-page .elig-grid input:not([type="checkbox"]):not([type="radio"]), .campus-tool-page .elig-grid select, .campus-tool-page .elig-grid .xz-select-trigger, .campus-tool-page .ct-inline-form input:not([type="checkbox"]):not([type="radio"]), .campus-tool-page .ct-inline-form .xz-date-trigger, html.dark #academicPage .elig-grid input:not([type="checkbox"]):not([type="radio"]), html.dark #academicPage .elig-grid select, html.dark .elig-grid .xz-select-trigger, html.dark .campus-tool-page .elig-grid input:not([type="checkbox"]):not([type="radio"]), html.dark .campus-tool-page .elig-grid .xz-select-trigger, html.dark .campus-tool-page .ct-inline-form input:not([type="checkbox"]):not([type="radio"]), html.dark .campus-tool-page .ct-inline-form .xz-date-trigger {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
@@ -11765,7 +11762,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):no
 }
 #profileDialog input { padding: 11px 18px; }
 #auth.auth:not(.hide) .authbox .input-group { border-radius: var(--r-pill) !important; }
-dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput):focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) select:focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select.open .xz-select-trigger, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #profileDialog input:focus, #auth .authbox input:not([type="checkbox"]):not([type="radio"]):focus, #auth.auth:not(.hide) .authbox label > input:focus, #auth.auth:not(.hide) .authbox .input-group input:focus, #auth.auth:not(.hide) .authbox #username:focus, #auth.auth:not(.hide) .authbox #displayName:focus, #auth.auth:not(.hide) .authbox #password:focus, .sched-field input:not([type="checkbox"]):not([type="radio"]):focus, .sched-field select:focus, .sched-field .xz-select.open .xz-select-trigger, .sched-field .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #addTaskForm input:not([type="checkbox"]):not([type="radio"]):focus, #addTaskForm .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #newTaskTitle:focus, #academicPage .elig-grid input:focus, #academicPage .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .elig-grid input:focus, .campus-tool-page .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .ct-inline-form input:focus, .campus-tool-page .ct-inline-form .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger {
+dialog:not(#docDialog):not(#xzNativeSettingsDlg) input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(#globalSearchInput):not(#schoolSearchInput):focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) select:focus, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-select.open .xz-select-trigger, dialog:not(#docDialog):not(#xzNativeSettingsDlg) .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #profileDialog input:focus, #auth .authbox input:not([type="checkbox"]):not([type="radio"]):focus, #auth.auth:not(.hide) .authbox label > input:focus, #auth.auth:not(.hide) .authbox .input-group input:focus, #auth.auth:not(.hide) .authbox #username:focus, #auth.auth:not(.hide) .authbox #displayName:focus, #auth.auth:not(.hide) .authbox #password:focus, .sched-field input:not([type="checkbox"]):not([type="radio"]):focus, .sched-field select:focus, .sched-field .xz-select.open .xz-select-trigger, .sched-field .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #addTaskForm input:not([type="checkbox"]):not([type="radio"]):focus, #addTaskForm .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger, #newTaskTitle:focus, #academicPage .elig-grid input:focus, .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .elig-grid input:focus, .campus-tool-page .elig-grid .xz-select.open .xz-select-trigger, .campus-tool-page .ct-inline-form input:focus, .campus-tool-page .ct-inline-form .xz-date-wrap:has(.xz-cal-pop.open) .xz-date-trigger {
   background: var(--pearl-l1-focus-bg) !important;
   box-shadow: var(--pearl-l1-focus-shadow) !important;
 }
@@ -11809,7 +11806,7 @@ dialog:not(#docDialog):not(#xzNativeSettingsDlg) textarea:focus, .campus-tool-pa
   background: var(--pearl-l1-focus-bg) !important;
   box-shadow: var(--pearl-l1-focus-shadow) !important;
 }
-.sched-d-seg, .sched-m-seg, #schedToolsTabs, #academicTabs, #schedulePage .sched-week-stepper, #docDialog .doc-font-group, .doc-m-font-seg, .authbox .tabs, .progress-track, .stat-bar-track, .gov-bar-track, html.dark #docDialog .doc-font-group, html.dark .doc-m-font-seg, html.dark .sched-d-seg, html.dark .sched-m-seg, html.dark #schedToolsTabs, html.dark #academicTabs {
+.sched-d-seg, .sched-m-seg, #schedToolsTabs, #academicTabs, #schedulePage .sched-week-stepper, .doc-font-group, .doc-m-font-seg, .authbox .tabs, .progress-track, .stat-bar-track, .gov-bar-track, html.dark .doc-m-font-seg, html.dark .sched-d-seg, html.dark .sched-m-seg, html.dark #schedToolsTabs, html.dark #academicTabs {
   border-radius: var(--r-pill) !important;
   border: 0 !important;
   background: var(--pearl-l1-bg) !important;
@@ -11969,7 +11966,7 @@ main > header #menu, #desktopSidebarToggle.desktop-rail-toggle, dialog:not(#xzNa
   box-shadow: none !important;
   border: 0 !important;
 }
-#docDialog .doc-font-group button.active, .doc-m-font-seg button.active, .authbox .tabs button.selected {
+.doc-font-group button.active, .doc-m-font-seg button.active, .authbox .tabs button.selected {
   border: 0 !important;
   border-radius: var(--r-pill) !important;
   background: radial-gradient(125% 95% at 24% 0%, rgba(191, 219, 254, 0.28) 0%, transparent 64%), linear-gradient(150deg, #3b82f6 0%, #2563eb 54%, #1d4ed8 100%) !important;
@@ -14281,7 +14278,7 @@ html.study-lock body { overflow: hidden !important; }
    ========================================================= */
 .pill-btn, .pill-btn.active, .outline, .secondary, .xz-select-trigger, .xz-select-menu,
 .ai-seg, .seg, .doc-font-group, .doc-m-font-seg,
-.toolbar select, .toolbar input[type="search"], .toolbar input[type="text"], textarea,
+.toolbar select, .xz-search-input, textarea,
 .study-aa-btn, .desktop-rail-toggle, .sched-date-chip, .sched-week-chip,
 .sched-link-btn, .doc-m-btn.is-ai, .ai-btn, .sched-ai-wb-add,
 .exam-mode-bar, .self-grade-bar, .sched-m-sticky, .top-progress {

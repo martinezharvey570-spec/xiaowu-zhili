@@ -1,112 +1,112 @@
 {
   "schema": 1,
-  "version": "daae0ef930",
+  "version": "93965efc29",
   "count": 15,
   "subjects": [
     {
       "id": "phys_c2",
       "name": "大学物理",
-      "hash": "a5db080d",
-      "path": "data/catalog/assets/phys_c2.a5db080d.json",
-      "bytes": 43361
+      "hash": "20363936",
+      "path": "data/catalog/assets/phys_c2.20363936.json",
+      "bytes": 75689
     },
     {
       "id": "gs",
       "name": "高数",
-      "hash": "5fe49196",
-      "path": "data/catalog/assets/gs.5fe49196.json",
-      "bytes": 11809
+      "hash": "d0ffc1c6",
+      "path": "data/catalog/assets/gs.d0ffc1c6.json",
+      "bytes": 14470
     },
     {
       "id": "xd",
       "name": "线代",
-      "hash": "c103d5cc",
-      "path": "data/catalog/assets/xd.c103d5cc.json",
-      "bytes": 7584
+      "hash": "f17d516f",
+      "path": "data/catalog/assets/xd.f17d516f.json",
+      "bytes": 9292
     },
     {
       "id": "gl",
       "name": "概率论",
-      "hash": "a62eae9b",
-      "path": "data/catalog/assets/gl.a62eae9b.json",
-      "bytes": 2785
+      "hash": "8e58d83d",
+      "path": "data/catalog/assets/gl.8e58d83d.json",
+      "bytes": 3432
     },
     {
       "id": "java",
       "name": "Java",
-      "hash": "76a48dfb",
-      "path": "data/catalog/assets/java.76a48dfb.json",
-      "bytes": 84039
+      "hash": "be44e0bb",
+      "path": "data/catalog/assets/java.be44e0bb.json",
+      "bytes": 157757
     },
     {
       "id": "db",
       "name": "数据库",
-      "hash": "603a2761",
-      "path": "data/catalog/assets/db.603a2761.json",
-      "bytes": 46891
+      "hash": "48bf56dc",
+      "path": "data/catalog/assets/db.48bf56dc.json",
+      "bytes": 64074
     },
     {
       "id": "xdhy",
       "name": "现代汉语",
-      "hash": "0e46f821",
-      "path": "data/catalog/assets/xdhy.0e46f821.json",
-      "bytes": 3074
+      "hash": "30ec5b61",
+      "path": "data/catalog/assets/xdhy.30ec5b61.json",
+      "bytes": 3765
     },
     {
       "id": "xlx",
       "name": "心理学",
-      "hash": "1423d32b",
-      "path": "data/catalog/assets/xlx.1423d32b.json",
-      "bytes": 2909
+      "hash": "6f994e81",
+      "path": "data/catalog/assets/xlx.6f994e81.json",
+      "bytes": 3529
     },
     {
       "id": "kg",
       "name": "考古",
-      "hash": "f4951343",
-      "path": "data/catalog/assets/kg.f4951343.json",
-      "bytes": 4039
+      "hash": "400fec66",
+      "path": "data/catalog/assets/kg.400fec66.json",
+      "bytes": 4938
     },
     {
       "id": "wl",
       "name": "文旅",
-      "hash": "99188260",
-      "path": "data/catalog/assets/wl.99188260.json",
-      "bytes": 1074
+      "hash": "a9075550",
+      "path": "data/catalog/assets/wl.a9075550.json",
+      "bytes": 1342
     },
     {
       "id": "my",
       "name": "马原",
-      "hash": "a4cfabcd",
-      "path": "data/catalog/assets/my.a4cfabcd.json",
-      "bytes": 2230
+      "hash": "defd3a00",
+      "path": "data/catalog/assets/my.defd3a00.json",
+      "bytes": 2737
     },
     {
       "id": "mg",
       "name": "毛概",
-      "hash": "e4fee1ff",
-      "path": "data/catalog/assets/mg.e4fee1ff.json",
-      "bytes": 26506
+      "hash": "84825055",
+      "path": "data/catalog/assets/mg.84825055.json",
+      "bytes": 32617
     },
     {
       "id": "sxdd",
       "name": "思政",
-      "hash": "a3ba7f3c",
-      "path": "data/catalog/assets/sxdd.a3ba7f3c.json",
-      "bytes": 39288
+      "hash": "881e9639",
+      "path": "data/catalog/assets/sxdd.881e9639.json",
+      "bytes": 48729
     },
     {
       "id": "jds",
       "name": "近代史",
-      "hash": "a3bffc17",
-      "path": "data/catalog/assets/jds.a3bffc17.json",
-      "bytes": 32669
+      "hash": "92644542",
+      "path": "data/catalog/assets/jds.92644542.json",
+      "bytes": 41136
     },
     {
       "id": "kx",
       "name": "跨学科",
-      "hash": "01f69265",
-      "path": "data/catalog/assets/kx.01f69265.json",
-      "bytes": 2385
+      "hash": "8e24fdef",
+      "path": "data/catalog/assets/kx.8e24fdef.json",
+      "bytes": 2891
     }
   ]
 }

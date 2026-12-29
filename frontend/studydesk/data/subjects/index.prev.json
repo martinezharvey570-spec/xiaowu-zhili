@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "version": "474408900c",
+  "version": "845c61ec98",
   "count": 15,
   "subjects": [
     {
@@ -15,11 +15,47 @@
       "questions": 423,
       "kbSections": 57,
       "hasKb": true,
-      "path": "data/subjects/phys_c2.a860c562.js",
-      "bytes": 1457500,
-      "hash": "a860c562",
-      "catalog": "data/catalog/assets/phys_c2.05338cff.json",
-      "catalogHash": "05338cff"
+      "kb": {
+        "phy-ch5": {
+          "path": "data/kb/phys_c2.phy-ch5.68ced86b.json",
+          "hash": "68ced86b",
+          "bytes": 122407
+        },
+        "phy-ch6": {
+          "path": "data/kb/phys_c2.phy-ch6.5b845ec3.json",
+          "hash": "5b845ec3",
+          "bytes": 111567
+        },
+        "phy-ch7": {
+          "path": "data/kb/phys_c2.phy-ch7.ac6b5aef.json",
+          "hash": "ac6b5aef",
+          "bytes": 111188
+        },
+        "phy-ch8": {
+          "path": "data/kb/phys_c2.phy-ch8.305eaaf6.json",
+          "hash": "305eaaf6",
+          "bytes": 105206
+        },
+        "phy-ch11": {
+          "path": "data/kb/phys_c2.phy-ch11.5259b813.json",
+          "hash": "5259b813",
+          "bytes": 254340
+        },
+        "phy-ch15": {
+          "path": "data/kb/phys_c2.phy-ch15.f62fb427.json",
+          "hash": "f62fb427",
+          "bytes": 165682
+        }
+      },
+      "kbHash": "1330d281",
+      "search": "data/search/phys_c2.969f9bb9.json",
+      "searchHash": "969f9bb9",
+      "searchBytes": 1337654,
+      "path": "data/subjects/phys_c2.c9698302.js",
+      "bytes": 597149,
+      "hash": "c9698302",
+      "catalog": "data/catalog/assets/phys_c2.a5db080d.json",
+      "catalogHash": "a5db080d"
     },
     {
       "id": "gs",
@@ -33,11 +69,16 @@
       "questions": 175,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/gs.40ee09c5.json",
+      "searchHash": "40ee09c5",
+      "searchBytes": 40058,
       "path": "data/subjects/gs.c3d1210c.js",
       "bytes": 49102,
       "hash": "c3d1210c",
-      "catalog": "data/catalog/assets/gs.c5812621.json",
-      "catalogHash": "c5812621"
+      "catalog": "data/catalog/assets/gs.5fe49196.json",
+      "catalogHash": "5fe49196"
     },
     {
       "id": "xd",
@@ -51,11 +92,16 @@
       "questions": 107,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/xd.8713b6a7.json",
+      "searchHash": "8713b6a7",
+      "searchBytes": 35994,
       "path": "data/subjects/xd.42116186.js",
       "bytes": 41121,
       "hash": "42116186",
-      "catalog": "data/catalog/assets/xd.e3faff88.json",
-      "catalogHash": "e3faff88"
+      "catalog": "data/catalog/assets/xd.c103d5cc.json",
+      "catalogHash": "c103d5cc"
     },
     {
       "id": "gl",
@@ -69,11 +115,16 @@
       "questions": 38,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/gl.7cd93cf2.json",
+      "searchHash": "7cd93cf2",
+      "searchBytes": 13088,
       "path": "data/subjects/gl.a92b684c.js",
       "bytes": 15344,
       "hash": "a92b684c",
-      "catalog": "data/catalog/assets/gl.e39b7a6c.json",
-      "catalogHash": "e39b7a6c"
+      "catalog": "data/catalog/assets/gl.a62eae9b.json",
+      "catalogHash": "a62eae9b"
     },
     {
       "id": "java",
@@ -87,11 +138,87 @@
       "questions": 826,
       "kbSections": 163,
       "hasKb": true,
-      "path": "data/subjects/java.93db7cb8.js",
-      "bytes": 1912291,
-      "hash": "93db7cb8",
-      "catalog": "data/catalog/assets/java.15da42da.json",
-      "catalogHash": "15da42da"
+      "kb": {
+        "java-ch1": {
+          "path": "data/kb/java.java-ch1.d7ccf849.json",
+          "hash": "d7ccf849",
+          "bytes": 68472
+        },
+        "java-ch2": {
+          "path": "data/kb/java.java-ch2.5ad53474.json",
+          "hash": "5ad53474",
+          "bytes": 156220
+        },
+        "java-ch3": {
+          "path": "data/kb/java.java-ch3.576516e2.json",
+          "hash": "576516e2",
+          "bytes": 116164
+        },
+        "java-ch4": {
+          "path": "data/kb/java.java-ch4.17551e82.json",
+          "hash": "17551e82",
+          "bytes": 151424
+        },
+        "java-ch5": {
+          "path": "data/kb/java.java-ch5.325e8e71.json",
+          "hash": "325e8e71",
+          "bytes": 69304
+        },
+        "java-ch6": {
+          "path": "data/kb/java.java-ch6.56ff72bb.json",
+          "hash": "56ff72bb",
+          "bytes": 118911
+        },
+        "java-ch7": {
+          "path": "data/kb/java.java-ch7.253f6675.json",
+          "hash": "253f6675",
+          "bytes": 130124
+        },
+        "java-ch8": {
+          "path": "data/kb/java.java-ch8.76b4013b.json",
+          "hash": "76b4013b",
+          "bytes": 54003
+        },
+        "java-ch9": {
+          "path": "data/kb/java.java-ch9.9aa12223.json",
+          "hash": "9aa12223",
+          "bytes": 43474
+        },
+        "java-ch10": {
+          "path": "data/kb/java.java-ch10.3f62f016.json",
+          "hash": "3f62f016",
+          "bytes": 80488
+        },
+        "java-ch11": {
+          "path": "data/kb/java.java-ch11.610728f5.json",
+          "hash": "610728f5",
+          "bytes": 56630
+        },
+        "java-ch12": {
+          "path": "data/kb/java.java-ch12.5a1b8a4e.json",
+          "hash": "5a1b8a4e",
+          "bytes": 75971
+        },
+        "java-ch13": {
+          "path": "data/kb/java.java-ch13.b991e655.json",
+          "hash": "b991e655",
+          "bytes": 41493
+        },
+        "java-ch14": {
+          "path": "data/kb/java.java-ch14.5218394b.json",
+          "hash": "5218394b",
+          "bytes": 60948
+        }
+      },
+      "kbHash": "6af5dae7",
+      "search": "data/search/java.566ba4fe.json",
+      "searchHash": "566ba4fe",
+      "searchBytes": 1657798,
+      "path": "data/subjects/java.e9208971.js",
+      "bytes": 709118,
+      "hash": "e9208971",
+      "catalog": "data/catalog/assets/java.76a48dfb.json",
+      "catalogHash": "76a48dfb"
     },
     {
       "id": "db",
@@ -105,11 +232,72 @@
       "questions": 505,
       "kbSections": 60,
       "hasKb": true,
-      "path": "data/subjects/db.306358a9.js",
-      "bytes": 1584960,
-      "hash": "306358a9",
-      "catalog": "data/catalog/assets/db.8e338e12.json",
-      "catalogHash": "8e338e12"
+      "kb": {
+        "kb-ch1": {
+          "path": "data/kb/db.kb-ch1.783175f2.json",
+          "hash": "783175f2",
+          "bytes": 28054
+        },
+        "kb-ch2": {
+          "path": "data/kb/db.kb-ch2.8e9fa2a6.json",
+          "hash": "8e9fa2a6",
+          "bytes": 33245
+        },
+        "kb-ch3": {
+          "path": "data/kb/db.kb-ch3.30ea4ea0.json",
+          "hash": "30ea4ea0",
+          "bytes": 47500
+        },
+        "kb-ch4": {
+          "path": "data/kb/db.kb-ch4.bcc08271.json",
+          "hash": "bcc08271",
+          "bytes": 22991
+        },
+        "kb-ch5": {
+          "path": "data/kb/db.kb-ch5.81937788.json",
+          "hash": "81937788",
+          "bytes": 24188
+        },
+        "kb-ch6": {
+          "path": "data/kb/db.kb-ch6.009d302e.json",
+          "hash": "009d302e",
+          "bytes": 38848
+        },
+        "kb-ch7": {
+          "path": "data/kb/db.kb-ch7.7e8b7150.json",
+          "hash": "7e8b7150",
+          "bytes": 44483
+        },
+        "kb-ch8": {
+          "path": "data/kb/db.kb-ch8.860ba30f.json",
+          "hash": "860ba30f",
+          "bytes": 24494
+        },
+        "kb-ch9": {
+          "path": "data/kb/db.kb-ch9.3f9598dd.json",
+          "hash": "3f9598dd",
+          "bytes": 22932
+        },
+        "kb-ch10": {
+          "path": "data/kb/db.kb-ch10.9afbc39e.json",
+          "hash": "9afbc39e",
+          "bytes": 32305
+        },
+        "kb-ch11": {
+          "path": "data/kb/db.kb-ch11.9abfbb34.json",
+          "hash": "9abfbb34",
+          "bytes": 40835
+        }
+      },
+      "kbHash": "bdb6901c",
+      "search": "data/search/db.7f80415e.json",
+      "searchHash": "7f80415e",
+      "searchBytes": 1520610,
+      "path": "data/subjects/db.e82da87a.js",
+      "bytes": 1231687,
+      "hash": "e82da87a",
+      "catalog": "data/catalog/assets/db.603a2761.json",
+      "catalogHash": "603a2761"
     },
     {
       "id": "xdhy",
@@ -123,11 +311,16 @@
       "questions": 41,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/xdhy.84edd7c8.json",
+      "searchHash": "84edd7c8",
+      "searchBytes": 11963,
       "path": "data/subjects/xdhy.10ff130c.js",
       "bytes": 13991,
       "hash": "10ff130c",
-      "catalog": "data/catalog/assets/xdhy.64b003cb.json",
-      "catalogHash": "64b003cb"
+      "catalog": "data/catalog/assets/xdhy.0e46f821.json",
+      "catalogHash": "0e46f821"
     },
     {
       "id": "xlx",
@@ -141,11 +334,16 @@
       "questions": 36,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/xlx.f304a514.json",
+      "searchHash": "f304a514",
+      "searchBytes": 9404,
       "path": "data/subjects/xlx.5f3c379b.js",
       "bytes": 12685,
       "hash": "5f3c379b",
-      "catalog": "data/catalog/assets/xlx.519e4ba5.json",
-      "catalogHash": "519e4ba5"
+      "catalog": "data/catalog/assets/xlx.1423d32b.json",
+      "catalogHash": "1423d32b"
     },
     {
       "id": "kg",
@@ -159,11 +357,16 @@
       "questions": 56,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/kg.f855d0c8.json",
+      "searchHash": "f855d0c8",
+      "searchBytes": 37063,
       "path": "data/subjects/kg.3f2924e2.js",
       "bytes": 37855,
       "hash": "3f2924e2",
-      "catalog": "data/catalog/assets/kg.ee6c0e0d.json",
-      "catalogHash": "ee6c0e0d"
+      "catalog": "data/catalog/assets/kg.f4951343.json",
+      "catalogHash": "f4951343"
     },
     {
       "id": "wl",
@@ -177,11 +380,16 @@
       "questions": 11,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/wl.7bf3aee0.json",
+      "searchHash": "7bf3aee0",
+      "searchBytes": 2489,
       "path": "data/subjects/wl.3e5ae340.js",
       "bytes": 4316,
       "hash": "3e5ae340",
-      "catalog": "data/catalog/assets/wl.9dc8112a.json",
-      "catalogHash": "9dc8112a"
+      "catalog": "data/catalog/assets/wl.99188260.json",
+      "catalogHash": "99188260"
     },
     {
       "id": "my",
@@ -195,11 +403,16 @@
       "questions": 28,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/my.5f550c75.json",
+      "searchHash": "5f550c75",
+      "searchBytes": 8013,
       "path": "data/subjects/my.58177f62.js",
       "bytes": 10935,
       "hash": "58177f62",
-      "catalog": "data/catalog/assets/my.68775812.json",
-      "catalogHash": "68775812"
+      "catalog": "data/catalog/assets/my.a4cfabcd.json",
+      "catalogHash": "a4cfabcd"
     },
     {
       "id": "mg",
@@ -213,11 +426,16 @@
       "questions": 353,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/mg.7d906a25.json",
+      "searchHash": "7d906a25",
+      "searchBytes": 220902,
       "path": "data/subjects/mg.3578a505.js",
       "bytes": 276720,
       "hash": "3578a505",
-      "catalog": "data/catalog/assets/mg.5ff2720a.json",
-      "catalogHash": "5ff2720a"
+      "catalog": "data/catalog/assets/mg.e4fee1ff.json",
+      "catalogHash": "e4fee1ff"
     },
     {
       "id": "sxdd",
@@ -231,11 +449,16 @@
       "questions": 547,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/sxdd.5df3f965.json",
+      "searchHash": "5df3f965",
+      "searchBytes": 314918,
       "path": "data/subjects/sxdd.488cdb94.js",
       "bytes": 390468,
       "hash": "488cdb94",
-      "catalog": "data/catalog/assets/sxdd.f8eb14f9.json",
-      "catalogHash": "f8eb14f9"
+      "catalog": "data/catalog/assets/sxdd.a3ba7f3c.json",
+      "catalogHash": "a3ba7f3c"
     },
     {
       "id": "jds",
@@ -249,11 +472,16 @@
       "questions": 425,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/jds.4c0adcf2.json",
+      "searchHash": "4c0adcf2",
+      "searchBytes": 681825,
       "path": "data/subjects/jds.d9829514.js",
       "bytes": 735211,
       "hash": "d9829514",
-      "catalog": "data/catalog/assets/jds.64e2245a.json",
-      "catalogHash": "64e2245a"
+      "catalog": "data/catalog/assets/jds.a3bffc17.json",
+      "catalogHash": "a3bffc17"
     },
     {
       "id": "kx",
@@ -267,11 +495,16 @@
       "questions": 28,
       "kbSections": 0,
       "hasKb": false,
+      "kb": {},
+      "kbHash": "",
+      "search": "data/search/kx.27c12f46.json",
+      "searchHash": "27c12f46",
+      "searchBytes": 6780,
       "path": "data/subjects/kx.cd5f8c3f.js",
       "bytes": 9576,
       "hash": "cd5f8c3f",
-      "catalog": "data/catalog/assets/kx.166fa010.json",
-      "catalogHash": "166fa010"
+      "catalog": "data/catalog/assets/kx.01f69265.json",
+      "catalogHash": "01f69265"
     }
   ]
 }

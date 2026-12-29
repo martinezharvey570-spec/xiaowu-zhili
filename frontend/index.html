@@ -689,9 +689,9 @@
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
 
   <link rel="stylesheet" href="pearl.css?v=1b363cd3" fetchpriority="high">
-<link rel="stylesheet" href="controls.css?v=ab27b8b4">
-<link rel="stylesheet" href="style.css?v=48ba76d3" fetchpriority="high">
-<link rel="stylesheet" href="page-misc.css?v=ddc86942">
+<link rel="stylesheet" href="controls.css?v=bf6d90eb">
+<link rel="stylesheet" href="style.css?v=5315bd21" fetchpriority="high">
+<link rel="stylesheet" href="page-misc.css?v=f95f14da">
   <!-- T1.4：KaTeX 改为按需加载（app.js ensure_katex：出现公式时才拉取，失败保留原文兜底） -->
   </head>
 <body>
@@ -1028,7 +1028,7 @@
         </div>
         <div class="toolbar">
           <div class="search-box">
-            <input id="search" placeholder="搜索通知标题、正文或发布人（Ctrl+K）…">
+            <input id="search" class="xz-search-input" placeholder="搜索通知标题、正文或发布人（Ctrl+K）…">
             <button type="button" id="clearSearch" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
           </div>
           <select id="category">
@@ -1294,7 +1294,7 @@
 
         <div class="toolbar">
           <div class="search-box">
-            <input id="knowledgeSearch" placeholder="搜索制度、流程或电话（如：缓考）">
+            <input id="knowledgeSearch" class="xz-search-input" placeholder="搜索制度、流程或电话（如：缓考）">
             <button type="button" id="clearKnowledgeSearch" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
           </div>
           <select id="knowledgeDept">
@@ -1348,7 +1348,7 @@
         </div>
         <div class="toolbar">
           <div class="search-box">
-            <input id="userSearch" placeholder="搜索用户名、姓名或角色…">
+            <input id="userSearch" class="xz-search-input" placeholder="搜索用户名、姓名或角色…">
           </div>
         </div>
         <article class="panel">
@@ -1731,7 +1731,7 @@
           <div class="toolbar">
             <select id="studySubject" class="hide" aria-label="选择学科"></select>
             <div class="search-box" data-glass="1">
-              <input id="studySearch" type="search" placeholder="搜题干、知识点或题号…" autocomplete="off" aria-label="搜索知识点或题目">
+              <input id="studySearch" class="xz-search-input" type="search" placeholder="搜题干、知识点或题号…" autocomplete="off" aria-label="搜索知识点或题目">
               <button type="button" id="studySearchClear" class="clear-btn hide" title="清空搜索"><svg class="ico ico-close" aria-hidden="true"><use href="#i-close"/></svg></button>
             </div>
           </div>
