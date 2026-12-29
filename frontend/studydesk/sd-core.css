@@ -1039,7 +1039,7 @@ button:disabled{opacity:.48;cursor:default}
 /* .tag-muted/.tag-score 保留正常胶囊内边距（由桥接层的宝石 tint 上色） */
 .q-meta{gap:13px}.q-stem{font-weight:500}.ans-banner,.exam-head{border-radius:12px}
 .bookHero{display:flex;position:relative;align-items:center;padding:clamp(24px,3vw,42px);isolation:isolate;overflow:hidden}
-.pageArt{height:100%;width:auto;max-width:64%;position:absolute;right:0;top:0;bottom:0;transform:none;z-index:-1;mask-image:linear-gradient(90deg,transparent,black 24%);-webkit-mask-image:linear-gradient(90deg,transparent,black 24%)}
+.pageArt{height:100%;width:auto;max-width:none;position:absolute;right:0;top:0;bottom:0;transform:none;z-index:-1;mask-image:linear-gradient(90deg,transparent,black 24%);-webkit-mask-image:linear-gradient(90deg,transparent,black 24%)}
 .bookText{width:60%}.bookHero h1{font-size:clamp(29px,3vw,40px);letter-spacing:-.03em;line-height:1.3;margin:8px 0}
 .bookHero p{color:var(--text-sec);font-size:15px;margin:0 0 22px;line-height:1.65}
 .fine{font-size:13px;letter-spacing:.035em;color:var(--accent);font-weight:600}

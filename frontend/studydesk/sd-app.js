@@ -1693,8 +1693,8 @@ function pageArt(id){
   <g class="pa-swing" style="transform-origin:172px 46px;animation-duration:4.6s"><path d="M172 46v18" stroke="${MID}" stroke-width="1.4"/><rect x="164" y="64" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="172" cy="83" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M172 98v8" stroke="${ACC}" stroke-width="1.8"/></g>
   <g class="pa-swing" style="transform-origin:346px 54px;animation-duration:5.4s;animation-delay:-1.3s"><path d="M346 54v12" stroke="${MID}" stroke-width="1.4"/><rect x="338" y="66" width="16" height="6" rx="2" fill="${ACC}"/><ellipse cx="346" cy="85" rx="12" ry="15" fill="${ACC2}" stroke="${ACC}" stroke-width="1.8"/><path d="M346 100v8" stroke="${ACC}" stroke-width="1.8"/></g>`})();
  /* 紧凑 viewBox 紧贴各科实际图形包围盒（去原 394×228 大留白），xMaxYMid slice 等比铺满不拉伸、上下右三边贴卡片 */
- const VB={phys_c2:'108 -8 284 244',gs:'44 -8 328 212',xd:'164 38 228 144',gl:'30 -8 336 198',java:'56 48 280 152',db:'80 10 212 196',xdhy:'204 36 170 128',xlx:'150 42 240 184',kg:'142 50 254 155',wl:'140 20 248 172',my:'156 30 212 188',mg:'166 18 166 180',sxdd:'136 8 228 180',jds:'144 50 212 126',kx:'154 10 214 208'};
- const v=VB[id]||VB.db, p=v.split(/\s+/); return `<svg viewBox="${v}" style="aspect-ratio:${p[2]}/${p[3]}" preserveAspectRatio="xMidYMid meet" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
+ const VB={'phys_c2':'-18 -8.2 432 298.2','gs':'-9.4 -9.4 378.4 211.9','xd':'173 47 211.2 126','gl':'-9 -9 378 188','java':'64 57.2 265 137.8','db':'88 25 196 169','xdhy':'209 41 160 118','xlx':'157 48.5 226 170.5','kg':'149 57 239.9 141.3','wl':'147 26 234 158','my':'163 37 198 174','mg':'172.4 23 152.6 166','sxdd':'143 13 214 166','jds':'151 59 198 108','kx':'161 17 200.4 194'};
+ const v=VB[id]||VB.db, p=v.split(/\s+/); return `<svg viewBox="${v}" style="aspect-ratio:${p[2]}/${p[3]}" preserveAspectRatio="xMaxYMid meet" class="pageArt" aria-hidden="true">${grid}${A[id]||A.db}</svg>`;
 }
 function goLesson(k){
  __startAttempt();
