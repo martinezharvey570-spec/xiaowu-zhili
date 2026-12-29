@@ -331,19 +331,19 @@ function welcome_html(is_reset = false) {
         <p>支持切换全国任意高校，结合校内规章制度与官网实时检索，为您梳理清晰的办事指南：</p>
       </div>
       <div class="welcome-grid">
-        <div class="welcome-item" data-glass="3">
+        <div class="welcome-item">
           <span>${ico("clipboard")}</span>
           <div><b>材料清单</b><small>明确申请表与证明材料</small></div>
         </div>
-        <div class="welcome-item" data-glass="3">
+        <div class="welcome-item">
           <span>${ico("route")}</span>
           <div><b>办理流程</b><small>理清找谁审、去哪办</small></div>
         </div>
-        <div class="welcome-item" data-glass="3">
+        <div class="welcome-item">
           <span>${ico("pin")}</span>
           <div><b>制度依据</b><small>定位具体文件与条款</small></div>
         </div>
-        <div class="welcome-item" data-glass="3">
+        <div class="welcome-item">
           <span>${ico("alert")}</span>
           <div><b>关键提醒</b><small>预警门槛与时间节点</small></div>
         </div>
@@ -1077,7 +1077,7 @@ let last_toolbox_page = "parser";
 function closeFloatingMenus() {
   $("chatSessionsPop")?.classList.add("hide");
   $("chatHistoryBtn")?.setAttribute("aria-expanded","false");
-  document.querySelectorAll(".xz-select.open").forEach(el => el.classList.remove("open"));
+  if (typeof close_xz_selects === "function") close_xz_selects(); else document.querySelectorAll(".xz-select.open").forEach(el => { el.classList.remove("open"); el.querySelector(".xz-select-trigger")?.setAttribute("aria-expanded", "false"); });
 }
 let _histNav = false;   // popstate 触发的导航不回写历史
 let _histPage = null;   // 最近一次写入历史的页面
@@ -1152,7 +1152,7 @@ function go(p) {
   }[p] || "总览";
   sidebar_el.classList.remove("open");
   if (typeof window.close_all_date_pickers === "function") window.close_all_date_pickers();
-  document.querySelectorAll(".xz-select.open").forEach(s => s.classList.remove("open"));
+  if (typeof close_xz_selects === "function") close_xz_selects();
   if (typeof window.sync_nav_sliders === "function") window.sync_nav_sliders();
   window.scrollTo(0, 0);
   /* T1.5/T2c：进入页面时补绘；摘要模式下通知/待办进入页面才拉完整列表（带加载占位与重试） */
@@ -5466,6 +5466,8 @@ function enhance_selects(root = document, opts = {}) {
         menu.style.setProperty("max-height", Math.max(44, Math.min(270, up ? above : below)) + "px", "important");
         wrap.classList.add("open");
         trigger.setAttribute("aria-expanded", "true");
+      } else {
+        wrap.classList.remove("open");
       }
     };
 
