@@ -7956,7 +7956,7 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
 
       const spots = Array.isArray(data?.blind_spots) ? data.blind_spots : [];
       if (!spots.length) {
-        blindEl.innerHTML = `<div class="gov-empty muted">${ico("check-square", "ico-xs")} 当前暂无待补充规定的问题，现有 ${Number(data?.total_docs_count || kb_total || 127)} 份校规制度已覆盖近期咨询。</div>`;
+        blindEl.innerHTML = `<div class="gov-empty muted">${ico("check-square", "ico-xs")} 当前暂无待补充规定的问题，现有 ${Number(data?.total_docs_count || kb_total || 117)} 份校规制度已覆盖近期咨询。</div>`;
       } else {
         blindEl.innerHTML = spots.map((s, idx) => `
           <div class="gov-spot-row">

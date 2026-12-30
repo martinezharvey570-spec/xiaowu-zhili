@@ -53,6 +53,7 @@ import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -91,7 +92,7 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static final String APP_ORIGIN = "https://messageweb.xyz";
-    private static final String START_URL = "https://messageweb.xyz/index.html";
+    private static final String START_URL = "https://messageweb.xyz/";
     private static final String VERSION_CHECK_URL = "https://messageweb.xyz/version.json";
     private static final String UI_PREFS = "xiaowu_ui_prefs";
     private static final String KEY_IS_DARK = "is_dark";
@@ -110,7 +111,7 @@ public class MainActivity extends Activity {
     ));
     private static final String[] BOOT_TAP_NOTES = new String[]{
             "灵感 +1 ✨",
-            "127 份校规已记牢 📘",
+            "117 份校规已记牢 📘",
             "课表与待办同步中 📅",
             "指南 AI 随时待命 ✦",
             "今天也要元气满满 ⚡"
@@ -136,11 +137,12 @@ public class MainActivity extends Activity {
     private int currentProgressTarget = 0;
     private boolean appDataReady = false;
     private boolean isOfflineShown = false;
+    private int mainFrameRetryCount = 0;
     private boolean isDarkTheme = false;
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.040";
+    private String appVersionName = "1.042";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -282,6 +284,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                if (url != null && !url.startsWith("about:")) mainFrameRetryCount = 0;
                 pushSafeAreaToWebView();
                 injectNativeSidebarEntry();
                 if (!appDataReady && !isOfflineShown) {
@@ -294,7 +297,15 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request != null && request.isForMainFrame()) {
-                    showOfflineState(view);
+                    retryOrShowOffline(view);
+                }
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+                super.onReceivedHttpError(view, request, errorResponse);
+                if (request != null && request.isForMainFrame() && errorResponse != null && errorResponse.getStatusCode() >= 500) {
+                    retryOrShowOffline(view);
                 }
             }
 
@@ -557,6 +568,7 @@ public class MainActivity extends Activity {
     private void startCloudLoadWithSplash() {
         appDataReady = false;
         isOfflineShown = false;
+        mainFrameRetryCount = 0;
         currentProgressTarget = 0;
         splashStartTimeMs = SystemClock.uptimeMillis();
         if (hideSplashRunnable != null) mainHandler.removeCallbacks(hideSplashRunnable);
@@ -574,7 +586,7 @@ public class MainActivity extends Activity {
         }
         if (splashProgressBar != null) splashProgressBar.setProgress(0);
         if (splashPctView != null) splashPctView.setText("24%");
-        if (splashHintView != null) splashHintView.setText("正在翻阅 127 份校园规章…");
+        if (splashHintView != null) splashHintView.setText("正在翻阅 117 份校园规章…");
         if (splashTapHintView != null && bootTapCount == 0) splashTapHintView.setText("轻点书本试试 ✨");
         if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
         animateProgressTo(280, 480);
@@ -598,7 +610,7 @@ public class MainActivity extends Activity {
 
     private void updateSplashStageText(int pct) {
         if (splashHintView == null || appDataReady) return;
-        if (pct < 48) splashHintView.setText("正在翻阅 127 份校园规章…");
+        if (pct < 48) splashHintView.setText("正在翻阅 117 份校园规章…");
         else if (pct < 78) splashHintView.setText("正在核对本周课表、通知与待办…");
         else splashHintView.setText("校务指南 AI 正在热身 ✨");
     }
@@ -769,7 +781,7 @@ public class MainActivity extends Activity {
         splashCard.addView(progressRow, lpRow);
 
         splashHintView = new TextView(this);
-        splashHintView.setText("正在翻阅 127 份校园规章…");
+        splashHintView.setText("正在翻阅 117 份校园规章…");
         splashHintView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         splashHintView.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams lpHint = new LinearLayout.LayoutParams(
@@ -1106,6 +1118,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void retryOrShowOffline(WebView view) {
+        if (view == null) return;
+        if (mainFrameRetryCount < 1 && isNetworkAvailable() && !isFinishing()) {
+            mainFrameRetryCount++;
+            mainHandler.postDelayed(() -> {
+                if (webView != null && !isFinishing() && !appDataReady) webView.loadUrl(START_URL);
+            }, 700);
+            return;
+        }
+        showOfflineState(view);
+    }
+
     private void showOfflineState(WebView view) {
         isOfflineShown = true;
         if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
@@ -1330,7 +1354,7 @@ public class MainActivity extends Activity {
                 + "</style></head><body><div class='card'>"
                 + "<div class='logo'>校</div>"
                 + "<h2>当前网络不可用</h2>"
-                + "<p>校务智理需要联网同步最新通知、127 份制度库与指南 AI 服务。恢复联网后将自动为你重连。</p>"
+                + "<p>校务智理需要联网同步最新通知、117 份制度库与指南 AI 服务。恢复联网后将自动为你重连。</p>"
                 + "<button onclick='AndroidBridge && AndroidBridge.reloadCloudPage ? AndroidBridge.reloadCloudPage() : location.replace(\"" + START_URL + "\")'>立即重试</button>"
                 + "<div class='tip'>正在监听网络状态，联网后自动刷新</div>"
                 + "</div></body></html>";
