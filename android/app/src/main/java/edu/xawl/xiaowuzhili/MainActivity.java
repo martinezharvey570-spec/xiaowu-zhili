@@ -49,6 +49,7 @@ import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -103,7 +104,9 @@ public class MainActivity extends Activity {
     private static final int WEB_PERMISSION_REQUEST_CODE = 10002;
     private static final int CALENDAR_PERMISSION_REQUEST_CODE = 10003;
     private static final int NOTIF_PERMISSION_REQUEST_CODE = 10004;
-    private static final long SLOW_LOAD_RETRY_MS = 12000L;
+    private static final long SLOW_LOAD_RETRY_MS = 10000L;
+    private static final long BOOT_PROBE_INTERVAL_MS = 1000L;
+    private static final int BOOT_PROBE_MAX_COUNT = 16;
     private static final long MIN_SPLASH_MS = 720L;
 
     private static final Set<String> ALLOWED_SHORTCUT_PAGES = new HashSet<>(Arrays.asList(
@@ -131,18 +134,22 @@ public class MainActivity extends Activity {
     private TextView splashHintView;
     private TextView splashTapHintView;
     private Button splashRetryBtn;
+    private Button splashSkipBtn;
     private int bootTapCount = 0;
 
     private ObjectAnimator progressAnimator;
     private int currentProgressTarget = 0;
     private boolean appDataReady = false;
     private boolean isOfflineShown = false;
+    private boolean criticalAssetRetried = false;
+    private boolean renderProcessLost = false;
+    private int bootProbeCount = 0;
     private int mainFrameRetryCount = 0;
     private boolean isDarkTheme = false;
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.042";
+    private String appVersionName = "1.043";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -155,6 +162,8 @@ public class MainActivity extends Activity {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Runnable slowLoadRunnable;
     private Runnable hideSplashRunnable;
+    private Runnable forceHideSplashRunnable;
+    private Runnable bootProbeRunnable;
 
     private ValueCallback<Uri[]> uploadMessage;
     private PermissionRequest pendingWebPermissionRequest;
@@ -284,29 +293,44 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (url != null && !url.startsWith("about:")) mainFrameRetryCount = 0;
+                if (isOfflineShown || renderProcessLost) return;
+                if (url != null && url.startsWith(APP_ORIGIN)) mainFrameRetryCount = 0;
                 pushSafeAreaToWebView();
                 injectNativeSidebarEntry();
-                if (!appDataReady && !isOfflineShown) {
+                if (!appDataReady) {
                     animateProgressTo(820, 900);
                     updateSplashStageText(82);
+                    scheduleBootProbe();
                 }
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
-                if (request != null && request.isForMainFrame()) {
+                if (request == null || renderProcessLost) return;
+                if (request.isForMainFrame()) {
                     retryOrShowOffline(view);
+                } else if (!appDataReady && !isOfflineShown && isCriticalBootAsset(request.getUrl())) {
+                    handleCriticalAssetFailure(view);
                 }
             }
 
             @Override
             public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
                 super.onReceivedHttpError(view, request, errorResponse);
-                if (request != null && request.isForMainFrame() && errorResponse != null && errorResponse.getStatusCode() >= 500) {
+                if (request == null || errorResponse == null || renderProcessLost) return;
+                int code = errorResponse.getStatusCode();
+                if (request.isForMainFrame() && code >= 500) {
                     retryOrShowOffline(view);
+                } else if (!appDataReady && !isOfflineShown && code >= 400 && isCriticalBootAsset(request.getUrl())) {
+                    handleCriticalAssetFailure(view);
                 }
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                handleRenderProcessGone(view);
+                return true;
             }
 
             @Override
@@ -566,12 +590,21 @@ public class MainActivity extends Activity {
     }
 
     private void startCloudLoadWithSplash() {
+        if (renderProcessLost || webView == null) {
+            recreate();
+            return;
+        }
         appDataReady = false;
         isOfflineShown = false;
+        criticalAssetRetried = false;
+        bootProbeCount = 0;
         mainFrameRetryCount = 0;
         currentProgressTarget = 0;
         splashStartTimeMs = SystemClock.uptimeMillis();
-        if (hideSplashRunnable != null) mainHandler.removeCallbacks(hideSplashRunnable);
+        stopBootProbe();
+        if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
+        if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
+        if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
 
         if (splashOverlay != null) {
             splashOverlay.animate().cancel();
@@ -589,23 +622,161 @@ public class MainActivity extends Activity {
         if (splashHintView != null) splashHintView.setText("正在翻阅 117 份校园规章…");
         if (splashTapHintView != null && bootTapCount == 0) splashTapHintView.setText("轻点书本试试 ✨");
         if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
+        if (splashSkipBtn != null) splashSkipBtn.setVisibility(View.GONE);
         animateProgressTo(280, 480);
 
         if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
         slowLoadRunnable = () -> {
-            if (!appDataReady && splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
-                if (bootBookView != null) bootBookView.setPaused(true);
-                if (splashHintView != null) splashHintView.setText("服务响应稍慢，仍在等待完整数据…");
-                if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
+            if (!appDataReady && !isOfflineShown && !renderProcessLost
+                    && splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
+                showSlowOrErrorSplash("服务响应稍慢，可重试或直接进入页面");
             }
         };
         mainHandler.postDelayed(slowLoadRunnable, SLOW_LOAD_RETRY_MS);
 
         mainHandler.postDelayed(() -> {
-            if (isFinishing() || webView == null || isOfflineShown) return;
+            if (isFinishing() || webView == null || isOfflineShown || renderProcessLost) return;
             // 性能优化：不再强制 Cache-Control: no-cache，让 WebView HTTP 缓存与 Service Worker 直接复用已缓存页面和静态资源
             webView.loadUrl(START_URL);
         }, 140);
+    }
+
+    private boolean isCriticalBootAsset(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
+        if (!host.equals("messageweb.xyz") && !host.equals("www.messageweb.xyz")) return false;
+        String path = uri.getPath();
+        return "/app.js".equals(path) || "/android-bridge.js".equals(path)
+                || "/slider.js".equals(path) || "/config.js".equals(path);
+    }
+
+    private void handleCriticalAssetFailure(WebView view) {
+        if (isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
+        if (!criticalAssetRetried && view != null) {
+            criticalAssetRetried = true;
+            mainHandler.postDelayed(() -> {
+                if (webView == null || isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
+                try { webView.clearCache(true); } catch (Exception ignored) {}
+                webView.loadUrl(START_URL);
+            }, 800);
+            return;
+        }
+        showSlowOrErrorSplash("核心脚本加载异常，请点击重新连接");
+    }
+
+    private void stopBootProbe() {
+        if (bootProbeRunnable != null) {
+            mainHandler.removeCallbacks(bootProbeRunnable);
+            bootProbeRunnable = null;
+        }
+    }
+
+    private void scheduleBootProbe() {
+        stopBootProbe();
+        bootProbeRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || webView == null || appDataReady || isOfflineShown || renderProcessLost) return;
+                bootProbeCount++;
+                String js = "(function(){try{"
+                        + "var r=document.documentElement;"
+                        + "var s=document.getElementById('appBootSplash');"
+                        + "if(window.__XZ_BOOT_ERROR__||(s&&s.classList.contains('is-error')))return 'ERR';"
+                        + "if(typeof window.__XZ_BOOT_TS__==='number'&&!r.classList.contains('app-booting'))return 'DONE';"
+                        + "if(document.readyState==='complete'&&typeof enter!=='function')return 'NO_APP';"
+                        + "return 'WAIT';"
+                        + "}catch(e){return 'WAIT';}})();";
+                try {
+                    webView.evaluateJavascript(js, value -> {
+                        if (isFinishing() || appDataReady || isOfflineShown || renderProcessLost) return;
+                        if (value != null && (value.contains("DONE") || value.contains("ERR"))) {
+                            finishStartupAndHideSplash();
+                            return;
+                        }
+                        if (value != null && value.contains("NO_APP") && bootProbeCount >= 4) {
+                            handleCriticalAssetFailure(webView);
+                            if (!appDataReady && !isOfflineShown && bootProbeCount < BOOT_PROBE_MAX_COUNT) {
+                                mainHandler.postDelayed(this, BOOT_PROBE_INTERVAL_MS);
+                            }
+                            return;
+                        }
+                        if (bootProbeCount < BOOT_PROBE_MAX_COUNT) {
+                            mainHandler.postDelayed(this, BOOT_PROBE_INTERVAL_MS);
+                        } else {
+                            showSlowOrErrorSplash("加载耗时较长，可点击重试或直接进入");
+                        }
+                    });
+                } catch (Exception ignored) {
+                    showSlowOrErrorSplash("加载状态检测异常，可点击重试或直接进入");
+                }
+            }
+        };
+        mainHandler.postDelayed(bootProbeRunnable, BOOT_PROBE_INTERVAL_MS);
+    }
+
+    private void showSlowOrErrorSplash(String hintText) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isOfflineShown || appDataReady) return;
+            if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
+            if (bootBookView != null) bootBookView.setPaused(true);
+            if (splashHintView != null && hintText != null) splashHintView.setText(hintText);
+            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
+            if (splashSkipBtn != null && !renderProcessLost) splashSkipBtn.setVisibility(View.VISIBLE);
+        });
+    }
+
+    private void forceDismissSplashToWeb() {
+        runOnUiThread(() -> {
+            if (isFinishing() || renderProcessLost) return;
+            stopBootProbe();
+            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
+            if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
+            if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
+            if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
+            appDataReady = true;
+            if (bootBookView != null) bootBookView.stopAnimation();
+            if (splashOverlay != null) {
+                splashOverlay.animate().cancel();
+                splashOverlay.setVisibility(View.GONE);
+                splashOverlay.setAlpha(1f);
+                splashOverlay.setScaleX(1f);
+                splashOverlay.setScaleY(1f);
+            }
+            dispatchPendingShortcut();
+            injectNativeSidebarEntry();
+        });
+    }
+
+    private void handleRenderProcessGone(WebView deadView) {
+        runOnUiThread(() -> {
+            renderProcessLost = true;
+            appDataReady = false;
+            stopBootProbe();
+            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
+            if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
+            if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
+            if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
+            if (deadView != null) {
+                try {
+                    ViewGroup parent = (ViewGroup) deadView.getParent();
+                    if (parent != null) parent.removeView(deadView);
+                    deadView.removeAllViews();
+                    deadView.destroy();
+                } catch (Exception ignored) {}
+            }
+            if (webView == deadView) webView = null;
+            if (splashOverlay != null) {
+                splashOverlay.animate().cancel();
+                splashOverlay.setAlpha(1f);
+                splashOverlay.setScaleX(1f);
+                splashOverlay.setScaleY(1f);
+                splashOverlay.setVisibility(View.VISIBLE);
+            }
+            if (bootBookView != null) bootBookView.setPaused(true);
+            if (splashHintView != null) splashHintView.setText("页面进程已退出，请点击重新连接");
+            if (splashSkipBtn != null) splashSkipBtn.setVisibility(View.GONE);
+            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
+        });
     }
 
     private void updateSplashStageText(int pct) {
@@ -662,7 +833,9 @@ public class MainActivity extends Activity {
 
     private void finishStartupAndHideSplash() {
         runOnUiThread(() -> {
-            if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
+            if (isOfflineShown || renderProcessLost) return;
+            stopBootProbe();
+            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
             if (appDataReady && (splashOverlay == null || splashOverlay.getVisibility() == View.GONE)) {
                 dispatchPendingShortcut();
                 injectNativeSidebarEntry();
@@ -674,12 +847,14 @@ public class MainActivity extends Activity {
 
             if (hideSplashRunnable != null) mainHandler.removeCallbacks(hideSplashRunnable);
             hideSplashRunnable = () -> {
-                if (isFinishing()) return;
+                if (isFinishing() || isOfflineShown || renderProcessLost) return;
                 animateProgressTo(1000, 180);
                 if (splashHintView != null) splashHintView.setText("一切就绪，欢迎回来 ✨");
                 if (bootBookView != null) bootBookView.triggerReady();
                 mainHandler.postDelayed(() -> {
-                    Runnable afterHide = () -> {
+                    if (isFinishing() || isOfflineShown || renderProcessLost) return;
+                    final boolean[] hiddenDone = new boolean[]{false};
+                    final Runnable afterHide = () -> {
                         if (bootBookView != null) bootBookView.stopAnimation();
                         dispatchPendingShortcut();
                         injectNativeSidebarEntry();
@@ -687,24 +862,36 @@ public class MainActivity extends Activity {
                         mainHandler.postDelayed(this::pullScheduleAndTasksForNative, 1800L);
                         maybeRequestNotificationPermissionOnce();
                     };
+                    final Runnable completeHide = () -> {
+                        if (hiddenDone[0] || isFinishing() || isOfflineShown) return;
+                        hiddenDone[0] = true;
+                        if (forceHideSplashRunnable != null) {
+                            mainHandler.removeCallbacks(forceHideSplashRunnable);
+                            forceHideSplashRunnable = null;
+                        }
+                        if (splashOverlay != null) {
+                            splashOverlay.animate().cancel();
+                            splashOverlay.setVisibility(View.GONE);
+                            splashOverlay.setAlpha(1f);
+                            splashOverlay.setScaleX(1f);
+                            splashOverlay.setScaleY(1f);
+                        }
+                        afterHide.run();
+                    };
                     if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
+                        if (forceHideSplashRunnable != null) mainHandler.removeCallbacks(forceHideSplashRunnable);
+                        forceHideSplashRunnable = completeHide;
+                        mainHandler.postDelayed(forceHideSplashRunnable, 420L);
                         splashOverlay.animate()
                                 .alpha(0f)
                                 .scaleX(1.035f)
                                 .scaleY(1.035f)
                                 .setDuration(300)
                                 .setInterpolator(new DecelerateInterpolator())
-                                .withEndAction(() -> {
-                                    if (splashOverlay != null) {
-                                        splashOverlay.setVisibility(View.GONE);
-                                        splashOverlay.setScaleX(1f);
-                                        splashOverlay.setScaleY(1f);
-                                    }
-                                    afterHide.run();
-                                })
+                                .withEndAction(completeHide)
                                 .start();
                     } else {
-                        afterHide.run();
+                        completeHide.run();
                     }
                 }, 220);
             };
@@ -817,6 +1004,20 @@ public class MainActivity extends Activity {
         lpBtn.topMargin = dpToPx(14);
         splashCard.addView(splashRetryBtn, lpBtn);
 
+        splashSkipBtn = new Button(this);
+        splashSkipBtn.setText("直接进入页面");
+        splashSkipBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        splashSkipBtn.setAllCaps(false);
+        splashSkipBtn.setBackgroundColor(Color.TRANSPARENT);
+        splashSkipBtn.setStateListAnimator(null);
+        splashSkipBtn.setPadding(dpToPx(14), dpToPx(4), dpToPx(14), dpToPx(4));
+        splashSkipBtn.setVisibility(View.GONE);
+        splashSkipBtn.setOnClickListener(v -> forceDismissSplashToWeb());
+        LinearLayout.LayoutParams lpSkip = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpSkip.topMargin = dpToPx(4);
+        splashCard.addView(splashSkipBtn, lpSkip);
+
         root.addView(splashCard, new FrameLayout.LayoutParams(
                 dpToPx(312), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return root;
@@ -849,6 +1050,7 @@ public class MainActivity extends Activity {
         if (splashPctView != null) splashPctView.setTextColor(dark ? Color.parseColor("#60A5FA") : Color.parseColor("#2563EB"));
         if (splashHintView != null) splashHintView.setTextColor(dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#475569"));
         if (splashTapHintView != null) splashTapHintView.setTextColor(dark ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8"));
+        if (splashSkipBtn != null) splashSkipBtn.setTextColor(dark ? Color.parseColor("#93C5FD") : Color.parseColor("#2563EB"));
         applyProgressBarStyle(splashProgressBar, dark, true);
     }
 
@@ -1119,12 +1321,14 @@ public class MainActivity extends Activity {
     }
 
     private void retryOrShowOffline(WebView view) {
-        if (view == null) return;
-        if (mainFrameRetryCount < 1 && isNetworkAvailable() && !isFinishing()) {
+        if (view == null || isOfflineShown || renderProcessLost) return;
+        if (mainFrameRetryCount < 2 && isNetworkAvailable() && !isFinishing()) {
             mainFrameRetryCount++;
             mainHandler.postDelayed(() -> {
-                if (webView != null && !isFinishing() && !appDataReady) webView.loadUrl(START_URL);
-            }, 700);
+                if (webView != null && !isFinishing() && !appDataReady && !isOfflineShown && !renderProcessLost) {
+                    webView.loadUrl(START_URL);
+                }
+            }, 1100);
             return;
         }
         showOfflineState(view);
@@ -1132,9 +1336,17 @@ public class MainActivity extends Activity {
 
     private void showOfflineState(WebView view) {
         isOfflineShown = true;
-        if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
+        appDataReady = false;
+        stopBootProbe();
+        if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
+        if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
+        if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
+        if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
         if (bootBookView != null) bootBookView.stopAnimation();
-        if (splashOverlay != null) splashOverlay.setVisibility(View.GONE);
+        if (splashOverlay != null) {
+            splashOverlay.animate().cancel();
+            splashOverlay.setVisibility(View.GONE);
+        }
         showOfflinePage(view);
     }
 
@@ -1558,10 +1770,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void reloadCloudPage() {
             runOnUiThread(() -> {
-                if (webView != null) {
+                if (webView != null || renderProcessLost) {
                     if (!isNetworkAvailable()) {
-                        Toast.makeText(MainActivity.this, "仍未检测到网络连接，请检查 Wi-Fi 或移动数据", Toast.LENGTH_SHORT).show();
-                        return;
+                        Toast.makeText(MainActivity.this, "当前网络状态不稳定，正在尝试重新连接…", Toast.LENGTH_SHORT).show();
                     }
                     startCloudLoadWithSplash();
                 }

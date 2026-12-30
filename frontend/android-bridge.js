@@ -97,6 +97,7 @@
         document.documentElement.classList.add("has-saved-auth");
       }
     } catch (e) {}
+  })();
   
   // ---------------------------------------------------------
   // 5. v58 App 实用功能：下拉刷新（非AI页生效）+ 制度/AI内容原生分享
@@ -177,70 +178,75 @@
 
     // (B) 制度阅读器与 AI 回复一键系统原生分享
     document.addEventListener("DOMContentLoaded", function () {
-      var docActions = document.querySelector("#docDialog .doc-reader-tools") || document.querySelector(".doc-reader-actions");
-      var mShare = document.getElementById("docMobileShareBtn");
-      if (mShare) {
-        mShare.classList.remove("hide");
-        mShare.onclick = function () {
-          var mPop = document.getElementById("docMobileMorePop");
-          if (mPop) mPop.classList.remove("open");
-          var titleEl = document.getElementById("docDialogTitle");
-          var bodyEl = document.getElementById("docDialogBody");
-          var urlEl = document.getElementById("docDialogUrl");
-          var title = titleEl ? titleEl.textContent : "校务制度文件";
-          var text = (bodyEl ? bodyEl.innerText : "").slice(0, 1200);
-          var url = (urlEl && !urlEl.classList.contains("hide")) ? urlEl.href : "";
-          var shareBody = "【" + title + "】\n" + text + (url ? "\n官网原文：" + url : "");
-          if (window.AndroidBridge && window.AndroidBridge.shareText) window.AndroidBridge.shareText(title, shareBody);
-        };
-      }
-      if (docActions && !document.getElementById("appShareDocBtn")) {
-        var sBtn = document.createElement("button");
-        sBtn.type = "button";
-        sBtn.id = "appShareDocBtn";
-        sBtn.className = "doc-icon-btn";
-        sBtn.title = "分享";
-        sBtn.setAttribute("aria-label", "分享");
-        sBtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>';
-        sBtn.onclick = function () {
-          var titleEl = document.getElementById("docDialogTitle");
-          var bodyEl = document.getElementById("docDialogBody");
-          var urlEl = document.getElementById("docDialogUrl");
-          var title = titleEl ? titleEl.textContent : "校务制度文件";
-          var text = (bodyEl ? bodyEl.innerText : "").slice(0, 1200);
-          var url = (urlEl && !urlEl.classList.contains("hide")) ? urlEl.href : "";
-          var shareBody = "【" + title + "】\n" + text + (url ? "\n官网原文：" + url : "");
-          if (window.AndroidBridge && window.AndroidBridge.shareText) {
-            window.AndroidBridge.shareText(title, shareBody);
-          }
-        };
-        var aiDocBtn = document.getElementById("askAiDocBtnTop") || document.getElementById("askAiDocBtn");
-        docActions.insertBefore(sBtn, aiDocBtn || docActions.lastElementChild);
-      }
+      try {
+        var docActions = document.querySelector("#docDialog .doc-reader-tools") || document.querySelector(".doc-reader-actions");
+        var mShare = document.getElementById("docMobileShareBtn");
+        if (mShare) {
+          mShare.classList.remove("hide");
+          mShare.onclick = function () {
+            var mPop = document.getElementById("docMobileMorePop");
+            if (mPop) mPop.classList.remove("open");
+            var titleEl = document.getElementById("docDialogTitle");
+            var bodyEl = document.getElementById("docDialogBody");
+            var urlEl = document.getElementById("docDialogUrl");
+            var title = titleEl ? titleEl.textContent : "校务制度文件";
+            var text = (bodyEl ? bodyEl.innerText : "").slice(0, 1200);
+            var url = (urlEl && !urlEl.classList.contains("hide")) ? urlEl.href : "";
+            var shareBody = "【" + title + "】\n" + text + (url ? "\n官网原文：" + url : "");
+            if (window.AndroidBridge && window.AndroidBridge.shareText) window.AndroidBridge.shareText(title, shareBody);
+          };
+        }
+        if (docActions && !document.getElementById("appShareDocBtn")) {
+          var sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.id = "appShareDocBtn";
+          sBtn.className = "doc-icon-btn";
+          sBtn.title = "分享";
+          sBtn.setAttribute("aria-label", "分享");
+          sBtn.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>';
+          sBtn.onclick = function () {
+            var titleEl = document.getElementById("docDialogTitle");
+            var bodyEl = document.getElementById("docDialogBody");
+            var urlEl = document.getElementById("docDialogUrl");
+            var title = titleEl ? titleEl.textContent : "校务制度文件";
+            var text = (bodyEl ? bodyEl.innerText : "").slice(0, 1200);
+            var url = (urlEl && !urlEl.classList.contains("hide")) ? urlEl.href : "";
+            var shareBody = "【" + title + "】\n" + text + (url ? "\n官网原文：" + url : "");
+            if (window.AndroidBridge && window.AndroidBridge.shareText) {
+              window.AndroidBridge.shareText(title, shareBody);
+            }
+          };
+          var aiDocBtn = document.getElementById("askAiDocBtnTop") || document.getElementById("askAiDocBtn");
+          var refBtn = (aiDocBtn && aiDocBtn.parentNode === docActions) ? aiDocBtn : null;
+          docActions.insertBefore(sBtn, refBtn);
+        }
 
-      // 为每条 AI 回答自动附带“分享”按钮
-      var msgBox = document.getElementById("messages");
-      if (msgBox) {
-        new MutationObserver(function () {
-          msgBox.querySelectorAll(".bubble-wrap.msg-ai .bubble-tools").forEach(function (actBar) {
-            if (actBar.querySelector(".app-share-msg-btn")) return;
-            var msgEl = actBar.closest(".bubble-wrap");
-            var bubble = msgEl ? msgEl.querySelector(".bubble") : null;
-            if (!bubble) return;
-            var btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "app-share-msg-btn";
-            btn.innerHTML = '<svg class="ico ico-xs" aria-hidden="true"><use href="#i-share"/></svg>分享';
-            btn.onclick = function () {
-              var txt = (bubble.innerText || "").trim();
-              if (txt && window.AndroidBridge && window.AndroidBridge.shareText) {
-                window.AndroidBridge.shareText("校务智理 AI 解答", txt);
-              }
-            };
-            actBar.appendChild(btn);
-          });
-        }).observe(msgBox, { childList: true, subtree: true });
-      }
+        // 为每条 AI 回答自动附带“分享”按钮
+        var msgBox = document.getElementById("messages");
+        if (msgBox) {
+          new MutationObserver(function () {
+            try {
+              msgBox.querySelectorAll(".bubble-wrap.msg-ai .bubble-tools").forEach(function (actBar) {
+                if (actBar.querySelector(".app-share-msg-btn")) return;
+                var msgEl = actBar.closest(".bubble-wrap");
+                var bubble = msgEl ? msgEl.querySelector(".bubble") : null;
+                if (!bubble) return;
+                var btn = document.createElement("button");
+                btn.type = "button";
+                btn.className = "app-share-msg-btn";
+                btn.innerHTML = '<svg class="ico ico-xs" aria-hidden="true"><use href="#i-share"/></svg>分享';
+                btn.onclick = function () {
+                  var txt = (bubble.innerText || "").trim();
+                  if (txt && window.AndroidBridge && window.AndroidBridge.shareText) {
+                    window.AndroidBridge.shareText("校务智理 AI 解答", txt);
+                  }
+                };
+                actBar.appendChild(btn);
+              });
+            } catch (e) {}
+          }).observe(msgBox, { childList: true, subtree: true });
+        }
+      } catch (e) {}
     });
   }
 
@@ -343,7 +349,6 @@
       + "html.dark .toast-ico.info{background:rgba(59,130,246,.2);color:#60a5fa;}";
     (document.head || document.documentElement).appendChild(st);
   })();
-})();
 
   // 不持久化密码，也不自动重放写请求。过期时由应用统一处理。
   window.xzStoreSession = function (username, token) {

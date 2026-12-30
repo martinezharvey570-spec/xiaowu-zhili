@@ -1286,6 +1286,30 @@ function prefetch_page_css_lazy() {
 }
 
 let boot_gate_done = false;
+let __bootFailsafeTimer = null;
+function clear_boot_failsafe() {
+  if (__bootFailsafeTimer) {
+    clearTimeout(__bootFailsafeTimer);
+    __bootFailsafeTimer = null;
+  }
+}
+function notify_native_boot_ready() {
+  try { window.AndroidBridge?.onAppDataReady?.(); } catch {}
+}
+function arm_boot_failsafe(timeoutMs = 13000) {
+  clear_boot_failsafe();
+  __bootFailsafeTimer = setTimeout(async () => {
+    __bootFailsafeTimer = null;
+    if (boot_gate_done) return;
+    if (me) {
+      set_boot_progress(100, "已进入首页 ✨", false);
+      await finish_boot_gate(false);
+    } else {
+      set_boot_progress(35, "加载超时，请检查网络后点击重试", true);
+      notify_native_boot_ready();
+    }
+  }, timeoutMs);
+}
 function set_boot_progress(pct, text, isError = false) {
   const splash = $("appBootSplash");
   const bar = $("appBootBarFill");
@@ -1296,6 +1320,9 @@ function set_boot_progress(pct, text, isError = false) {
   if (pctEl && clamped !== null) pctEl.textContent = clamped + "%";
   if (status && text) status.textContent = text;
   if (splash) splash.classList.toggle("is-error", !!isError);
+  try {
+    window.__XZ_BOOT_ERROR__ = isError ? String(text || "加载失败") : "";
+  } catch {}
 }
 
 function next_paint() {
@@ -1326,15 +1353,16 @@ function wait_assets_ready() {
 }
 
 async function finish_boot_gate(showAuth) {
+  clear_boot_failsafe();
+  try { window.__XZ_BOOT_ERROR__ = ""; } catch {}
   const authEl = $("auth");
   const appEl = $("app");
   const splash = $("appBootSplash");
-  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   if (authEl) authEl.classList.toggle("hide", !showAuth);
   if (appEl) appEl.classList.toggle("hide", !!showAuth);
   document.documentElement.classList.remove("app-booting", "has-saved-auth");
-  sync_theme_root(document.documentElement.classList.contains("dark"));
-  await next_paint();
+  try { sync_theme_root(document.documentElement.classList.contains("dark")); } catch {}
+  try { await next_paint(); } catch {}
   /* T1：数据就绪即交接 —— 不再强制补足 720ms 最少展示或额外 220ms 等待；
      淡出开始即把点击交给下面的页面，焦点不会被遮罩吞掉 */
   if (splash && !splash.classList.contains("is-done")) {
@@ -1345,7 +1373,7 @@ async function finish_boot_gate(showAuth) {
     }, 380);
   }
   boot_gate_done = true;
-  try { window.AndroidBridge?.onAppDataReady?.(); } catch {}
+  notify_native_boot_ready();
 }
 
 $("appBootRetryBtn")?.addEventListener("click", async () => {
@@ -1354,6 +1382,7 @@ $("appBootRetryBtn")?.addEventListener("click", async () => {
     try { token = localStorage.getItem("xz_token") || ""; } catch {}
   }
   if (token) {
+    arm_boot_failsafe(13000);
     await enter(true);
   } else {
     set_boot_progress(100, "校园服务已就绪 ✨", false);
@@ -1368,6 +1397,7 @@ async function enter(isBoot = false) {
   }
   if (isBoot && !boot_gate_done) {
     set_boot_progress(45, "正在翻阅 117 份校园规章并验证身份…", false);
+    arm_boot_failsafe(13000);
   }
   api_prefetch.clear();
   __checkAiAt = 0;
@@ -1387,9 +1417,13 @@ async function enter(isBoot = false) {
         const earlyP = isBoot ? window.__XZ_EARLY_HOME__ : null;
         if (earlyP) window.__XZ_EARLY_HOME__ = null;
         if (earlyP && token === (() => { try { return localStorage.getItem("xz_token") || ""; } catch { return ""; } })()) {
-          const earlyResp = await earlyP;
+          const earlyResp = await Promise.race([
+            earlyP,
+            new Promise(r => setTimeout(() => r(null), 9000))
+          ]);
           if (earlyResp && earlyResp.ok) {
-            summary = await earlyResp.json();
+            const parsed = await earlyResp.json().catch(() => null);
+            summary = (parsed && parsed.me) ? parsed : await api("/sync/home", { method: "POST", timeoutMs: isBoot ? 12000 : 15000 });
           } else if (earlyResp && earlyResp.status === 401) {
             const err401 = new Error("登录状态已过期，请重新登录");
             err401.status = 401;
@@ -1398,10 +1432,10 @@ async function enter(isBoot = false) {
             __summaryUnsupported = true;
             summary = null;
           } else {
-            summary = await api("/sync/home", { method: "POST" });
+            summary = await api("/sync/home", { method: "POST", timeoutMs: isBoot ? 12000 : 15000 });
           }
         } else {
-          summary = await api("/sync/home", { method: "POST" });
+          summary = await api("/sync/home", { method: "POST", timeoutMs: isBoot ? 12000 : 15000 });
         }
       } catch (e0) {
         if (e0 && e0.status === 401) throw e0;
@@ -1455,7 +1489,9 @@ async function enter(isBoot = false) {
       return;
     }
     if (isBoot && !boot_gate_done) {
+      clear_boot_failsafe();
       set_boot_progress(35, (e && e.message ? e.message : "网络连接异常") + "，请点击重试", true);
+      notify_native_boot_ready();
       return;
     }
     if (!me) {
@@ -1480,62 +1516,86 @@ async function enter(isBoot = false) {
     if (summary_mode_active() && homeSummary) {
       /* T2c：首屏只用摘要（通知 3 条 + 计数 + 课表），完整通知/待办零请求，按需再取 */
       await Promise.all([sched_req, wait_assets_ready()]);
-      if (!token || !me) return;
+      if (!token || !me) {
+        if (isBoot && !boot_gate_done) {
+          set_boot_progress(100, "请先登录账号", false);
+          await finish_boot_gate(true);
+        }
+        return;
+      }
     } else {
       const data_req = Promise.allSettled([api("/notices"), api("/tasks")]);
       /* T1：AI 探测不再阻塞首屏（首屏渲染完成后再发，同一会话共享一次请求） */
       const [[n, t]] = await Promise.all([data_req, sched_req, wait_assets_ready()]);
-      if (!token || !me) return;
+      if (!token || !me) {
+        if (isBoot && !boot_gate_done) {
+          set_boot_progress(100, "请先登录账号", false);
+          await finish_boot_gate(true);
+        }
+        return;
+      }
       if (n.status === "fulfilled") { notices = Array.isArray(n.value) ? n.value : []; noticesFullLoaded = true; }
       if (t.status === "fulfilled") { tasks = Array.isArray(t.value) ? t.value : []; tasksFullLoaded = true; }
       if (n.status === "rejected" || t.status === "rejected") toast("部分数据暂未同步，已显示可用内容，稍后可重试。");
     }
   } catch (e) {
     if (isBoot && !boot_gate_done) {
+      clear_boot_failsafe();
       set_boot_progress(60, (e && e.message ? e.message : "数据同步失败") + "，请点击重试", true);
+      notify_native_boot_ready();
       return;
     }
     toast(e.message);
   }
 
-  $("userName").textContent = me.display_name;
-  $("welcomeName").textContent = me.display_name;
-  $("avatar").textContent = me.display_name.slice(0, 1);
-  $("userRole").textContent = me.role === "admin" ? "系统管理员" : "学生用户";
-  $("newNotice").classList.toggle("hide", me.role !== "admin");
-  let d = new Date();
-  $("today").textContent = d.toLocaleDateString("zh-CN", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-    weekday: "long"
-  });
-  $("dateBig").textContent = d.toLocaleDateString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit"
-  });
-  document
-    .querySelectorAll(".admin-only")
-    .forEach(el => el.classList.toggle("hide", me.role !== "admin"));
-  load_starred_notices();
-  render_home();
-  render_notices();
-  render_tasks();
-  if (typeof render_schedule_all === "function") render_schedule_all();
-  if (cur_page === "home") go("home");
-  else if (summary_mode_active()) go(cur_page);
-  schedule_check_ai();
-  setTimeout(prefetch_page_css_lazy, 500);
+  try {
+    const dname = String((me && (me.display_name || me.username)) || "同学");
+    if ($("userName")) $("userName").textContent = dname;
+    if ($("welcomeName")) $("welcomeName").textContent = dname;
+    if ($("avatar")) $("avatar").textContent = dname.slice(0, 1);
+    if ($("userRole")) $("userRole").textContent = me?.role === "admin" ? "系统管理员" : "学生用户";
+    $("newNotice")?.classList.toggle("hide", me?.role !== "admin");
+    let d = new Date();
+    if ($("today")) {
+      $("today").textContent = d.toLocaleDateString("zh-CN", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        weekday: "long"
+      });
+    }
+    if ($("dateBig")) {
+      $("dateBig").textContent = d.toLocaleDateString("zh-CN", {
+        month: "2-digit",
+        day: "2-digit"
+      });
+    }
+    document
+      .querySelectorAll(".admin-only")
+      .forEach(el => el.classList.toggle("hide", me?.role !== "admin"));
+    load_starred_notices();
+    render_home();
+    render_notices();
+    render_tasks();
+    if (typeof render_schedule_all === "function") render_schedule_all();
+    if (cur_page === "home") go("home");
+    else if (summary_mode_active()) go(cur_page);
+    schedule_check_ai();
+    setTimeout(prefetch_page_css_lazy, 500);
+  } catch (renderErr) {
+    console.error("Boot render error:", renderErr);
+    try { toast("部分界面模块初始化异常，已进入首页"); } catch {}
+  }
 
   if (!boot_gate_done) {
     set_boot_progress(100, "一切就绪，欢迎回来 ✨", false);
     await finish_boot_gate(false);
   } else {
     document.documentElement.classList.remove("has-saved-auth");
-    $("auth").classList.add("hide");
-    $("app").classList.remove("hide");
-    sync_theme_root(document.documentElement.classList.contains("dark"));
-    try { window.AndroidBridge?.onAppDataReady?.(); } catch {}
+    $("auth")?.classList.add("hide");
+    $("app")?.classList.remove("hide");
+    try { sync_theme_root(document.documentElement.classList.contains("dark")); } catch {}
+    notify_native_boot_ready();
   }
 }
 
