@@ -1225,7 +1225,7 @@ const PAGE_CSS_FILES = {
 const __pageCssState = {};
 function __pageCssReadyHref(href) { return !!(__pageCssState[href] && __pageCssState[href].loaded); }
 function __pageCssReady(page) { const href = PAGE_CSS_FILES[page]; return !href || __pageCssReadyHref(href); }
-function ensure_page_css(page) {
+function ensure_page_css(page, lowPriority = false) {
   const href = PAGE_CSS_FILES[page];
   if (!href) return Promise.resolve(true);
   const st = __pageCssState[href] || (__pageCssState[href] = { loaded: false, promise: null, failed: false });
@@ -1236,6 +1236,7 @@ function ensure_page_css(page) {
     const l = document.createElement("link");
     l.rel = "stylesheet";
     l.href = href;
+    if (lowPriority) l.fetchPriority = "low";
     l.dataset.xzPageCss = href.split("?")[0];
     let settled = false;
     const finish = ok => {
@@ -1263,6 +1264,10 @@ window.ensure_page_css = ensure_page_css;
 let __pageCssPrefetchStarted = false;
 function prefetch_page_css_lazy() {
   if (__pageCssPrefetchStarted) return;
+  try {
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return;
+  } catch {}
   __pageCssPrefetchStarted = true;
   const isAdmin = typeof me !== "undefined" && me && me.role === "admin";
   const pages = [...new Set(Object.values(PAGE_CSS_FILES))]
@@ -1272,8 +1277,8 @@ function prefetch_page_css_lazy() {
   const step = () => {
     if (idx >= pages.length) return;
     const pg = pages[idx++];
-    if (!__pageCssReady(pg)) ensure_page_css(pg);
-    setTimeout(step, 150);
+    if (!__pageCssReady(pg)) ensure_page_css(pg, true);
+    setTimeout(step, 180);
   };
   /* 登录后空闲时再取，避免与首屏关键资源争抢；进入页面时仍会立即按需加载 */
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => step(), { timeout: 2500 });
@@ -1377,9 +1382,27 @@ async function enter(isBoot = false) {
     let boot = null;
     let summary = null;
     if (summary_mode_active()) {
-      /* T2c：首屏摘要接口（一次鉴权、只取首页需要的字段）；旧后端 404/405/501 时本会话只回退一次 */
+      /* T2c：首屏摘要接口（一次鉴权、只取首页需要的字段）；优先复用 <head> 中提前并发发起的预取响应 */
       try {
-        summary = await api("/sync/home", { method: "POST" });
+        const earlyP = isBoot ? window.__XZ_EARLY_HOME__ : null;
+        if (earlyP) window.__XZ_EARLY_HOME__ = null;
+        if (earlyP && token === (() => { try { return localStorage.getItem("xz_token") || ""; } catch { return ""; } })()) {
+          const earlyResp = await earlyP;
+          if (earlyResp && earlyResp.ok) {
+            summary = await earlyResp.json();
+          } else if (earlyResp && earlyResp.status === 401) {
+            const err401 = new Error("登录状态已过期，请重新登录");
+            err401.status = 401;
+            throw err401;
+          } else if (earlyResp && [404, 405, 501].includes(earlyResp.status)) {
+            __summaryUnsupported = true;
+            summary = null;
+          } else {
+            summary = await api("/sync/home", { method: "POST" });
+          }
+        } else {
+          summary = await api("/sync/home", { method: "POST" });
+        }
       } catch (e0) {
         if (e0 && e0.status === 401) throw e0;
         if (e0 && [404, 405, 501].includes(e0.status)) {
@@ -4824,10 +4847,9 @@ $("aiThinking")?.addEventListener("change", () => {
     return;
   }
   /* T1：未登录先给可输入的登录页（只等表单绑定 + 首个可交互帧）；
-     AI 探测与字体等延后到首屏之后，不再阻塞登录 */
+     登录界面无 #aiStatus 展示，跳过无意义的 /api/status 冷请求 */
   set_boot_progress(100, "校园服务已就绪，请登录 ✨", false);
   await finish_boot_gate(true);
-  schedule_check_ai();
 })();
 
 async function load_users() {

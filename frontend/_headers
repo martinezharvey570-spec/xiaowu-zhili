@@ -65,15 +65,52 @@
 /config.js
   Cache-Control: public, max-age=31536000, immutable
 
+# 自习室核心静态资源（均带 ?v=内容哈希，可一年不可变缓存）
+/studydesk/sd-core.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/studydesk/sd-theme-bridge.css
+  Cache-Control: public, max-age=31536000, immutable
+
+/studydesk/sd-app.js
+  Cache-Control: public, max-age=31536000, immutable
+
+/studydesk/sd-host.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# 图标与清单（避免每次冷加载重复拉取或无缓存头）
+/icon-192.png
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/icon-512.png
+  Cache-Control: public, max-age=604800, stale-while-revalidate=86400
+
+/manifest.json
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+
+/version.json
+  Cache-Control: public, max-age=300, stale-while-revalidate=600
+
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/studydesk/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/studydesk/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 # 二、HTML 反过来，每次都要回源确认。否则新版本号发不出去，
 #     用户会一直停在旧的那份 HTML 上。
 /
   Cache-Control: public, max-age=0, must-revalidate
-  Link: <https://api.messageweb.xyz>; rel=preconnect
+  Link: <https://api.messageweb.xyz>; rel=preconnect; crossorigin
   X-Content-Type-Options: nosniff
 
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
+  Link: <https://api.messageweb.xyz>; rel=preconnect; crossorigin
+  X-Content-Type-Options: nosniff
 
 /xiaowu-zhili.apk
   Content-Type: application/vnd.android.package-archive

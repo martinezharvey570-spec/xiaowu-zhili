@@ -76,7 +76,7 @@ for (const entry of manifest.entries) {
   const raw = fileText(entry);
   const eol = eolOf(raw);
   let next = rewriteText(raw, byBase);
-  if (entry === 'index.html' || (manifest.lazyMap === entry)) {
+  if (entry === 'index.html') {
     const blockRe = /(\/\* @xz-lazy-assets:start \*\/)[\s\S]*?(\/\* @xz-lazy-assets:end \*\/)/;
     if (!blockRe.test(next)) throw new Error(entry + ' 缺少 @xz-lazy-assets 映射占位');
     const json = JSON.stringify(lazyMap).replace(/<\//g, '<\\/');

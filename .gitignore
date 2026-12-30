@@ -22,3 +22,6 @@ android/app/build/
 # CI 打包时生成的产物（现压现传，不入库）
 backend/knowledge/*.gz
 backend/knowledge/chunks.json
+
+# 发布压缩产物（由 tools/optimize-dist.mjs 生成，不入库）
+/dist/

@@ -245,6 +245,38 @@ function secret(env, name, fallback) {
     return fallback;
 }
 
+const AUTH_USER_CACHE = new Map(); // userId -> { ts, user }
+const AUTH_USER_CACHE_TTL_MS = 15000;
+const AUTH_USER_CACHE_MAX = 256;
+function invalidateAuthUserCache(userId) {
+    if (userId === undefined || userId === null) { AUTH_USER_CACHE.clear(); return; }
+    AUTH_USER_CACHE.delete(Number(userId));
+    AUTH_USER_CACHE.delete(String(userId));
+}
+function authCacheGet(userId) {
+    const key = Number(userId);
+    const entry = AUTH_USER_CACHE.get(key);
+    if (!entry) return null;
+    if (Date.now() - entry.ts >= AUTH_USER_CACHE_TTL_MS) {
+        AUTH_USER_CACHE.delete(key);
+        return null;
+    }
+    // LRU 刷新：移到 Map 末尾
+    AUTH_USER_CACHE.delete(key);
+    AUTH_USER_CACHE.set(key, entry);
+    return entry.user;
+}
+function authCacheSet(userId, userRow) {
+    const key = Number(userId);
+    if (!Number.isFinite(key) || !userRow) return;
+    if (AUTH_USER_CACHE.has(key)) AUTH_USER_CACHE.delete(key);
+    else if (AUTH_USER_CACHE.size >= AUTH_USER_CACHE_MAX) {
+        const oldest = AUTH_USER_CACHE.keys().next().value;
+        AUTH_USER_CACHE.delete(oldest);
+    }
+    AUTH_USER_CACHE.set(key, { ts: Date.now(), user: userRow });
+}
+
 async function getUser(request, env) {
     const h = request.headers.get("Authorization") || "";
     const token = h.startsWith("Bearer ") ? h.slice(7).trim() : "";
@@ -256,12 +288,17 @@ async function getUser(request, env) {
     const claims = await jwtVerify(token, jwtSecret);
     if (!claims) throw err("登录已失效，请重新登录", 401);
 
-    const u = await env.DB.prepare(
-        "SELECT id,username,display_name,role,created_at,password_hash FROM users WHERE id=?"
-    ).bind(claims.sub).first();
+    let u = authCacheGet(claims.sub);
+    if (!u) {
+        u = await env.DB.prepare(
+            "SELECT id,username,display_name,role,created_at,password_hash FROM users WHERE id=?"
+        ).bind(claims.sub).first();
+        if (u) authCacheSet(claims.sub, u);
+    }
 
     if (!u) throw err("账号不存在", 401);
     if (typeof claims.pv !== "string" || !timingSafeEqualStr(claims.pv, getPasswordVersion(u.password_hash))) {
+        invalidateAuthUserCache(claims.sub);
         throw err("密码已变更，请重新登录", 401);
     }
     const { password_hash, ...user } = u;
@@ -306,7 +343,7 @@ const SCHEMA_VERSION = 1;
 
 // 通知列表短 TTL 内存缓存（隔离实例级，20 秒）：/api/sync/boot 与 /api/notices 高频读取不再每次打 D1；通知写操作即时失效
 let __noticesListCache = null;
-const NOTICES_CACHE_TTL_MS = 20000;
+const NOTICES_CACHE_TTL_MS = 30000;
 // 知识库目录列表短 TTL 缓存（按部门维度，30 秒）：避免重复合并/序列化 40KB 目录；自定义制度变更时清空
 const __kbListCache = new Map();
 
@@ -407,23 +444,25 @@ async function ensureSchema(env) {
     }
 }
 
-async function seed(env) {
+async function seed(env, ctx) {
     // Isolate 生命周期内仅在冷启动首次初始化表结构、管理员与演示数据，消除每分钟热路径 COUNT(*)
     if (bootSeeded) return;
     if (bootPromise) return bootPromise;
     bootPromise = (async () => {
     if (String(env.SCHEMA_MIGRATED || "") === "1") {
-        /* T2d：表结构/管理员/演示数据由部署迁移负责（backend/migrations + scripts/seed-initial.mjs）。
-           请求路径不再建表、不再补写演示数据，仅做一次轻量版本诊断；版本不匹配只告警不阻断读请求。 */
-        try {
-            const meta = await env.DB.prepare("SELECT value FROM schema_meta WHERE key='version'").first();
-            const ver = Number(meta && meta.value);
-            if (!Number.isFinite(ver) || ver < SCHEMA_VERSION) {
-                console.warn("[schema] migration version mismatch: expected >= " + SCHEMA_VERSION + ", got " + (meta ? meta.value : "none") + "; apply backend/migrations before enabling SCHEMA_MIGRATED");
+        /* T2d：表结构/管理员/演示数据由部署迁移负责；版本诊断改为后台执行，不阻塞冷启动首个业务请求 */
+        const diagJob = (async () => {
+            try {
+                const meta = await env.DB.prepare("SELECT value FROM schema_meta WHERE key='version'").first();
+                const ver = Number(meta && meta.value);
+                if (!Number.isFinite(ver) || ver < SCHEMA_VERSION) {
+                    console.warn("[schema] migration version mismatch: expected >= " + SCHEMA_VERSION + ", got " + (meta ? meta.value : "none") + "; apply backend/migrations before enabling SCHEMA_MIGRATED");
+                }
+            } catch (e) {
+                console.warn("[schema] schema_meta missing (apply backend/migrations): " + (e && e.message ? e.message : e));
             }
-        } catch (e) {
-            console.warn("[schema] schema_meta missing (apply backend/migrations): " + (e && e.message ? e.message : e));
-        }
+        })();
+        runInBackground(ctx, diagJob);
         return;
     }
     await ensureSchema(env);
@@ -5712,25 +5751,71 @@ async function handleSyncRoutes(reqCtx) {
     const { request, env, path, headers } = reqCtx;
 
     if (path === "/api/sync/home" && request.method === "POST") {
-        /* T2c：首页摘要（后端先行，旧客户端继续用 /sync/boot）。
-           一次鉴权；stats 口径与旧接口一致：通知按最新 200 条截断、待办按同排序取前 500 条后分状态计数；
-           失败区块写入 partial，不伪装成空数据。 */
+        /* T2c + D1 RPC 融合：利用 env.DB.batch 将多条独立查询合并为 1 次数据库往返；
+           若 __noticesListCache 仍新鲜则直接内存裁剪复用，连 notices 查询都省掉。
+           batch 失败时自动回退至逐项 Promise.allSettled，保持 partial 局部降级语义。 */
         const u = await getUser(request, env);
         const partial = [];
+        const cachedNotices = (__noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS && Array.isArray(__noticesListCache.data))
+            ? __noticesListCache.data
+            : null;
+        const parseScheduleRow = row => {
+            let courses = [];
+            if (row && row.courses_json) { try { courses = JSON.parse(row.courses_json); } catch {} }
+            return {
+                start_date: row?.start_date || "2026-08-31",
+                total_weeks: Number(row?.total_weeks) || 18,
+                courses: Array.isArray(courses) ? courses : [],
+                updated_at: row?.updated_at || ""
+            };
+        };
+        const tallyTaskRows = rows => {
+            let pending = 0, done = 0;
+            for (const row of (rows || [])) {
+                if (row.status === "pending") pending += Number(row.c) || 0;
+                else if (row.status === "completed") done += Number(row.c) || 0;
+            }
+            return { pending, done };
+        };
+        const stmtTaskStats = env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id);
+        const stmtSched = env.DB.prepare("SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?").bind(u.id);
+
+        if (typeof env.DB.batch === "function") {
+            try {
+                if (cachedNotices) {
+                    const [tRes, sRes] = await env.DB.batch([stmtTaskStats, stmtSched]);
+                    const recentNotices = cachedNotices.slice(0, 3).map(n => ({
+                        id: n.id, title: n.title, category: n.category, audience: n.audience,
+                        deadline: n.deadline, publisher_id: n.publisher_id, created_at: n.created_at,
+                        body: String(n.body || "").slice(0, 120), publisher: n.publisher || "系统管理员"
+                    }));
+                    const { pending, done } = tallyTaskRows(tRes && tRes.results);
+                    const stats = { notices: Math.min(200, cachedNotices.length), tasks: pending + done, pendingTasks: pending, doneTasks: done };
+                    const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
+                    return json({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial }, 200, headers);
+                }
+                const stmtRecent = env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3");
+                const stmtNCount = env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)");
+                const [rRes, nRes, tRes, sRes] = await env.DB.batch([stmtRecent, stmtNCount, stmtTaskStats, stmtSched]);
+                const recentNotices = (rRes && Array.isArray(rRes.results)) ? rRes.results : [];
+                const nCount = Number(nRes && nRes.results && nRes.results[0] && nRes.results[0].c) || 0;
+                const { pending, done } = tallyTaskRows(tRes && tRes.results);
+                const stats = { notices: nCount, tasks: pending + done, pendingTasks: pending, doneTasks: done };
+                const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
+                return json({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial }, 200, headers);
+            } catch (e) {
+                /* 批处理异常时回退到隔离的 Promise.allSettled，保留 partial 语义 */
+            }
+        }
+
         const [recentP, statsP, schedP] = await Promise.allSettled([
-            /* recentNotices 只带短摘要（前 120 字）；正文通过 GET /api/notices/:id 按需补取 */
             env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
             (async () => {
-                /* 通知计数（最新 200 条）与待办统计（同排序前 500 条）互不依赖，并行查询；任一失败整体拒绝并沿用 stats partial 语义 */
                 const [nRow, tRows] = await Promise.all([
                     env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first(),
-                    env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id).all()
+                    stmtTaskStats.all()
                 ]);
-                let pending = 0, done = 0;
-                for (const row of (tRows.results || [])) {
-                    if (row.status === "pending") pending += Number(row.c) || 0;
-                    else if (row.status === "completed") done += Number(row.c) || 0;
-                }
+                const { pending, done } = tallyTaskRows(tRows.results);
                 return { notices: Number(nRow && nRow.c) || 0, tasks: pending + done, pendingTasks: pending, doneTasks: done };
             })(),
             readSchedule(env, u)
@@ -5879,12 +5964,14 @@ async function handleAuthRoutes(reqCtx) {
                     await env.DB.prepare(
                         "UPDATE users SET display_name=?, password_salt=?, password_hash=? WHERE id=?"
                     ).bind(newDisplayName, p.salt, p.hash, u.id).run();
+                    invalidateAuthUserCache(u.id);
                     renewedToken = await jwtSign({ sub: u.id, pv: getPasswordVersion(p.hash),
                         exp: Math.floor(Date.now() / 1000) + 43200 }, jwtSecret);
                 } else if (newDisplayName !== u.display_name) {
                     await env.DB.prepare(
                         "UPDATE users SET display_name=? WHERE id=?"
                     ).bind(newDisplayName, u.id).run();
+                    invalidateAuthUserCache(u.id);
                 }
 
                 const updated = await env.DB.prepare(
@@ -6524,10 +6611,12 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                     await env.DB.prepare(
                         "UPDATE users SET role=?, display_name=?, password_salt=?, password_hash=? WHERE id=?"
                     ).bind(nextRole, nextName, p.salt, p.hash, id).run();
+                    invalidateAuthUserCache(id);
                 } else {
                     await env.DB.prepare(
                         "UPDATE users SET role=?, display_name=? WHERE id=?"
                     ).bind(nextRole, nextName, id).run();
+                    invalidateAuthUserCache(id);
                 }
 
                 return json({ ok: true, message: "用户信息已更新" }, 200, headers);
@@ -6551,6 +6640,7 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                     env.DB.prepare("UPDATE notices SET publisher_id=? WHERE publisher_id=?").bind(u.id, id),
                     env.DB.prepare("DELETE FROM users WHERE id=?").bind(id)
                 ]);
+                invalidateAuthUserCache(id);
 
                 return json({ ok: true, message: "用户删除成功" }, 200, headers);
             }
@@ -8671,7 +8761,7 @@ export default {
                     database_configured: !!env.DB,
                     jwt_configured: !!secret(env, "JWT_SECRET", ""),
                     status_version: 1
-                }, 200, headers);
+                }, 200, { ...headers, "Cache-Control": "public, max-age=30" });
             }
             /* T2a：知识库按实际依赖加载 —— 只有需要检索/诊断的路由（健康检查、制度库、AI、统计洞察）才等待 R2 知识库就绪；
                登录、通知、待办、课表、聚合同步、学习进度、用户管理等路由完全不受知识库冷加载与 R2 故障影响 */
@@ -8686,7 +8776,7 @@ export default {
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
             const jwtSecret = secret(env, "JWT_SECRET", "");
             if (!jwtSecret) throw err("缺少 JWT_SECRET。请在 Cloudflare Worker 的 Variables and Secrets 中配置该密钥。", 500);
-            await seed(env);
+            await seed(env, ctx);
             const clientIp = request.headers.get("CF-Connecting-IP")
                 || (request.headers.get("X-Forwarded-For") || "").split(",")[0].trim() || "unknown";
             const reqCtx = { request, env, ctx, url, path, headers, clientIp, jwtSecret };
