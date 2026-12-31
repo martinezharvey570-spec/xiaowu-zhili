@@ -154,8 +154,8 @@ public class TodayScheduleWidget extends AppWidgetProvider {
                 String startDate = sched.optString("startDate", sched.optString("start_date", "2026-08-31"));
                 totalWeeks = Math.max(1, Math.min(30, sched.optInt("totalWeeks", sched.optInt("total_weeks", 18))));
                 long baseMs = CalendarSyncHelper.parseDateStartMs(startDate);
+                long todayStartMs = CalendarSyncHelper.setTimeOfDay(now.getTimeInMillis(), 0, 0);
                 if (baseMs > 0L) {
-                    long todayStartMs = CalendarSyncHelper.setTimeOfDay(now.getTimeInMillis(), 0, 0);
                     long diffDays = (todayStartMs - baseMs) / 86400000L;
                     curWeek = diffDays < 0L ? 0 : (int) (diffDays / 7L) + 1;
                 }
