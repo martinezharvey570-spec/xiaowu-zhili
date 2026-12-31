@@ -10,8 +10,8 @@ android {
         applicationId "edu.xawl.xiaowuzhili"
         minSdk 24
         targetSdk 35
-        versionCode 108
-        versionName "1.050"
+        versionCode 110
+        versionName "1.052"
     }
 
     // 签名参数从 keystore.properties 读取（该文件与密钥库均不入库，仅本地保留）。
@@ -52,6 +52,26 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+// Only the web shell and its compatible page modules. No APK, user data or course packs.
+def shellAssets = layout.buildDirectory.dir("generated/shellAssets")
+def bundleShell = tasks.register("bundleShell", Sync) {
+    from(rootProject.file("../frontend")) {
+        include "index.html", "app.js", "app-*.js", "android-bridge.js", "slider.js", "config.js"
+        include "style.css", "pearl.css", "controls.css", "page-*.css"
+        into "boot"
+    }
+    into shellAssets
+    doLast {
+        def boot = new File(destinationDir, "boot")
+        ["index.html", "app.js", "android-bridge.js", "slider.js", "config.js",
+         "style.css", "pearl.css", "controls.css", "page-misc.css"].each {
+            if (!new File(boot, it).length()) throw new GradleException("Missing boot asset: " + it)
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir(shellAssets)
+tasks.named("preBuild").configure { dependsOn bundleShell }
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'

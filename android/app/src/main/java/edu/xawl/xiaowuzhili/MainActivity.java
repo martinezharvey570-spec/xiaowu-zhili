@@ -36,6 +36,7 @@ import android.provider.CalendarContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.Base64;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -74,14 +75,17 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -150,7 +154,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.050";
+    private String appVersionName = "1.052";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -175,6 +179,7 @@ public class MainActivity extends Activity {
     private Runnable bootDeadline;
     private Runnable slowBootHint;
     private int bootNavigationCount;
+    private volatile String bundledPage;
     private Runnable hideSplashRunnable;
     private Runnable forceHideSplashRunnable;
     private Runnable bootProbeRunnable;
@@ -305,11 +310,43 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String recovery = bundledPage;
+                if (recovery == null || !"GET".equals(request.getMethod())) return null;
+                Uri uri = request.getUrl();
+                if (!uri.toString().startsWith(START_URL)) return null;
+                String name;
+                String path = uri.getEncodedPath();
+                if (request.isForMainFrame()) {
+                    if (!recovery.equals(uri.toString())) return null;
+                    name = "index.html";
+                } else if ("/studydesk/".equals(path) || "/studydesk/index.html".equals(path)) {
+                    name = "studydesk/index.html";
+                } else if (path != null && path.matches("/[a-zA-Z0-9_-]+\\.(js|css)") && uri.getQueryParameterNames().contains("v")) {
+                    name = path.substring(1);
+                } else if (path != null && path.matches("/studydesk/[a-zA-Z0-9_-]+\\.(js|css)") && uri.getQueryParameterNames().contains("v")) {
+                    name = path.substring(1);
+                } else {
+                    return null;
+                }
+                String mime = name.endsWith(".js") ? "application/javascript"
+                        : name.endsWith(".css") ? "text/css" : "text/html";
+                try {
+                    return new WebResourceResponse(mime, "UTF-8", 200, "OK",
+                            java.util.Collections.singletonMap("Cache-Control", "no-store"),
+                            getAssets().open("boot/" + name));
+                } catch (IOException missing) {
+                    return null;
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (view != webView || isOfflineShown || renderProcessLost || url == null) return;
                 Uri page = Uri.parse(url);
                 if (!"https".equalsIgnoreCase(page.getScheme()) || !isCampusHost(page)) return;
+                if (bootAttempt != null && !matchesBootPage(page)) return;
                 pushSafeAreaToWebView();
                 injectNativeSidebarEntry();
                 BootAttempt attempt = bootAttempt;
@@ -324,10 +361,7 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
-                if (request == null || renderProcessLost) return;
-                if (request.isForMainFrame() || isCriticalBootAsset(request.getUrl())) {
-                    failBoot(bootAttempt, "页面资源加载失败，请重新连接");
-                }
+                handleBootRequestError(view, request, error == null ? 0 : error.getErrorCode());
             }
 
             @Override
@@ -335,9 +369,7 @@ public class MainActivity extends Activity {
                 super.onReceivedHttpError(view, request, errorResponse);
                 if (request == null || errorResponse == null || renderProcessLost) return;
                 int code = errorResponse.getStatusCode();
-                if (code >= 400 && (request.isForMainFrame() || isCriticalBootAsset(request.getUrl()))) {
-                    failBoot(bootAttempt, "服务暂时不可用，请重新连接");
-                }
+                if (code >= 400) handleBootRequestError(view, request, code);
             }
 
             @Override
@@ -615,6 +647,7 @@ public class MainActivity extends Activity {
         isOfflineShown = false;
         bootNavigationCount++;
         cancelBootChecks();
+        bundledPage = retry ? START_URL + "?_r=" + System.currentTimeMillis() : null;
         BootAttempt attempt = new BootAttempt(retry);
         bootAttempt = attempt;
         currentProgressTarget = 0;
@@ -654,7 +687,7 @@ public class MainActivity extends Activity {
             Map<String, String> noCacheHeaders = new HashMap<>();
             noCacheHeaders.put("Cache-Control", "no-cache");
             noCacheHeaders.put("Pragma", "no-cache");
-            webView.loadUrl(START_URL + "?_r=" + System.currentTimeMillis(), noCacheHeaders);
+            webView.loadUrl(bundledPage, noCacheHeaders);
         } else {
             webView.loadUrl(START_URL);
         }
@@ -663,6 +696,25 @@ public class MainActivity extends Activity {
     private static boolean isCampusHost(Uri uri) {
         return "messageweb.xyz".equalsIgnoreCase(uri.getHost())
                 || "www.messageweb.xyz".equalsIgnoreCase(uri.getHost());
+    }
+
+    private boolean matchesBootPage(Uri uri) {
+        if (uri == null || !"https".equalsIgnoreCase(uri.getScheme()) || !isCampusHost(uri)) return false;
+        if (bundledPage != null) return bundledPage.equals(uri.toString());
+        return !uri.getQueryParameterNames().contains("_r");
+    }
+
+    private void handleBootRequestError(WebView view, WebResourceRequest request, int code) {
+        BootAttempt attempt = bootAttempt;
+        if (view != webView || request == null || !isCurrentBoot(attempt)) return;
+        if (request.isForMainFrame()) {
+            if (!matchesBootPage(request.getUrl())) return;
+            android.util.Log.w("CampusBoot", "document error=" + code + " bundled=" + (bundledPage != null));
+            failBoot(attempt, code >= 400 ? "服务暂时不可用，请重新连接" : "页面资源加载失败，请重新连接");
+        } else if (isCriticalBootAsset(request.getUrl())) {
+            android.util.Log.w("CampusBoot", request.getUrl().getPath() + " error=" + code);
+            attempt.noteAssetError();
+        }
     }
 
     private boolean isCriticalBootAsset(Uri uri) {
@@ -674,10 +726,11 @@ public class MainActivity extends Activity {
 
     private static final String BOOT_STATUS_JS = "(function(){try{"
             + "var r=document.documentElement,s=document.getElementById('appBootSplash');"
+            + "if(document.readyState==='complete'&&(typeof enter!=='function'||!window.XZ_CONFIG"
+            + "||!window.XZSlider||typeof window.xzStoreSession!=='function'))return 'NO_APP';"
             + "if(s&&s.classList.contains('is-error'))return 'ERR';"
             + "if(!r.classList.contains('app-booting')&&(typeof window.__XZ_BOOT_TS__==='number'"
             + "||(s&&s.classList.contains('is-done'))))return 'DONE';"
-            + "if(document.readyState==='complete'&&typeof enter!=='function')return 'NO_APP';"
             + "return 'WAIT';}catch(e){return 'WAIT';}})()";
 
     private void cancelBootChecks() {
@@ -707,7 +760,9 @@ public class MainActivity extends Activity {
         bootProbeRunnable = () -> {
             if (!isCurrentBoot(attempt)) return;
             try {
-                webView.evaluateJavascript(BOOT_STATUS_JS, value -> {
+                String probe = bundledPage == null ? BOOT_STATUS_JS
+                        : "location.href===" + JSONObject.quote(bundledPage) + "?" + BOOT_STATUS_JS + ":'WAIT'";
+                webView.evaluateJavascript(probe, value -> {
                     if (!isCurrentBoot(attempt)) return;
                     handleBootAction(attempt.probe(value), "核心脚本未就绪，请重新连接");
                 });
@@ -735,7 +790,7 @@ public class MainActivity extends Activity {
             case RELOAD:
             case RECONNECT:
                 cancelBootChecks();
-                if (!isNetworkAvailable()) {
+                if (action == BootAttempt.Action.RECONNECT && !isNetworkAvailable()) {
                     showOfflineState(webView);
                     return;
                 }
@@ -845,6 +900,7 @@ public class MainActivity extends Activity {
     private void finishStartupAndHideSplash() {
         runOnUiThread(() -> {
             if (!isCurrentBoot(bootAttempt) || appDataReady) return;
+            android.util.Log.i("CampusBoot", "ready bundled=" + (bundledPage != null));
             cancelBootChecks();
             appDataReady = true;
             if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
@@ -1613,7 +1669,7 @@ public class MainActivity extends Activity {
                 BootAttempt attempt = bootAttempt;
                 if (!isCurrentBoot(attempt)) return;
                 // After a reload, verify the current document instead of trusting a late bridge call.
-                if (bootNavigationCount > 1) scheduleBootProbe(attempt, 0L);
+                if (bootNavigationCount > 1 || attempt.needsProbe()) scheduleBootProbe(attempt, 0L);
                 else finishStartupAndHideSplash();
             });
         }
@@ -1626,6 +1682,108 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getAppVersion() {
             return appVersionName;
+        }
+
+        /**
+         * 原生 HTTP 桥：WebView 侧 window.fetch 通过这里走 HttpURLConnection，
+         * 绕开个别 ROM / WebView 版本自身的 DNS 解析失败。返回 JSON：
+         * {ok,status,statusText,headers,body} 或 {ok:false,error}。
+         */
+        @JavascriptInterface
+        public String nativeFetch(String method, String url, String headersJson, String body, int timeoutMs) {
+            JSONObject out = new JSONObject();
+            HttpURLConnection conn = null;
+            String m = (method == null || method.trim().isEmpty()) ? "GET" : method.trim().toUpperCase(java.util.Locale.ROOT);
+            try {
+                URL u = new URL(url);
+                String host = u.getHost();
+                try {
+                    InetAddress[] addrs = InetAddress.getAllByName(host);
+                    Log.i("CampusNet", "dns " + host + " -> " + (addrs == null ? 0 : addrs.length));
+                } catch (Exception de) {
+                    Log.w("CampusNet", "dns fail " + host + " " + de.getClass().getSimpleName());
+                }
+                conn = (HttpURLConnection) u.openConnection();
+                int total = timeoutMs > 0 ? timeoutMs : 30000;
+                conn.setConnectTimeout(Math.min(total, 12000));
+                conn.setReadTimeout(total);
+                conn.setRequestMethod(m);
+                conn.setInstanceFollowRedirects(true);
+                conn.setUseCaches(false);
+                boolean hasCT = false;
+                if (headersJson != null && !headersJson.trim().isEmpty()) {
+                    JSONObject hdrs = new JSONObject(headersJson);
+                    Iterator<String> it = hdrs.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        if (k == null || k.isEmpty()) continue;
+                        String lk = k.toLowerCase(java.util.Locale.ROOT);
+                        if (lk.equals("content-length") || lk.equals("host") || lk.equals("connection")
+                                || lk.equals("accept-encoding") || lk.equals("origin") || lk.equals("referer")
+                                || lk.startsWith("sec-") || lk.startsWith("proxy-")) continue;
+                        if (lk.equals("content-type")) hasCT = true;
+                        conn.setRequestProperty(k, hdrs.optString(k, ""));
+                    }
+                }
+                if (!"GET".equals(m) && !"HEAD".equals(m)) {
+                    conn.setDoOutput(true);
+                    if (!hasCT && body != null && !body.isEmpty()) conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                    byte[] payload = body == null ? new byte[0] : body.getBytes("UTF-8");
+                    conn.setFixedLengthStreamingMode(payload.length);
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(payload);
+                        os.flush();
+                    }
+                }
+                int status = conn.getResponseCode();
+                InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+                StringBuilder sb = new StringBuilder();
+                if (is != null) {
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
+                        char[] buf = new char[8192];
+                        int n;
+                        while ((n = br.read(buf)) != -1) sb.append(buf, 0, n);
+                    }
+                }
+                JSONObject rh = new JSONObject();
+                Map<String, List<String>> respHeaders = conn.getHeaderFields();
+                if (respHeaders != null) {
+                    for (Map.Entry<String, List<String>> e : respHeaders.entrySet()) {
+                        String k = e.getKey();
+                        List<String> vals = e.getValue();
+                        if (k == null || vals == null || vals.isEmpty()) continue;
+                        if ("set-cookie".equalsIgnoreCase(k)) {
+                            try {
+                                for (String v : vals) CookieManager.getInstance().setCookie(url, v);
+                            } catch (Exception ignored) {}
+                        }
+                        StringBuilder jv = new StringBuilder();
+                        for (int i = 0; i < vals.size(); i++) {
+                            if (i > 0) jv.append(", ");
+                            jv.append(vals.get(i));
+                        }
+                        rh.put(k, jv.toString());
+                    }
+                }
+                String respMsg = conn.getResponseMessage();
+                out.put("ok", true);
+                out.put("status", status);
+                out.put("statusText", respMsg == null ? "" : respMsg);
+                out.put("headers", rh);
+                out.put("body", sb.toString());
+                if (status >= 400) Log.w("CampusNet", m + " " + host + " -> " + status);
+            } catch (Exception e) {
+                try {
+                    out.put("ok", false);
+                    out.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
+                } catch (Exception ignored) {}
+                Log.w("CampusNet", "fail " + m + " " + url + " " + e.getClass().getSimpleName());
+            } finally {
+                if (conn != null) {
+                    try { conn.disconnect(); } catch (Exception ignored) {}
+                }
+            }
+            return out.toString();
         }
 
         @JavascriptInterface
