@@ -33,6 +33,23 @@ test("dist omits legacy/orphan bundles and emits valid minified scripts", () => 
   }
 });
 
+test("android boot assets mirror dist (must run node tools/sync-android-boot-assets.mjs after frontend changes)", () => {
+  const BOOT = path.join(ROOT, "android/app/src/main/assets/boot");
+  const expected = ["index.html"];
+  for (const name of fs.readdirSync(DIST)) {
+    if (/^[A-Za-z0-9_-]+\.(?:js|css)$/.test(name) && name !== "sw.js") expected.push(name);
+  }
+  expected.push("studydesk/index.html", "studydesk/sd-app.js", "studydesk/sd-host.js", "studydesk/sd-core.css", "studydesk/sd-theme-bridge.css");
+  for (const rel of expected) {
+    const a = path.join(DIST, rel);
+    const b = path.join(BOOT, rel);
+    assert.ok(fs.existsSync(a), `dist/${rel} missing`);
+    assert.ok(fs.existsSync(b), `android boot asset missing: ${rel} (run sync-android-boot-assets.mjs)`);
+    assert.ok(fs.readFileSync(a).equals(fs.readFileSync(b)), `android boot asset out of date: ${rel}`);
+  }
+  assert.ok(expected.includes("native-fetch.js"), "native-fetch.js must be bundled into boot assets");
+});
+
 test("dist/sw.js uses atomic CACHE_NAME and index.html maps all 4 split chunks", () => {
   const sw = fs.readFileSync(path.join(DIST, "sw.js"), "utf8");
   assert.match(sw, /const CACHE_NAME = "xiaowu-zhili-v\d+-[a-f0-9]{6}";/, "dist/sw.js must derive atomic CACHE_NAME");

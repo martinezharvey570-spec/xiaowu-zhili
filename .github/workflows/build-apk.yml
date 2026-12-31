@@ -21,6 +21,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Sync android boot assets
+        working-directory: .
+        run: |
+          node tools/sync-web-assets.mjs
+          node tools/optimize-dist.mjs
+          node tools/sync-android-boot-assets.mjs
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
