@@ -12100,3 +12100,30 @@ html.study-lock body { overflow: hidden !important; }
   color: #ffffff;
   border: 0;
 }
+
+/* iOS 视觉升级（三）：动态极光背景（在 pearl-canvas 之上叠缓慢漂浮的蓝/紫/青柔光，玻璃卡片可透出色彩） */
+@keyframes xzAuroraDrift {
+  0% { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
+  50% { background-position: 58% 18%, 42% 32%, 42% 62%, 0 0; }
+  100% { background-position: 22% 38%, 78% 58%, 62% 22%, 0 0; }
+}
+body {
+  background-image:
+    radial-gradient(46% 38% at 12% 8%, rgba(96, 165, 250, 0.20) 0%, transparent 70%),
+    radial-gradient(42% 34% at 92% 18%, rgba(196, 181, 253, 0.18) 0%, transparent 70%),
+    radial-gradient(50% 40% at 48% 96%, rgba(103, 232, 249, 0.14) 0%, transparent 70%),
+    var(--pearl-canvas);
+  background-attachment: fixed;
+  background-size: 130% 130%, 130% 130%, 130% 130%, cover;
+  animation: xzAuroraDrift 26s ease-in-out infinite alternate;
+}
+html.dark body {
+  background-image:
+    radial-gradient(46% 38% at 12% 8%, rgba(59, 130, 246, 0.18) 0%, transparent 70%),
+    radial-gradient(42% 34% at 92% 18%, rgba(139, 92, 246, 0.16) 0%, transparent 70%),
+    radial-gradient(50% 40% at 48% 96%, rgba(34, 211, 238, 0.10) 0%, transparent 70%),
+    var(--pearl-canvas);
+}
+@media (prefers-reduced-motion: reduce) {
+  body { animation: none; }
+}

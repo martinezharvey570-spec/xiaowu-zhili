@@ -59,6 +59,16 @@
       if (t.closest(".mobile-tabbar .tab-item, .pill-btn, #sidebar .nav, .mobile-tabbar .tab-item *")) {
         haptic("light");
       }
+      // SF Symbols 风格图标弹性反馈
+      var host = t.closest(".nav, .tab-item, .pill-btn, .quick, .clickable-card, .link, .icon-btn, .outline, .primary");
+      var ico = host && host.querySelector ? host.querySelector("svg, .ico") : null;
+      if (ico) {
+        ico.classList.remove("xz-icon-bounce");
+        void ico.offsetWidth;
+        ico.classList.add("xz-icon-bounce");
+        clearTimeout(ico.__xzIconTimer);
+        ico.__xzIconTimer = setTimeout(function () { ico.classList.remove("xz-icon-bounce"); }, 480);
+      }
     }, { passive: true });
   }
 

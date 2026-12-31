@@ -464,3 +464,35 @@ body.xz-scrolled .mobile-tabbar { box-shadow: 0 18px 36px -22px rgba(15, 23, 42,
   .clickable-card:active, .knowledge-card:active, .notice-card:active { transform: none; }
   #toast.toast.show, .xz-num-pop { animation: none; }
 }
+
+/* iOS 视觉升级（三）：动态极光背景、大标题收起、SF 图标弹性、卡片悬浮与 AI 星形呼吸光
+   仅增加背景/transform/opacity 动效，不修改任何现有磨砂、圆角、阴影与布局 */
+/* Large Title 收起：滚动后顶栏标题更紧凑、日期行淡出 */
+.header-titles #today { transition: opacity .22s ease, transform .22s cubic-bezier(.22, 1, .36, 1); }
+.header-titles small { transition: font-weight .18s ease; }
+body.xz-scrolled .header-titles #today { opacity: 0; transform: translateY(-4px); }
+body.xz-scrolled .header-titles small { font-weight: 600; }
+body.xz-scrolled main > header { backdrop-filter: blur(22px) saturate(190%); -webkit-backdrop-filter: blur(22px) saturate(190%); }
+
+/* SF Symbols 图标弹性 + AI 星形呼吸光 */
+@keyframes xzIconBounce {
+  0% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.18) rotate(-5deg); }
+  68% { transform: scale(0.94) rotate(3deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+.xz-icon-bounce { animation: xzIconBounce .42s cubic-bezier(.34, 1.4, .64, 1); transform-origin: center; }
+@keyframes xzStarBreath {
+  0%, 100% { filter: drop-shadow(0 0 0 rgba(59, 130, 246, 0)); transform: scale(1); }
+  50% { filter: drop-shadow(0 0 7px rgba(59, 130, 246, 0.55)); transform: scale(1.035); }
+}
+.ico-star { animation: xzStarBreath 3.8s ease-in-out infinite; transform-origin: center; }
+
+@media (hover: hover) and (pointer: fine) {
+  .clickable-card:hover, .knowledge-card:hover, .notice-card:hover { transform: translateY(-2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ico-star, .xz-icon-bounce { animation: none; }
+  .header-titles #today { transition: none; }
+}
