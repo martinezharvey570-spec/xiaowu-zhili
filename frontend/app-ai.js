@@ -1694,21 +1694,31 @@ $("askForm").onsubmit = async e => {
   };
 
   let paint_tick = 0;
+  let paint_timer = 0;
+  let last_paint_at = 0;
+  const is_lite = document.documentElement.classList.contains("xz-perf-lite");
+  const flush_paint = () => {
+    paint_tick = 0;
+    paint_timer = 0;
+    last_paint_at = performance.now();
+    paint_bubble(true);
+    sync_scroll_btn(true);
+  };
   const render_streaming_bubble = (is_streaming = true) => {
     if (!is_streaming) {
-      if (paint_tick) {
-        cancelAnimationFrame(paint_tick);
-        paint_tick = 0;
-      }
+      if (paint_tick) { cancelAnimationFrame(paint_tick); paint_tick = 0; }
+      if (paint_timer) { clearTimeout(paint_timer); paint_timer = 0; }
       paint_bubble(false);
       return;
     }
-    if (paint_tick) return;
-    paint_tick = requestAnimationFrame(() => {
-      paint_tick = 0;
-      paint_bubble(true);
-      sync_scroll_btn(true);
-    });
+    if (paint_tick || paint_timer) return;
+    const minInterval = (is_lite || full_answer.length > 1000) ? 90 : 32;
+    const wait = minInterval - (performance.now() - last_paint_at);
+    if (wait > 4) {
+      paint_timer = setTimeout(() => { paint_timer = 0; paint_tick = requestAnimationFrame(flush_paint); }, wait);
+    } else {
+      paint_tick = requestAnimationFrame(flush_paint);
+    }
   };
 
   const friendly_error = err => {
@@ -2195,6 +2205,8 @@ $("askForm").onsubmit = async e => {
   } finally {
     if (askEpoch !== sessionEpoch) return;
     wrap.classList.remove("is-generating");
+    const doneTools = wrap.querySelector(".bubble-tools");
+    if (doneTools && typeof window.__xzAttachNativeShare === "function") window.__xzAttachNativeShare(doneTools);
     if (myChatGen === chatStreamGen) {
       ai_abort_handler = null;
       set_ask_busy(false);

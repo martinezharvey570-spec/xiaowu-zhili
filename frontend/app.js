@@ -1420,33 +1420,48 @@ function ensure_page_css(page, lowPriority = false) {
     l.onload = () => finish(true);
     l.onerror = () => finish(false);
     document.head.appendChild(l);
-    const timer = setTimeout(() => { if (!st.loaded) finish(false); }, 2500);
+    const timer = setTimeout(() => { if (!st.loaded) finish(false); }, 6000);
   });
   return st.promise;
 }
 window.ensure_page_css = ensure_page_css;
+function __xzShouldSkipIdlePrefetch() {
+  if (document.documentElement.classList.contains("xz-perf-lite")) return true;
+  if (window.AndroidBridge && (window.AndroidBridge.getAppVersion || window.AndroidBridge.getSafeTopDp)) return true;
+  try {
+    if (typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 4) return true;
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g" || conn.effectiveType === "3g")) return true;
+  } catch {}
+  return false;
+}
+function __xzPrefetchHint(href, asType) {
+  if (!href) return;
+  try {
+    const clean = href.split("?")[0];
+    if (document.head.querySelector(`link[rel="prefetch"][data-xz-pf="${clean}"]`)) return;
+    const l = document.createElement("link");
+    l.rel = "prefetch";
+    if (asType) l.as = asType;
+    l.href = href;
+    l.dataset.xzPf = clean;
+    document.head.appendChild(l);
+  } catch {}
+}
 let __pageCssPrefetchStarted = false;
 function prefetch_page_css_lazy() {
-  if (__pageCssPrefetchStarted) return;
-  try {
-    const conn = navigator.connection;
-    if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return;
-  } catch {}
+  if (__pageCssPrefetchStarted || __xzShouldSkipIdlePrefetch()) return;
   __pageCssPrefetchStarted = true;
   const isAdmin = typeof me !== "undefined" && me && me.role === "admin";
-  const pages = [...new Set(Object.values(PAGE_CSS_FILES))]
-    .map(href => Object.keys(PAGE_CSS_FILES).find(pg => PAGE_CSS_FILES[pg] === href))
-    .filter(pg => pg && (isAdmin || (pg !== "users" && pg !== "analytics")));
-  let idx = 0;
-  const step = () => {
-    if (idx >= pages.length) return;
-    const pg = pages[idx++];
-    if (!__pageCssReady(pg)) ensure_page_css(pg, true);
-    setTimeout(step, 180);
-  };
-  /* 登录后空闲时再取，避免与首屏关键资源争抢；进入页面时仍会立即按需加载 */
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => step(), { timeout: 2500 });
-  else setTimeout(step, 900);
+  const hrefs = [...new Set(
+    Object.entries(PAGE_CSS_FILES)
+      .filter(([pg]) => isAdmin || (pg !== "users" && pg !== "analytics"))
+      .map(([, href]) => href)
+  )];
+  /* 仅用 rel="prefetch" 预热 HTTP 缓存，避免空闲期插入 stylesheet 触发整页 CSSOM 重建 */
+  const run = () => hrefs.forEach((href, i) => setTimeout(() => __xzPrefetchHint(href, "style"), i * 200));
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3000 });
+  else setTimeout(run, 1200);
 }
 
 let boot_gate_done = false;
@@ -1627,8 +1642,8 @@ async function __revalidate_boot_summary(expectedToken, prevEtag = "") {
       document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hide", me?.role !== "admin"));
       render_home();
       schedule_check_ai();
-      setTimeout(prefetch_page_css_lazy, 500);
-      setTimeout(prefetch_app_chunks_idle, 700);
+      setTimeout(prefetch_page_css_lazy, 1800);
+      setTimeout(prefetch_app_chunks_idle, 2400);
     }
   } catch (e) {
     if (e && e.status === 401) {
@@ -1728,7 +1743,26 @@ async function enter(isBoot = false) {
             earlyP,
             new Promise(r => setTimeout(() => r(null), 9000))
           ]);
-          if (earlyResp && earlyResp.ok) {
+          if (earlyResp && earlyResp.status === 304) {
+            const snap304 = read_boot_snap();
+            if (snap304) {
+              summary = {
+                me: { id: snap304.uid, username: snap304.uname, display_name: snap304.dname || snap304.uname, role: snap304.role || "student" },
+                stats: {
+                  notices: Number(snap304.n) || 0,
+                  pendingTasks: Number(snap304.p) || 0,
+                  doneTasks: Number(snap304.d) || 0,
+                  tasks: (Number(snap304.p) || 0) + (Number(snap304.d) || 0)
+                },
+                recentNotices: Array.isArray(snap304.recent) ? snap304.recent : [],
+                schedule: null,
+                partial: [],
+                etag: String(snap304.etag || "")
+              };
+            } else {
+              summary = await api("/sync/home", { method: "POST", timeoutMs: isBoot ? 12000 : 15000 });
+            }
+          } else if (earlyResp && earlyResp.ok) {
             const parsed = await earlyResp.json().catch(() => null);
             summary = (parsed && parsed.me) ? parsed : await api("/sync/home", { method: "POST", timeoutMs: isBoot ? 12000 : 15000 });
           } else if (earlyResp && earlyResp.status === 401) {
@@ -2640,22 +2674,20 @@ $("askForm")?.addEventListener("submit", e => {
   }).catch(err => toast(err?.message || "AI 问答模块加载失败，请重试"));
 });
 function prefetch_app_chunks_idle() {
-  if (window.__xzAppChunksPrefetched) return;
-  try {
-    const conn = navigator.connection;
-    if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return;
-  } catch {}
+  if (window.__xzAppChunksPrefetched || __xzShouldSkipIdlePrefetch()) return;
   window.__xzAppChunksPrefetched = true;
   const seq = ["ai", "schedule", "knowledge"];
   if (typeof me !== "undefined" && me && me.role === "admin") seq.push("admin");
-  let idx = 0;
-  const next = () => {
-    if (idx >= seq.length) return;
-    const name = seq[idx++];
-    ensure_app_chunk(name, true).catch(() => {}).finally(() => setTimeout(next, 240));
+  /* 仅用 rel="prefetch" 预热脚本字节，不在首屏空闲期立即解析/编译/执行全部 4 个分包 */
+  const run = () => {
+    seq.forEach((name, i) => {
+      const spec = APP_CHUNK_SPECS[name];
+      if (!spec || window[spec.flag]) return;
+      setTimeout(() => __xzPrefetchHint(lazy_asset_url(spec.file), "script"), i * 260);
+    });
   };
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(next, { timeout: 2200 });
-  else setTimeout(next, 900);
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 3500 });
+  else setTimeout(run, 1500);
 }
 
 /* ===== T5：管理员用户管理与统计拆出为懒加载分包 app-admin.js ===== */
@@ -3504,13 +3536,29 @@ document.querySelectorAll("[data-goto-task]").forEach(b => {
   window.enhance_date_pickers(document);
 
   let scanQueued = false;
+  const pendingRoots = new Set();
   if (typeof MutationObserver === "function" && document.body) {
-    new MutationObserver(() => {
-      if (scanQueued) return;
+    new MutationObserver(mutations => {
+      const msgBox = $("messages");
+      for (let i = 0; i < mutations.length; i++) {
+        const added = mutations[i].addedNodes;
+        if (!added || !added.length) continue;
+        for (let j = 0; j < added.length; j++) {
+          const node = added[j];
+          if (!node || node.nodeType !== 1) continue;
+          if (msgBox && msgBox.contains(node)) continue;
+          if ((node.tagName === "INPUT" && node.type === "date") || (node.querySelector && node.querySelector('input[type="date"]'))) {
+            pendingRoots.add(node.tagName === "INPUT" ? (node.parentElement || document) : node);
+          }
+        }
+      }
+      if (!pendingRoots.size || scanQueued) return;
       scanQueued = true;
-      queueMicrotask(() => {
+      requestAnimationFrame(() => {
         scanQueued = false;
-        window.enhance_date_pickers(document);
+        const roots = [...pendingRoots];
+        pendingRoots.clear();
+        for (const r of roots) window.enhance_date_pickers(r);
       });
     }).observe(document.body, { childList: true, subtree: true });
   }

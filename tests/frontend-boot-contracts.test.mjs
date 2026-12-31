@@ -66,6 +66,46 @@ test("android-bridge, sd-host and TodayScheduleWidget preserve stability guards"
   const bridge = read("frontend/android-bridge.js");
   assert.match(bridge, /BLOB_STORE_MAX/, "blobStore must be bounded");
   assert.match(bridge, /location\.protocol === "https:"/, "SW registration must be gated to https:");
+  assert.match(bridge, /unregister\(\)/, "Android WebView must actively unregister stale SWs");
+  assert.match(bridge, /window\.__XZ_BOOT_AUTH__/, "android-bridge must reuse decoded head auth cred");
+  assert.match(bridge, /__xzAttachNativeShare/, "AI share button injection must be incremental and non-self-triggering");
+
+  const sw = read("frontend/sw.js");
+  assert.match(sw, /searchParams\.has\("_r"\)/, "SW must bypass cache for native ?_r= recovery");
+  assert.match(sw, /no-cache/, "SW must bypass cache for no-cache headers");
+  const manifest = JSON.parse(read("tools/web-assets.manifest.json"));
+  assert.ok(!manifest.optional.some(p => p.startsWith("studydesk/")), "StudyDesk must not bloat eager SW optional precache");
+  assert.ok(!manifest.optional.includes("app-ai.js"), "split lazy JS packs must not bloat eager SW optional precache");
+
+  const app = read("frontend/app.js");
+  assert.match(app, /earlyResp\.status === 304/, "earlyFetch must reuse snapshot on 304 without double POST");
+  assert.match(app, /rel = "prefetch"/, "idle prefetch must warm bytes without executing JS or rebuilding CSSOM");
+  assert.match(app, /__xzShouldSkipIdlePrefetch/, "idle prefetch must skip WebView, xz-perf-lite, saveData, 2g/3g");
+
+  const sched = read("frontend/app-schedule.js");
+  assert.match(sched, /SCHED_MAX_CONFLICT_RETRIES/, "schedule 409 retry must be bounded");
+  assert.doesNotMatch(sched, /\bconfirm\(/, "schedule conflict must use non-blocking ui_confirm instead of native confirm()");
+
+  const indexHtml = read("frontend/index.html");
+  assert.match(indexHtml, /xz-native-splash/, "native splash must disable duplicate CSS boot animations underneath");
+  assert.match(indexHtml, /xz-perf-lite/, "mobile/WebView must opt into Pearl Lite performance tier");
+
+  const styleCss = read("frontend/style.css");
+  assert.match(styleCss, /html\.xz-perf-lite/, "style.css must ship Pearl Lite blur downgrade rules");
+  assert.doesNotMatch(styleCss, /\.tag\s*\{\s*backdrop-filter:/, ".tag nested inside glass cards must not blur");
+
+  const mainAct = read("android/app/src/main/java/edu/xawl/xiaowuzhili/MainActivity.java");
+  assert.doesNotMatch(mainAct, /splashSkipBtn|forceDismissSplashToWeb/, "useless splashSkipBtn must stay deleted");
+  assert.match(mainAct, /networkExecutor/, "update check must be isolated from local ioExecutor");
+  assert.match(mainAct, /savePayloadAndRefreshParsed/, "syncNativeScheduleAndTasks must parse JSON once");
+  assert.match(mainAct, /MIN_SPLASH_MS = 180L/, "artificial splash dwell must stay trimmed");
+
+  const bootBook = read("android/app/src/main/java/edu/xawl/xiaowuzhili/BootBookView.java");
+  const drawBody = bootBook.slice(bootBook.indexOf("private void drawFloorShadow("));
+  assert.doesNotMatch(drawBody, /new\s+(RadialGradient|LinearGradient)\(/, "BootBookView draw methods must not allocate Shaders per frame");
+
+  const bootRecv = read("android/app/src/main/java/edu/xawl/xiaowuzhili/BootCompletedReceiver.java");
+  assert.match(bootRecv, /goAsync\(\)/, "BootCompletedReceiver must offload IPC off broadcast main thread");
 
   const sdHost = read("frontend/studydesk/sd-host.js");
   assert.match(sdHost, /new AbortController\(\)/, "sd-host must use AbortController timeouts");

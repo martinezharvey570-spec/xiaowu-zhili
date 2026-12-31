@@ -310,6 +310,25 @@ try {
   assert(errs.length === 0, `T3 StudyDesk zero JS exceptions (${errs.join(" | ")})`);
   assert(sdReqs.some(p => p.includes(".meta.")) && sdReqs.some(p => p.includes(".p00.")), `T3 StudyDesk streamed Tier1 meta + Tier2 shards (${sdReqs.length})`);
 
+  // T4: Android WebView runtime hygiene (xz-native-splash + xz-perf-lite + no eager chunk prefetch/SW register)
+  reqLog.length = 0;
+  errs = [];
+  await send("Page.navigate", { url: baseUrl });
+  await sl(600);
+  const t4 = (await send("Runtime.evaluate", {
+    expression: `({ lite: document.documentElement.classList.contains('xz-perf-lite'), nativeSplash: document.documentElement.classList.contains('xz-native-splash'), pfLinks: document.querySelectorAll('link[rel="prefetch"]').length })`,
+    returnByValue: true
+  })).result.value;
+  await sl(2600);
+  const t4After = (await send("Runtime.evaluate", {
+    expression: `({ pfLinks: document.querySelectorAll('link[rel="prefetch"]').length })`,
+    returnByValue: true
+  })).result.value;
+  const t4Chunks = reqLog.filter(p => /^\/app-(ai|schedule|knowledge|admin)\.js$/.test(p));
+  assert(errs.length === 0, `T4 WebView hygiene zero JS exceptions (${errs.join(" | ")})`);
+  assert(t4.lite && t4.nativeSplash, `T4 enabled xz-perf-lite + xz-native-splash (${JSON.stringify(t4)})`);
+  assert(t4After.pfLinks === 0 && t4Chunks.length === 0, `T4 skipped idle prefetch & eager split chunk execution in WebView (pf=${t4After.pfLinks}, chunks=${t4Chunks.join(",")})`);
+
   ws.close();
 } finally {
   ch.kill();

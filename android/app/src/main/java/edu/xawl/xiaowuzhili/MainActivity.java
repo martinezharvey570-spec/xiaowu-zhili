@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
     private static final long SLOW_LOAD_RETRY_MS = 10000L;
     private static final long BOOT_PROBE_INTERVAL_MS = 1000L;
     private static final int BOOT_PROBE_MAX_COUNT = 16;
-    private static final long MIN_SPLASH_MS = 720L;
+    private static final long MIN_SPLASH_MS = 180L;
 
     private static final Set<String> ALLOWED_SHORTCUT_PAGES = new HashSet<>(Arrays.asList(
             "home", "notices", "tasks", "ai", "knowledge", "schedule"
@@ -136,7 +136,6 @@ public class MainActivity extends Activity {
     private TextView splashHintView;
     private TextView splashTapHintView;
     private Button splashRetryBtn;
-    private Button splashSkipBtn;
     private int bootTapCount = 0;
 
     private ObjectAnimator progressAnimator;
@@ -151,7 +150,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.046";
+    private String appVersionName = "1.047";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -167,6 +166,12 @@ public class MainActivity extends Activity {
         t.setDaemon(true);
         return t;
     });
+    private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "xiaowu-net");
+        t.setDaemon(true);
+        return t;
+    });
+    private volatile String lastSyncedPayloadSig = "";
     private Runnable slowLoadRunnable;
     private Runnable hideSplashRunnable;
     private Runnable forceHideSplashRunnable;
@@ -301,11 +306,12 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (isOfflineShown || renderProcessLost) return;
-                if (url != null && url.startsWith(APP_ORIGIN)) mainFrameRetryCount = 0;
+                if (url == null || !url.startsWith(APP_ORIGIN)) return;
+                mainFrameRetryCount = 0;
                 pushSafeAreaToWebView();
                 injectNativeSidebarEntry();
                 if (!appDataReady) {
-                    animateProgressTo(820, 900);
+                    animateProgressTo(820, 480);
                     updateSplashStageText(82);
                     scheduleBootProbe();
                 }
@@ -629,23 +635,22 @@ public class MainActivity extends Activity {
         if (splashHintView != null) splashHintView.setText("正在翻阅 117 份校园规章…");
         if (splashTapHintView != null && bootTapCount == 0) splashTapHintView.setText("轻点书本试试 ✨");
         if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
-        if (splashSkipBtn != null) splashSkipBtn.setVisibility(View.GONE);
         animateProgressTo(280, 480);
 
         if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
         slowLoadRunnable = () -> {
             if (!appDataReady && !isOfflineShown && !renderProcessLost
                     && splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
-                showSlowOrErrorSplash("服务响应稍慢，可重试或直接进入页面");
+                showSlowOrErrorSplash("服务响应稍慢，请点击重试");
             }
         };
         mainHandler.postDelayed(slowLoadRunnable, SLOW_LOAD_RETRY_MS);
 
-        mainHandler.postDelayed(() -> {
+        mainHandler.post(() -> {
             if (isFinishing() || webView == null || isOfflineShown || renderProcessLost) return;
-            // 性能优化：不再强制 Cache-Control: no-cache，让 WebView HTTP 缓存与 Service Worker 直接复用已缓存页面和静态资源
+            // 性能优化：直接发起加载，消除 140ms 人为延迟，让 WebView HTTP 缓存直接复用静态资源
             webView.loadUrl(START_URL);
-        }, 140);
+        });
     }
 
     private boolean isCriticalBootAsset(Uri uri) {
@@ -659,6 +664,7 @@ public class MainActivity extends Activity {
 
     private void handleCriticalAssetFailure(WebView view) {
         if (isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
+        stopBootProbe();
         if (!criticalAssetRetried && view != null) {
             criticalAssetRetried = true;
             mainHandler.postDelayed(() -> {
@@ -668,7 +674,7 @@ public class MainActivity extends Activity {
                 noCacheHeaders.put("Cache-Control", "no-cache");
                 noCacheHeaders.put("Pragma", "no-cache");
                 webView.loadUrl(START_URL + "?_r=" + System.currentTimeMillis(), noCacheHeaders);
-            }, 800);
+            }, 400);
             return;
         }
         showSlowOrErrorSplash("核心脚本加载异常，请点击重新连接");
@@ -705,19 +711,16 @@ public class MainActivity extends Activity {
                         }
                         if (value != null && value.contains("NO_APP") && bootProbeCount >= 4) {
                             handleCriticalAssetFailure(webView);
-                            if (!appDataReady && !isOfflineShown && bootProbeCount < BOOT_PROBE_MAX_COUNT) {
-                                mainHandler.postDelayed(this, BOOT_PROBE_INTERVAL_MS);
-                            }
                             return;
                         }
                         if (bootProbeCount < BOOT_PROBE_MAX_COUNT) {
                             mainHandler.postDelayed(this, BOOT_PROBE_INTERVAL_MS);
                         } else {
-                            showSlowOrErrorSplash("加载耗时较长，可点击重试或直接进入");
+                            showSlowOrErrorSplash("加载耗时较长，请点击重试");
                         }
                     });
                 } catch (Exception ignored) {
-                    showSlowOrErrorSplash("加载状态检测异常，可点击重试或直接进入");
+                    showSlowOrErrorSplash("加载状态检测异常，请点击重试");
                 }
             }
         };
@@ -731,29 +734,6 @@ public class MainActivity extends Activity {
             if (bootBookView != null) bootBookView.setPaused(true);
             if (splashHintView != null && hintText != null) splashHintView.setText(hintText);
             if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
-            if (splashSkipBtn != null && !renderProcessLost) splashSkipBtn.setVisibility(View.VISIBLE);
-        });
-    }
-
-    private void forceDismissSplashToWeb() {
-        runOnUiThread(() -> {
-            if (isFinishing() || renderProcessLost) return;
-            stopBootProbe();
-            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
-            if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
-            if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
-            if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
-            appDataReady = true;
-            if (bootBookView != null) bootBookView.stopAnimation();
-            if (splashOverlay != null) {
-                splashOverlay.animate().cancel();
-                splashOverlay.setVisibility(View.GONE);
-                splashOverlay.setAlpha(1f);
-                splashOverlay.setScaleX(1f);
-                splashOverlay.setScaleY(1f);
-            }
-            dispatchPendingShortcut();
-            injectNativeSidebarEntry();
         });
     }
 
@@ -784,7 +764,6 @@ public class MainActivity extends Activity {
             }
             if (bootBookView != null) bootBookView.setPaused(true);
             if (splashHintView != null) splashHintView.setText("页面进程已退出，请点击重新连接");
-            if (splashSkipBtn != null) splashSkipBtn.setVisibility(View.GONE);
             if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
         });
     }
@@ -891,19 +870,19 @@ public class MainActivity extends Activity {
                     if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
                         if (forceHideSplashRunnable != null) mainHandler.removeCallbacks(forceHideSplashRunnable);
                         forceHideSplashRunnable = completeHide;
-                        mainHandler.postDelayed(forceHideSplashRunnable, 420L);
+                        mainHandler.postDelayed(forceHideSplashRunnable, 260L);
                         splashOverlay.animate()
                                 .alpha(0f)
-                                .scaleX(1.035f)
-                                .scaleY(1.035f)
-                                .setDuration(300)
+                                .scaleX(1.02f)
+                                .scaleY(1.02f)
+                                .setDuration(160)
                                 .setInterpolator(new DecelerateInterpolator())
                                 .withEndAction(completeHide)
                                 .start();
                     } else {
                         completeHide.run();
                     }
-                }, 220);
+                }, 40);
             };
             mainHandler.postDelayed(hideSplashRunnable, remain);
         });
@@ -1013,20 +992,6 @@ public class MainActivity extends Activity {
         lpBtn.topMargin = dpToPx(14);
         splashCard.addView(splashRetryBtn, lpBtn);
 
-        splashSkipBtn = new Button(this);
-        splashSkipBtn.setText("直接进入页面");
-        splashSkipBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        splashSkipBtn.setAllCaps(false);
-        splashSkipBtn.setBackgroundColor(Color.TRANSPARENT);
-        splashSkipBtn.setStateListAnimator(null);
-        splashSkipBtn.setPadding(dpToPx(14), dpToPx(4), dpToPx(14), dpToPx(4));
-        splashSkipBtn.setVisibility(View.GONE);
-        splashSkipBtn.setOnClickListener(v -> forceDismissSplashToWeb());
-        LinearLayout.LayoutParams lpSkip = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lpSkip.topMargin = dpToPx(4);
-        splashCard.addView(splashSkipBtn, lpSkip);
-
         root.addView(splashCard, new FrameLayout.LayoutParams(
                 dpToPx(312), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         return root;
@@ -1059,7 +1024,6 @@ public class MainActivity extends Activity {
         if (splashPctView != null) splashPctView.setTextColor(dark ? Color.parseColor("#60A5FA") : Color.parseColor("#2563EB"));
         if (splashHintView != null) splashHintView.setTextColor(dark ? Color.parseColor("#CBD5E1") : Color.parseColor("#475569"));
         if (splashTapHintView != null) splashTapHintView.setTextColor(dark ? Color.parseColor("#64748B") : Color.parseColor("#94A3B8"));
-        if (splashSkipBtn != null) splashSkipBtn.setTextColor(dark ? Color.parseColor("#93C5FD") : Color.parseColor("#2563EB"));
         applyProgressBarStyle(splashProgressBar, dark, true);
     }
 
@@ -1492,7 +1456,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (appDataReady && !isOfflineShown) pullScheduleAndTasksForNative();
         if (webView != null) webView.onPause();
         ioExecutor.execute(() -> {
             try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
@@ -1501,7 +1464,7 @@ public class MainActivity extends Activity {
     }
 
     private void checkAppUpdateSilently() {
-        ioExecutor.execute(() -> {
+        networkExecutor.execute(() -> {
             HttpURLConnection conn = null;
             try {
                 URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
@@ -1661,9 +1624,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setNativePref(String key, String value) {
             Context appCtx = getApplicationContext();
-            ReminderPrefs.applyKeyValue(appCtx, key, value);
-            TodayScheduleWidget.refreshAllWidgets(appCtx);
-            CampusReminderManager.rescheduleFromCache(appCtx);
+            ioExecutor.execute(() -> {
+                ReminderPrefs.applyKeyValue(appCtx, key, value);
+                TodayScheduleWidget.refreshAllWidgets(appCtx);
+                CampusReminderManager.rescheduleFromCache(appCtx);
+            });
             runOnUiThread(() -> {
                 if (rootLayout != null) {
                     try { rootLayout.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); } catch (Exception ignored) {}
@@ -1723,15 +1688,18 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void clearAuthData() {
-            try {
-                getSharedPreferences("xiaowu_auth_prefs", MODE_PRIVATE).edit().remove("auth_cred").apply();
-                Context appCtx = getApplicationContext();
-                getSharedPreferences(TodayScheduleWidget.PREFS_NAME, MODE_PRIVATE).edit().remove(TodayScheduleWidget.KEY_PAYLOAD).apply();
-                CampusReminderManager.scheduleUpcomingReminders(appCtx, "{}");
-                android.app.NotificationManager nm = (android.app.NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
-                if (nm != null) nm.cancel(CampusReminderManager.NOTIF_LIVE_CARD_ID);
-                TodayScheduleWidget.refreshAllWidgets(appCtx);
-            } catch (Exception ignored) {}
+            lastSyncedPayloadSig = "";
+            Context appCtx = getApplicationContext();
+            ioExecutor.execute(() -> {
+                try {
+                    getSharedPreferences("xiaowu_auth_prefs", MODE_PRIVATE).edit().remove("auth_cred").apply();
+                    getSharedPreferences(TodayScheduleWidget.PREFS_NAME, MODE_PRIVATE).edit().remove(TodayScheduleWidget.KEY_PAYLOAD).apply();
+                    CampusReminderManager.scheduleUpcomingReminders(appCtx, "{}");
+                    android.app.NotificationManager nm = (android.app.NotificationManager) appCtx.getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(CampusReminderManager.NOTIF_LIVE_CARD_ID);
+                    TodayScheduleWidget.refreshAllWidgets(appCtx);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
@@ -1779,16 +1747,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void syncNativeScheduleAndTasks(String payloadJson) {
             if (payloadJson == null || payloadJson.trim().isEmpty()) return;
+            String sig = payloadJson.length() + ":" + payloadJson.hashCode();
+            if (sig.equals(lastSyncedPayloadSig)) return;
+            lastSyncedPayloadSig = sig;
             Context appCtx = getApplicationContext();
-            TodayScheduleWidget.savePayloadAndRefresh(appCtx, payloadJson);
-            CampusReminderManager.scheduleUpcomingReminders(appCtx, payloadJson);
+            ioExecutor.execute(() -> {
+                try {
+                    JSONObject merged = TodayScheduleWidget.savePayloadAndRefreshParsed(appCtx, new JSONObject(payloadJson));
+                    CampusReminderManager.scheduleUpcomingReminders(appCtx, merged);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
         public void syncTheme(boolean isDark) {
             saveDarkThemePref(isDark);
             applySystemBarsTheme(isDark);
-            runOnUiThread(() -> applySplashTheme(isDark));
+            runOnUiThread(() -> {
+                if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
+                    applySplashTheme(isDark);
+                }
+            });
         }
 
         @JavascriptInterface
@@ -1961,6 +1940,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
         ioExecutor.shutdownNow();
+        networkExecutor.shutdownNow();
         if (splashOverlay != null) splashOverlay.animate().cancel();
         if (pendingWebPermissionRequest != null) {
             try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}

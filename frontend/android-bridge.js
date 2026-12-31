@@ -72,13 +72,16 @@
   }
 
   function loadCredFromAny() {
+    if (window.__XZ_BOOT_AUTH__ && window.__XZ_BOOT_AUTH__.token) return window.__XZ_BOOT_AUTH__;
     var raw = "";
     try { raw = localStorage.getItem(CRED_KEY) || ""; } catch (e) {}
     if (!raw) raw = getCookie(CRED_KEY);
     if (!raw && isAndroidApp && window.AndroidBridge && window.AndroidBridge.loadAuthData) {
       try { raw = window.AndroidBridge.loadAuthData() || ""; } catch (e) {}
     }
-    return decodeCred(raw);
+    var dec = decodeCred(raw);
+    if (dec && dec.token) window.__XZ_BOOT_AUTH__ = dec;
+    return dec;
   }
 
   // 启动时尽早把备份 Token 同步回 localStorage（在 app.js 读取 xz_token 之前执行）
@@ -109,6 +112,9 @@
     var ptrRefreshing = false;
     var ptrBar = null;
 
+    var ptrSvg = null;
+    var ptrRaf = 0;
+    var ptrPendingDy = 0;
     function ensurePtrBar() {
       if (!ptrBar) {
         ptrBar = document.createElement("div");
@@ -116,6 +122,7 @@
         ptrBar.setAttribute("aria-hidden", "true");
         ptrBar.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/></svg>';
         document.body.appendChild(ptrBar);
+        ptrSvg = ptrBar.querySelector("svg");
       }
       return ptrBar;
     }
@@ -135,17 +142,21 @@
     document.addEventListener("touchmove", function (e) {
       if (!ptrPulling || ptrRefreshing || !e.touches || !e.touches.length) return;
       var dy = e.touches[0].clientY - ptrStartY;
-      if (dy > 18 && (window.scrollY || 0) <= 2) {
+      if (dy <= 18 || (window.scrollY || 0) > 2) return;
+      ptrPendingDy = dy;
+      if (ptrRaf) return;
+      ptrRaf = requestAnimationFrame(function () {
+        ptrRaf = 0;
+        if (!ptrPulling || ptrRefreshing) return;
         var bar = ensurePtrBar();
-        var progress = Math.min(1, (dy - 18) / 72);
-        var offset = Math.min(46, 16 + Math.round((dy - 18) * 0.32));
+        var progress = Math.min(1, (ptrPendingDy - 18) / 72);
+        var offset = Math.min(46, 16 + Math.round((ptrPendingDy - 18) * 0.32));
         var scale = (0.82 + 0.18 * progress).toFixed(2);
         bar.classList.remove("is-spinning");
         bar.classList.add("visible", "is-pulling");
         bar.style.transform = "translate(-50%, " + offset + "px) scale(" + scale + ")";
-        var svg = bar.querySelector("svg");
-        if (svg) svg.style.transform = "rotate(" + Math.round(progress * 270) + "deg)";
-      }
+        if (ptrSvg) ptrSvg.style.transform = "rotate(" + Math.round(progress * 270) + "deg)";
+      });
     }, { passive: true });
 
     document.addEventListener("touchend", function (e) {
@@ -221,28 +232,54 @@
           docActions.insertBefore(sBtn, refBtn);
         }
 
-        // 为每条 AI 回答自动附带“分享”按钮
+        // 为每条已完成的 AI 回答增量附带“分享”按钮（流式输出期零扫描、过滤自身插入，避免自触发卡死）
+        function attachShareBtn(actBar) {
+          if (!actBar || actBar.querySelector(".app-share-msg-btn")) return;
+          var msgEl = actBar.closest ? actBar.closest(".bubble-wrap") : null;
+          if (!msgEl || msgEl.classList.contains("is-generating")) return;
+          var bubble = msgEl.querySelector(".bubble");
+          if (!bubble) return;
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "app-share-msg-btn";
+          btn.innerHTML = '<svg class="ico ico-xs" aria-hidden="true"><use href="#i-share"/></svg>分享';
+          btn.onclick = function () {
+            var txt = (bubble.innerText || "").trim();
+            if (txt && window.AndroidBridge && window.AndroidBridge.shareText) {
+              window.AndroidBridge.shareText("校务智理 AI 解答", txt);
+            }
+          };
+          actBar.appendChild(btn);
+        }
+        window.__xzAttachNativeShare = attachShareBtn;
         var msgBox = document.getElementById("messages");
         if (msgBox) {
-          new MutationObserver(function () {
+          var shareQueue = [];
+          var shareRaf = 0;
+          function flushShareQueue() {
+            shareRaf = 0;
+            var batch = shareQueue;
+            shareQueue = [];
+            for (var i = 0; i < batch.length; i++) attachShareBtn(batch[i]);
+          }
+          new MutationObserver(function (mutations) {
             try {
-              msgBox.querySelectorAll(".bubble-wrap.msg-ai .bubble-tools").forEach(function (actBar) {
-                if (actBar.querySelector(".app-share-msg-btn")) return;
-                var msgEl = actBar.closest(".bubble-wrap");
-                var bubble = msgEl ? msgEl.querySelector(".bubble") : null;
-                if (!bubble) return;
-                var btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "app-share-msg-btn";
-                btn.innerHTML = '<svg class="ico ico-xs" aria-hidden="true"><use href="#i-share"/></svg>分享';
-                btn.onclick = function () {
-                  var txt = (bubble.innerText || "").trim();
-                  if (txt && window.AndroidBridge && window.AndroidBridge.shareText) {
-                    window.AndroidBridge.shareText("校务智理 AI 解答", txt);
+              for (var i = 0; i < mutations.length; i++) {
+                var added = mutations[i].addedNodes;
+                if (!added || !added.length) continue;
+                for (var j = 0; j < added.length; j++) {
+                  var node = added[j];
+                  if (!node || node.nodeType !== 1) continue;
+                  if (node.classList && node.classList.contains("app-share-msg-btn")) continue;
+                  if (node.classList && node.classList.contains("bubble-tools")) {
+                    shareQueue.push(node);
+                  } else if (node.querySelectorAll) {
+                    var bars = node.querySelectorAll(".bubble-wrap.msg-ai:not(.is-generating) .bubble-tools");
+                    for (var k = 0; k < bars.length; k++) shareQueue.push(bars[k]);
                   }
-                };
-                actBar.appendChild(btn);
-              });
+                }
+              }
+              if (shareQueue.length && !shareRaf) shareRaf = requestAnimationFrame(flushShareQueue);
             } catch (e) {}
           }).observe(msgBox, { childList: true, subtree: true });
         }
@@ -546,11 +583,27 @@
     }
   }
 
-  // 统一在 HTTPS（含 Android WebView）启用 Service Worker，与原生缓存策略保持一致
+  // 缓存策略统一：Android WebView 仅使用单一 HTTP 磁盘缓存 + SWR 本地快照（避免与 SW 双重写入竞争及架空破缓存重试），
+  // 并主动注销旧版 1.045/1.046 在 WebView 中遗留的 Service Worker 与旧缓存；普通 HTTPS 浏览器继续启用 SW。
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", function () {
-      navigator.serviceWorker.register("/sw.js").catch(function () {});
-    });
+    if (isAndroidApp) {
+      try {
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          regs.forEach(function (r) { try { r.unregister(); } catch (e) {} });
+        }).catch(function () {});
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) {
+            keys.forEach(function (k) {
+              if (k.indexOf("xiaowu-zhili-") === 0) caches.delete(k).catch(function () {});
+            });
+          }).catch(function () {});
+        }
+      } catch (e) {}
+    } else {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js").catch(function () {});
+      });
+    }
   }
 
   if (document.readyState === "loading") {

@@ -365,6 +365,19 @@ html.dark [data-glass="3"][data-finish="identity"]:hover:not(:disabled),
   }
 }
 
+/* ---- Pearl Lite 性能档位：移动端/WebView 保留珠白质感、高光边与投影，收敛离屏模糊采样半径 ---- */
+html.xz-perf-lite {
+  --pearl-blur-card: 0px;
+  --pearl-blur-chrome: 6px;
+  --pearl-blur-drawer: 8px;
+}
+html.xz-perf-lite [data-glass="1"],
+html.xz-perf-lite [data-glass="2"],
+html.xz-perf-lite [data-glass="3"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* ---- 减少动画：玻璃节点禁位移/按压缩放；滑块落位与选中反馈见 controls.css / slider.js ---- */
 @media (prefers-reduced-motion: reduce) {
   [data-glass="3"]:where(button, [role="button"]):active:not(:disabled) { transform: none; }

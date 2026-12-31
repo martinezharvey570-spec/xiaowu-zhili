@@ -7,16 +7,16 @@
   <meta name="theme-color" content="#f8fafc">
   <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
   <link rel="dns-prefetch" href="https://api.messageweb.xyz">
-  <link rel="stylesheet" href="pearl.css?v=c824b815" fetchpriority="high">
+  <link rel="stylesheet" href="pearl.css?v=5da4019b" fetchpriority="high">
   <link rel="stylesheet" href="controls.css?v=5aa8bbf4">
-  <link rel="stylesheet" href="style.css?v=cec65fa6" fetchpriority="high">
+  <link rel="stylesheet" href="style.css?v=0803e724" fetchpriority="high">
   <link rel="stylesheet" href="page-misc.css?v=aeb18cae">
-  <script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=46616bc0","page-knowledge.css":"/page-knowledge.css?v=65e6da45","page-schedule.css":"/page-schedule.css?v=a506c536","page-admin.css":"/page-admin.css?v=67600f95","app-ai.js":"/app-ai.js?v=026945ca","app-schedule.js":"/app-schedule.js?v=4d31669f","app-knowledge.js":"/app-knowledge.js?v=f8969cd0","app-admin.js":"/app-admin.js?v=165bb1a9","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=e8def68b","app-sched-ui.js":"/app-sched-ui.js?v=900fa259"};/* @xz-lazy-assets:end */</script>
+  <script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=46616bc0","page-knowledge.css":"/page-knowledge.css?v=65e6da45","page-schedule.css":"/page-schedule.css?v=a506c536","page-admin.css":"/page-admin.css?v=67600f95","app-ai.js":"/app-ai.js?v=90aafa86","app-schedule.js":"/app-schedule.js?v=baca8f19","app-knowledge.js":"/app-knowledge.js?v=9024beea","app-admin.js":"/app-admin.js?v=165bb1a9","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=e8def68b","app-sched-ui.js":"/app-sched-ui.js?v=900fa259"};/* @xz-lazy-assets:end */</script>
   <script>/* @xz-study-catalogs:start */window.__XZ_STUDY_CATALOGS = {"phys_c2":"/studydesk/data/catalog/assets/phys_c2.ac63cc3b.json","gs":"/studydesk/data/catalog/assets/gs.ecff5442.json","xd":"/studydesk/data/catalog/assets/xd.c91c16e0.json","gl":"/studydesk/data/catalog/assets/gl.38ae93aa.json","java":"/studydesk/data/catalog/assets/java.d078c934.json","db":"/studydesk/data/catalog/assets/db.b82b72ca.json","xdhy":"/studydesk/data/catalog/assets/xdhy.89b0b18c.json","xlx":"/studydesk/data/catalog/assets/xlx.ac1a7133.json","kg":"/studydesk/data/catalog/assets/kg.cd782625.json","wl":"/studydesk/data/catalog/assets/wl.53ca2b2b.json","my":"/studydesk/data/catalog/assets/my.005d412a.json","mg":"/studydesk/data/catalog/assets/mg.bab93b7d.json","sxdd":"/studydesk/data/catalog/assets/sxdd.38e877b4.json","jds":"/studydesk/data/catalog/assets/jds.db9966ab.json","kx":"/studydesk/data/catalog/assets/kx.684b27f8.json"};/* @xz-study-catalogs:end */</script>
   <script defer src="slider.js?v=f90a7248"></script>
-  <script defer src="android-bridge.js?v=74543464"></script>
+  <script defer src="android-bridge.js?v=20845e9a"></script>
   <script defer src="config.js?v=2a246464"></script>
-  <script defer src="app.js?v=4611c1a6" fetchpriority="high"></script>
+  <script defer src="app.js?v=b5781dbd" fetchpriority="high"></script>
   <script type="speculationrules">
     {"prefetch":[{"source":"list","urls":["/studydesk/"],"eagerness":"moderate"}]}
   </script>
@@ -661,6 +661,11 @@
         transform: translate(0, -68px) scale(1);
       }
     }
+    html.xz-native-splash #appBootSplash * { animation: none !important; transition: none !important; }
+    html.xz-native-splash #appBootSplash .boot-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+    html.xz-native-splash #appBootSplash .boot-orb { filter: none !important; opacity: 0 !important; }
+    html.xz-perf-lite #appBootSplash .boot-orb { filter: blur(18px) !important; opacity: .28 !important; }
+    html.xz-perf-lite #appBootSplash .boot-card { backdrop-filter: blur(8px) !important; -webkit-backdrop-filter: blur(8px) !important; }
   </style>
   <script>
     (function () {
@@ -668,6 +673,17 @@
         window.__XZ_BOOT_TS__ = Date.now();
         var root = document.documentElement;
         root.classList.add("app-booting");
+        var isNativeWV = !!(window.AndroidBridge && (window.AndroidBridge.getAppVersion || window.AndroidBridge.getSafeTopDp));
+        if (isNativeWV) root.classList.add("xz-native-splash");
+        try {
+          var uaStr = navigator.userAgent || "";
+          var lowMem = typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 4;
+          var reduceTrans = !!(window.matchMedia && window.matchMedia("(prefers-reduced-transparency: reduce)").matches);
+          var isMobUA = /Android|HarmonyOS|Mobile|iPhone|iPod/i.test(uaStr) && !/Windows NT|Macintosh/i.test(uaStr);
+          if (isNativeWV || reduceTrans || lowMem || (isMobUA && window.innerWidth <= 960)) {
+            root.classList.add("xz-perf-lite");
+          }
+        } catch (e) {}
         if (window.AndroidBridge && window.AndroidBridge.getSafeTopDp) {
           var safeDp = Number(window.AndroidBridge.getSafeTopDp()) || 0;
           if (safeDp > 0) root.style.setProperty("--xz-safe-top", safeDp + "px");
@@ -684,6 +700,7 @@
             var rawCred = window.AndroidBridge.loadAuthData() || "";
             if (rawCred) {
               var dec = JSON.parse(decodeURIComponent(escape(atob(rawCred))));
+              window.__XZ_BOOT_AUTH__ = dec || null;
               if (dec && dec.token) tok = String(dec.token);
             }
           } catch (e) {}

@@ -48,8 +48,15 @@ public class TodayScheduleWidget extends AppWidgetProvider {
     public static void savePayloadAndRefresh(Context ctx, String payloadJson) {
         if (ctx == null || payloadJson == null || payloadJson.isEmpty()) return;
         try {
+            savePayloadAndRefreshParsed(ctx, new JSONObject(payloadJson));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static JSONObject savePayloadAndRefreshParsed(Context ctx, JSONObject incoming) {
+        if (ctx == null || incoming == null) return incoming;
+        try {
             SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            JSONObject incoming = new JSONObject(payloadJson);
             String prevRaw = sp.getString(KEY_PAYLOAD, "");
             if (prevRaw != null && !prevRaw.isEmpty()) {
                 try {
@@ -69,6 +76,7 @@ public class TodayScheduleWidget extends AppWidgetProvider {
             refreshAllWidgets(ctx);
         } catch (Exception ignored) {
         }
+        return incoming;
     }
 
     public static void refreshAllWidgets(Context ctx) {

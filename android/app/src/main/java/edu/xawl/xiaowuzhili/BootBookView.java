@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RadialGradient;
@@ -59,6 +60,11 @@ public class BootBookView extends View {
     private LinearGradient pageShader;
     private LinearGradient spineShader;
     private LinearGradient crestShader;
+    private RadialGradient floorShadowShader;
+    private LinearGradient leafShader;
+    private final Matrix leafShaderMatrix = new Matrix();
+    private RadialGradient bubbleGlowShader;
+    private LinearGradient bubbleOrbShader;
     private boolean shadersDark = false;
     private float cachedBookW = -1f;
     private float cachedBookH = -1f;
@@ -97,6 +103,20 @@ public class BootBookView extends View {
                 -halfCrest, -halfCrest, halfCrest, halfCrest,
                 Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"),
                 Shader.TileMode.CLAMP
+        );
+        int baseShadowCol = isDark ? Color.argb(92, 56, 189, 248) : Color.argb(66, 37, 99, 235);
+        floorShadowShader = new RadialGradient(0f, 0f, dp(48f), baseShadowCol, Color.TRANSPARENT, Shader.TileMode.CLAMP);
+        float pageW = Math.max(1f, halfW - dp(5.5f) - dp(1f));
+        int leafSpineCol = isDark ? Color.parseColor("#C6D7FB") : Color.parseColor("#E4EEFF");
+        int leafOuterCol = isDark ? Color.rgb(225, 235, 255) : Color.rgb(243, 245, 255);
+        leafShader = new LinearGradient(0f, 0f, pageW, 0f, leafSpineCol, leafOuterCol, Shader.TileMode.CLAMP);
+        float bubbleR = dp(14.5f);
+        bubbleGlowShader = new RadialGradient(0f, 0f, bubbleR * 1.45f,
+                Color.argb(95, 56, 189, 248), Color.TRANSPARENT, Shader.TileMode.CLAMP);
+        bubbleOrbShader = new LinearGradient(
+                -bubbleR, -bubbleR, bubbleR, bubbleR,
+                new int[]{Color.parseColor("#06B6D4"), Color.parseColor("#2563EB"), Color.parseColor("#4F46E5")},
+                null, Shader.TileMode.CLAMP
         );
         bubbleTargetX[0] = -dp(46f); bubbleTargetX[1] = dp(44f); bubbleTargetX[2] = -dp(22f); bubbleTargetX[3] = dp(24f); bubbleTargetX[4] = 0f;
         bubbleTargetY[0] = -dp(72f); bubbleTargetY[1] = -dp(66f); bubbleTargetY[2] = -dp(84f); bubbleTargetY[3] = -dp(82f); bubbleTargetY[4] = -dp(92f);
@@ -260,19 +280,20 @@ public class BootBookView extends View {
     }
 
     private void drawFloorShadow(Canvas canvas, float cx, float cy, float floatPhase) {
+        if (floorShadowShader == null) return;
         float factor = 1f - 0.16f * (0.5f + 0.5f * floatPhase);
-        float rx = dp(48f) * factor;
-        float ry = dp(7.5f) * factor;
-        int alpha = Math.round((isDark ? 92 : 66) * factor);
-        int centerCol = isDark ? Color.argb(alpha, 56, 189, 248) : Color.argb(alpha, 37, 99, 235);
+        float baseRx = dp(48f);
+        float baseRy = dp(7.5f);
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new RadialGradient(cx, cy, rx, centerCol, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+        paint.setShader(floorShadowShader);
+        paint.setAlpha(Math.round(255f * factor));
         canvas.save();
         canvas.translate(cx, cy);
-        canvas.scale(1f, ry / Math.max(1f, rx));
-        canvas.drawCircle(0f, 0f, rx, paint);
+        canvas.scale(factor, (baseRy / Math.max(1f, baseRx)) * factor);
+        canvas.drawCircle(0f, 0f, baseRx, paint);
         canvas.restore();
         paint.setShader(null);
+        paint.setAlpha(255);
     }
 
     private void drawReadyRipple(Canvas canvas, float cx, float cy, float p) {
@@ -363,14 +384,16 @@ public class BootBookView extends View {
         path.quadTo(edgeX * 0.52f, pageBot - arcLift * 0.85f, 0f, pageBot);
         path.close();
 
-        int shade = Math.round(255 - 24 * sinA);
-        int cOuter = isDark
-                ? Color.rgb(Math.max(185, shade - 18), Math.max(200, shade - 8), 255)
-                : Color.rgb(shade, Math.min(255, shade + 2), 255);
-        int cSpine = isDark ? Color.parseColor("#C6D7FB") : Color.parseColor("#E4EEFF");
-
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(0f, 0f, edgeX, 0f, cSpine, cOuter, Shader.TileMode.CLAMP));
+        if (leafShader != null) {
+            float sx = edgeX / Math.max(1f, pageW);
+            if (Math.abs(sx) < 0.01f) sx = sx < 0f ? -0.01f : 0.01f;
+            leafShaderMatrix.setScale(sx, 1f);
+            leafShader.setLocalMatrix(leafShaderMatrix);
+            paint.setShader(leafShader);
+        } else {
+            paint.setColor(isDark ? Color.parseColor("#DDE8FF") : Color.WHITE);
+        }
         canvas.drawPath(path, paint);
         paint.setShader(null);
 
@@ -463,17 +486,16 @@ public class BootBookView extends View {
             int aInt = Math.round(alpha * 255);
             if (i == 4) {
                 paint.setStyle(Paint.Style.FILL);
-                paint.setShader(new RadialGradient(0f, 0f, radius * 1.45f,
-                        Color.argb(Math.round(alpha * 95), 56, 189, 248), Color.TRANSPARENT, Shader.TileMode.CLAMP));
-                canvas.drawCircle(0f, 0f, radius * 1.45f, paint);
-
-                paint.setShader(new LinearGradient(
-                        -radius, -radius, radius, radius,
-                        new int[]{Color.parseColor("#06B6D4"), Color.parseColor("#2563EB"), Color.parseColor("#4F46E5")},
-                        null, Shader.TileMode.CLAMP
-                ));
-                paint.setAlpha(aInt);
-                canvas.drawCircle(0f, 0f, radius, paint);
+                if (bubbleGlowShader != null) {
+                    paint.setShader(bubbleGlowShader);
+                    paint.setAlpha(aInt);
+                    canvas.drawCircle(0f, 0f, radius * 1.45f, paint);
+                }
+                if (bubbleOrbShader != null) {
+                    paint.setShader(bubbleOrbShader);
+                    paint.setAlpha(aInt);
+                    canvas.drawCircle(0f, 0f, radius, paint);
+                }
                 paint.setShader(null);
                 paint.setAlpha(255);
 

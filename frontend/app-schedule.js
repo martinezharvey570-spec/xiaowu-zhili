@@ -12,13 +12,16 @@ function schedPayload() {
 function schedSaveLocal() {
   return xzStorage.setDurable(schedCacheKey(), JSON.stringify({ ...schedPayload(), dirty: schedState.dirty }));
 }
-function schedQueueSync() {
+const SCHED_MAX_CONFLICT_RETRIES = 3;
+let schedConflictRetries = 0;
+let schedConflictTimer = null;
+function schedQueueSync(delayMs = 450) {
   ++schedSyncSeq;
   schedState.dirty = true;
   if (!schedSaveLocal()) toast("本地空间不足，课表同步前请勿关闭页面");
   clearTimeout(schedState.saveTimer);
   schedSetSyncLabel("正在同步…",true);
-  schedState.saveTimer = setTimeout(syncSchedule,450);
+  schedState.saveTimer = setTimeout(syncSchedule, delayMs);
 }
 async function syncSchedule() {
   schedState.saveTimer = null;
@@ -29,6 +32,9 @@ async function syncSchedule() {
   try {
     const result = await api("/schedule",{method:"PUT",signal:ctrl.signal,body:JSON.stringify(schedPayload())});
     if (ctrl.signal.aborted) return;
+    schedConflictRetries = 0;
+    clearTimeout(schedConflictTimer);
+    schedConflictTimer = null;
     schedState.version = result.updated_at;
     if (seq === schedSyncSeq && result.count === schedState.courses.length) {
       schedState.dirty = false;
@@ -39,7 +45,16 @@ async function syncSchedule() {
     if (ctrl.signal.aborted) return;
     if (err.status === 409) {
       schedState.syncAbortCtrl = null;
-      return load_schedule();
+      schedConflictRetries++;
+      if (schedConflictRetries > SCHED_MAX_CONFLICT_RETRIES) {
+        schedSetSyncLabel("版本冲突，已保留本机编辑", false);
+        toast("课表存在持续版本冲突，已暂停自动同步并保留本机编辑");
+        return;
+      }
+      const backoff = Math.min(4000, 600 * Math.pow(2, schedConflictRetries - 1));
+      clearTimeout(schedConflictTimer);
+      schedConflictTimer = setTimeout(() => { schedConflictTimer = null; void load_schedule(); }, backoff);
+      return;
     }
     const msg = schedSaveLocal() ? "课表仅保存在本机，联网后重试" : "课表保存失败，请勿关闭页面";
     schedSetSyncLabel(msg,false);
@@ -79,17 +94,23 @@ async function load_schedule() {
     if (schedState.dirty && (schedState.version ?? "") !== version) {
       const same = remote.start_date === schedState.startDate && remote.total_weeks === schedState.totalWeeks
         && JSON.stringify(remote.courses) === JSON.stringify(schedState.courses);
-      if (same) schedState.dirty = false;
-      else if (__inBootRevalidate) {
+      if (same) {
+        schedState.dirty = false;
+        schedConflictRetries = 0;
+      } else if (__inBootRevalidate || schedConflictRetries >= SCHED_MAX_CONFLICT_RETRIES) {
         schedSetSyncLabel("版本冲突，保留本机编辑", false);
         conflict = true;
-      } else if (confirm("云端课表已变更。确定用本机课表覆盖云端吗？取消将保留两份，暂不同步。")) {
-        schedState.version = version;
-      } else if (confirm("改用云端课表并放弃本机未同步修改吗？取消将继续保留两份。")) {
-        schedState.dirty = false;
       } else {
-        schedSetSyncLabel("版本冲突，保留本机编辑",false);
-        conflict = true;
+        const useLocal = typeof ui_confirm === "function"
+          ? await ui_confirm("云端课表已变更。点击“确定”用本机课表覆盖云端，点击“取消”改用云端或稍后再处理。", { title: "课表版本冲突" })
+          : false;
+        if (useLocal) {
+          schedState.version = version;
+          schedConflictRetries = 0;
+        } else {
+          schedSetSyncLabel("版本冲突，保留本机编辑", false);
+          conflict = true;
+        }
       }
     }
     if (!conflict) schedState.version = version;
@@ -769,9 +790,12 @@ function bind_schedule_events() {
     render_setting_course_list();
   });
 
-  $("btnSchedDeleteCourse")?.addEventListener("click", () => {
+  $("btnSchedDeleteCourse")?.addEventListener("click", async () => {
     if (schedState.editingIdx < 0) return;
-    if (!confirm("确定删除这门课程吗？")) return;
+    const ok = typeof ui_confirm === "function"
+      ? await ui_confirm("确定删除这门课程吗？", { title: "删除课程", danger: true })
+      : true;
+    if (!ok) return;
     schedState.courses.splice(schedState.editingIdx, 1);
     $("scheduleCourseDialog")?.close();
     schedQueueSync();

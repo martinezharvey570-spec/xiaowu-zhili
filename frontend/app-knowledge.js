@@ -525,15 +525,15 @@ document.addEventListener("touchstart", __kbPrefetchHandler, { capture: true, pa
 
 async function open_doc_reader(doc_title, highlight_articles = []) {
   if (!doc_title) return;
-  /* 制度原文弹窗可从 AI/搜索等跨页入口直接打开：显式并行准备页面专属样式（失败也不阻塞数据请求，弹窗以基础布局可读） */
-  try { await ensure_page_css("knowledge"); } catch (e) {}
+    /* 制度原文弹窗可从 AI/搜索等跨页入口直接打开：并行拉取样式与正文，避免样式超时串行阻塞阅读器 */
+  const cssPromise = ensure_page_css("knowledge").catch(() => false);
   const clean_title = String(doc_title).split(" · ")[0].trim();
   const hlList = Array.isArray(highlight_articles)
     ? highlight_articles.map(s => String(s || "").trim()).filter(Boolean)
     : [];
   const renderTok = ++__kbDocRenderToken;
   try {
-    const data = await fetch_doc_cached(clean_title);
+    const [data] = await Promise.all([fetch_doc_cached(clean_title), cssPromise]);
     if (renderTok !== __kbDocRenderToken) return;
     const doc = data.doc || { title: clean_title, dept: "学校部门", category: "规章制度", url: "https://jwc.xawl.edu.cn/" };
     if (Number(data.total_docs) > 0) apply_kb_count(data.total_docs);

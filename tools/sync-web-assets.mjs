@@ -42,9 +42,9 @@ const urlOf = rel => '/' + rel + (isHashed(rel) ? '?v=' + hashOf(rel) : '');
 const coreUrls = ['/index.html', ...manifest.core.map(urlOf), '/manifest.json'];
 const optionalUrls = manifest.optional.map(urlOf);
 
-// basename → 哈希（入口 HTML 内 ?v= 回写用）
+// basename → 哈希（入口 HTML 内 ?v= 回写用，覆盖 core / optional / lazyAssets / runtimeHashed）
 const byBase = new Map();
-for (const rel of [...manifest.core, ...manifest.optional]) {
+for (const rel of [...manifest.core, ...manifest.optional, ...(manifest.lazyAssets || []), ...(manifest.runtimeHashed || [])]) {
   if (isHashed(rel)) byBase.set(path.posix.basename(rel), hashOf(rel));
 }
 function rewriteText(text, map) {

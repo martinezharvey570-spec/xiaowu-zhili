@@ -10,8 +10,8 @@ android {
         applicationId "edu.xawl.xiaowuzhili"
         minSdk 24
         targetSdk 35
-        versionCode 104
-        versionName "1.046"
+        versionCode 105
+        versionName "1.047"
     }
 
     // 签名参数从 keystore.properties 读取（该文件与密钥库均不入库，仅本地保留）。

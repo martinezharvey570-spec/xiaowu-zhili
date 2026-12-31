@@ -79,7 +79,14 @@ public class CampusReminderManager {
     public static void scheduleUpcomingReminders(Context ctx, String payloadJson) {
         if (ctx == null || payloadJson == null || payloadJson.isEmpty()) return;
         try {
-            JSONObject root = new JSONObject(payloadJson);
+            scheduleUpcomingReminders(ctx, new JSONObject(payloadJson));
+        } catch (Exception ignored) {
+        }
+    }
+
+    public static void scheduleUpcomingReminders(Context ctx, JSONObject root) {
+        if (ctx == null || root == null) return;
+        try {
             JSONObject sched = root.optJSONObject("schedule");
             boolean tasksLoaded = !root.has("tasksLoaded") || root.optBoolean("tasksLoaded", true);
             JSONArray tasks = root.optJSONArray("tasks");

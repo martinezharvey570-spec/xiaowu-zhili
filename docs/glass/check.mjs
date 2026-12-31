@@ -39,11 +39,12 @@ function audit(strict){
     const urls=entries.map(list=>list.filter(u=>u.split('?')[0]==='/'+name));
     requireThat(urls.every(a=>a.length===1)&&urls[0][0]===urls[1][0],name+' 两个入口须各引用一次且版本一致');
   }
+  const runtimeHashed=new Set((()=>{try{return JSON.parse(read(resolve('tools/web-assets.manifest.json'))).runtimeHashed||[];}catch{return [];}})());
   for(const u of new Set(entries.flat())){
     const path=u.split('?')[0].slice(1);
     requireThat(files.includes(path),'缺少资源 '+u);
     if(path==='studydesk/data/subjects.js')continue;
-    requireThat(assets.includes(u),'预缓存未匹配 '+u);
+    if(!runtimeHashed.has(path))requireThat(assets.includes(u),'预缓存未匹配 '+u);
     requireThat(/[?&]v=[^&]+/.test(u),'缺少版本号 '+u);
   }
   const cache=sw.match(/const\s+CACHE_NAME\s*=\s*["']([^"']+)/)?.[1];

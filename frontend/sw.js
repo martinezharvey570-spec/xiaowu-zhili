@@ -1,38 +1,22 @@
-const CACHE_NAME = "xiaowu-zhili-v1275";
+const CACHE_NAME = "xiaowu-zhili-v1278";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
 const CORE_ASSETS = [
   "/index.html",
-  "/pearl.css?v=c824b815",
+  "/pearl.css?v=5da4019b",
   "/controls.css?v=5aa8bbf4",
   "/slider.js?v=f90a7248",
-  "/style.css?v=cec65fa6",
+  "/style.css?v=0803e724",
   "/page-misc.css?v=aeb18cae",
-  "/app.js?v=4611c1a6",
+  "/app.js?v=b5781dbd",
   "/config.js?v=2a246464",
-  "/android-bridge.js?v=74543464",
+  "/android-bridge.js?v=20845e9a",
   "/manifest.json"
 ];
 const OPTIONAL_ASSETS = [
   "/icon-192.png",
-  "/icon-512.png",
-  "/studydesk/index.html",
-  "/studydesk/sd-core.css?v=d8524eeb",
-  "/studydesk/sd-theme-bridge.css?v=d9f9c08d",
-  "/studydesk/sd-app.js?v=f5824068",
-  "/studydesk/sd-host.js?v=7b06932f",
-  "/app-ai.js?v=026945ca",
-  "/app-schedule.js?v=4d31669f",
-  "/app-knowledge.js?v=f8969cd0",
-  "/app-admin.js?v=165bb1a9",
-  "/app-schools.js?v=322c17b0",
-  "/app-tools.js?v=e8def68b",
-  "/app-sched-ui.js?v=900fa259",
-  "/page-ai.css?v=46616bc0",
-  "/page-knowledge.css?v=65e6da45",
-  "/page-schedule.css?v=a506c536",
-  "/page-admin.css?v=67600f95"
+  "/icon-512.png"
 ];
 
 function cacheVersion(name) {
@@ -187,11 +171,20 @@ self.addEventListener("fetch", e => {
   if (url.pathname === "/sw.js") return; // 更新检查与手动取 SW 不经过缓存
 
   // 主站外壳：Stale-While-Revalidate —— 有缓存先用缓存秒开，同时后台拉最新 HTML
-  // 注意：必须限定路径，否则 iframe 里的 /studydesk/index.html 也会被当成主站外壳返回
+  // 若带 ?_r= 或 no-cache / Pragma: no-cache（原生破缓存恢复 / 强刷），强制直连网络，禁止端出旧壳
   const isAppShell = req.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html");
   if (isAppShell) {
+    const cacheCtl = (req.headers.get("Cache-Control") || "").toLowerCase();
+    const pragma = (req.headers.get("Pragma") || "").toLowerCase();
+    const bypassCache = url.searchParams.has("_r") || cacheCtl.includes("no-cache") || pragma.includes("no-cache");
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
+      if (bypassCache) {
+        const fresh = await refreshInBackground(e, cache, req, ["/index.html"]);
+        if (fresh) return fresh;
+        try { const fb = await cache.match("/index.html"); if (fb) return fb; } catch (err) {}
+        return Response.error();
+      }
       let cached = null;
       try { cached = await cache.match("/index.html"); } catch (err) {}
       const network = refreshInBackground(e, cache, req, ["/index.html"]);
@@ -205,11 +198,17 @@ self.addEventListener("fetch", e => {
   // 自习室外壳：/studydesk/ 与 /studydesk/index.html 都回退到同一外壳缓存；在线访问后写入缓存
   const isDeskShell = req.mode === "navigate" && (url.pathname === "/studydesk/" || url.pathname === "/studydesk/index.html");
   if (isDeskShell) {
+    const cacheCtl = (req.headers.get("Cache-Control") || "").toLowerCase();
+    const bypassDesk = url.searchParams.has("_r") || cacheCtl.includes("no-cache");
     e.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
+      const keys = url.pathname === "/studydesk/" ? ["/studydesk/index.html", req] : ["/studydesk/index.html"];
+      if (bypassDesk) {
+        const fresh = await refreshInBackground(e, cache, req, keys);
+        if (fresh) return fresh;
+      }
       let cached = null;
       try { cached = (await cache.match(req)) || (await cache.match("/studydesk/index.html")); } catch (err) {}
-      const keys = url.pathname === "/studydesk/" ? ["/studydesk/index.html", req] : ["/studydesk/index.html"];
       const network = refreshInBackground(e, cache, req, keys);
       if (cached) return cached;
       const fresh = await network;
