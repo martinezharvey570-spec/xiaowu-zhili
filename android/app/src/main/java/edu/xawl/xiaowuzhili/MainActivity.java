@@ -72,6 +72,8 @@ import android.window.OnBackInvokedDispatcher;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -157,7 +159,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.054";
+    private String appVersionName = "1.057";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -185,6 +187,39 @@ public class MainActivity extends Activity {
     });
     private final Semaphore fetchPermits = new Semaphore(8);
     private final Map<String, HttpURLConnection> activeFetches = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> bootAssetCache = new ConcurrentHashMap<>();
+    private static final class DnsEntry {
+        final InetAddress[] addrs;
+        final long expireAt;
+        DnsEntry(InetAddress[] addrs, long expireAt) { this.addrs = addrs; this.expireAt = expireAt; }
+    }
+    private final Map<String, DnsEntry> bridgeDnsCache = new ConcurrentHashMap<>();
+
+    private InetAddress[] resolveBridgeHost(String host) throws Exception {
+        long now = SystemClock.elapsedRealtime();
+        DnsEntry cached = bridgeDnsCache.get(host);
+        if (cached != null && cached.expireAt > now) return cached.addrs;
+        InetAddress[] addrs = InetAddress.getAllByName(host);
+        bridgeDnsCache.put(host, new DnsEntry(addrs, now + 300000L));
+        Log.i("CampusNet", "dns " + host + " -> " + (addrs == null ? 0 : addrs.length));
+        return addrs;
+    }
+
+    private byte[] loadBootAsset(String name) {
+        byte[] cached = bootAssetCache.get(name);
+        if (cached != null) return cached;
+        try (InputStream is = getAssets().open("boot/" + name)) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) != -1) bos.write(buf, 0, n);
+            byte[] data = bos.toByteArray();
+            bootAssetCache.put(name, data);
+            return data;
+        } catch (IOException missing) {
+            return null;
+        }
+    }
     private volatile String lastSyncedPayloadSig = "";
     private Runnable bootDeadline;
     private Runnable slowBootHint;
@@ -341,13 +376,11 @@ public class MainActivity extends Activity {
                 }
                 String mime = name.endsWith(".js") ? "application/javascript"
                         : name.endsWith(".css") ? "text/css" : "text/html";
-                try {
-                    return new WebResourceResponse(mime, "UTF-8", 200, "OK",
-                            java.util.Collections.singletonMap("Cache-Control", "no-store"),
-                            getAssets().open("boot/" + name));
-                } catch (IOException missing) {
-                    return null;
-                }
+                byte[] assetBytes = loadBootAsset(name);
+                if (assetBytes == null) return null;
+                return new WebResourceResponse(mime, "UTF-8", 200, "OK",
+                        java.util.Collections.singletonMap("Cache-Control", "no-store"),
+                        new ByteArrayInputStream(assetBytes));
             }
 
             @Override
@@ -1721,8 +1754,7 @@ public class MainActivity extends Activity {
             URL u = new URL(url);
             String host = u.getHost();
             try {
-                InetAddress[] addrs = InetAddress.getAllByName(host);
-                Log.i("CampusNet", "dns " + host + " -> " + (addrs == null ? 0 : addrs.length));
+                resolveBridgeHost(host);
             } catch (Exception de) {
                 Log.w("CampusNet", "dns fail " + host + " " + de.getClass().getSimpleName());
             }
@@ -1912,11 +1944,27 @@ public class MainActivity extends Activity {
                     if (is != null) {
                         try (BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
                             char[] buf = new char[4096];
+                            StringBuilder pending = new StringBuilder();
+                            long lastEmit = SystemClock.elapsedRealtime();
+                            boolean firstChunk = true;
                             int n;
                             while ((n = br.read(buf)) != -1) {
+                                pending.append(buf, 0, n);
+                                long now = SystemClock.elapsedRealtime();
+                                if (firstChunk || pending.length() >= 4096 || now - lastEmit >= 50L) {
+                                    JSONObject ch = new JSONObject();
+                                    ch.put("type", "chunk");
+                                    ch.put("data", pending.toString());
+                                    emitStreamEvent(reqId, ch.toString());
+                                    pending.setLength(0);
+                                    lastEmit = now;
+                                    firstChunk = false;
+                                }
+                            }
+                            if (pending.length() > 0) {
                                 JSONObject ch = new JSONObject();
                                 ch.put("type", "chunk");
-                                ch.put("data", new String(buf, 0, n));
+                                ch.put("data", pending.toString());
                                 emitStreamEvent(reqId, ch.toString());
                             }
                         }

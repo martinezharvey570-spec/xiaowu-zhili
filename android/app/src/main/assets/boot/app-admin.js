@@ -1,172 +1,57 @@
-async function load_users() {
-try {
-if (me?.role !=="admin") {
-toast("仅管理员可以管理用户");
-return;
-}
-let list =await api("/users");
-let q =($("userSearch").value ||"").toLowerCase();
-list =list.filter(u =>
-(u.username + u.display_name + u.role).toLowerCase().includes(q)
-);
-$("userList").innerHTML =
-list
-.map(
-u =>`<div class="taskrow user-row is-tight" data-glass="2">
-            <span class="tag">${u.role ==="admin" ?"管理员":"学生"}</span>
+var h,v,w;async function load_users(){try{if((me==null?void 0:me.role)!=="admin"){toast("\u4EC5\u7BA1\u7406\u5458\u53EF\u4EE5\u7BA1\u7406\u7528\u6237");return}let o=await api("/users"),e=($("userSearch").value||"").toLowerCase();o=o.filter(t=>(t.username+t.display_name+t.role).toLowerCase().includes(e)),$("userList").innerHTML=o.map(t=>`<div class="taskrow user-row is-tight" data-glass="2">
+            <span class="tag">${t.role==="admin"?"\u7BA1\u7406\u5458":"\u5B66\u751F"}</span>
             <div class="tasktext">
-              <b>${esc(u.display_name)}</b>
-              <small>用户名：${esc(u.username)} · 注册：${date(u.created_at)}</small>
+              <b>${esc(t.display_name)}</b>
+              <small>\u7528\u6237\u540D\uFF1A${esc(t.username)} \xB7 \u6CE8\u518C\uFF1A${date(t.created_at)}</small>
             </div>
             <div class="user-row-ops">
-              <select data-role="${u.id}" data-xz-purpose="form" ${u.id ===me.id ?"disabled":""}>
-                <option value="student" ${u.role ==="student" ?"selected":""}>学生</option>
-                <option value="admin" ${u.role ==="admin" ?"selected":""}>管理员</option>
+              <select data-role="${t.id}" data-xz-purpose="form" ${t.id===me.id?"disabled":""}>
+                <option value="student" ${t.role==="student"?"selected":""}>\u5B66\u751F</option>
+                <option value="admin" ${t.role==="admin"?"selected":""}>\u7BA1\u7406\u5458</option>
               </select>
-              <button type="button" class="outline" data-reset-pwd="${u.id}" data-uname="${esc(u.display_name)}">${ico("key","ico-xs")}重置密码</button>
-              ${
-u.id ===me?.id
-?'<span class="muted user-self-tag">当前账号</span>'
-:`<button class="danger" data-delete-user="${u.id}">删除用户</button>`
-}
+              <button type="button" class="outline" data-reset-pwd="${t.id}" data-uname="${esc(t.display_name)}">${ico("key","ico-xs")}\u91CD\u7F6E\u5BC6\u7801</button>
+              ${t.id===(me==null?void 0:me.id)?'<span class="muted user-self-tag">\u5F53\u524D\u8D26\u53F7</span>':`<button class="danger" data-delete-user="${t.id}">\u5220\u9664\u7528\u6237</button>`}
             </div>
-          </div>`
-)
-.join("") ||'<p class="muted">暂无用户。</p>';
-if (typeof enhance_selects ==="function") enhance_selects($("userList"));
-document.querySelectorAll("[data-role]").forEach(sel =>{
-sel.onchange =async () =>{
-try {
-await api("/users/" + sel.dataset.role,{
-method:"PATCH",
-body:JSON.stringify({role:sel.value})
-});
-toast("角色已更新");
-load_users();
-} catch (e) {
-toast(e.message);
-load_users();
-}
-};
-});
-document.querySelectorAll("[data-reset-pwd]").forEach(b =>{
-b.onclick =async () =>{
-const id =Number(b.dataset.resetPwd);
-const name =b.dataset.uname ||"该用户";
-const new_pwd =await ui_prompt(`请输入用户“${name}”的新密码（至少 8 位）：`,{title:"重置用户密码",placeholder:"输入至少 8 位新密码",type:"password",minLength:8});
-if (!new_pwd) return;
-if (new_pwd.length <8) return toast("密码长度至少需要 8 位");
-try {
-await api("/users/" + id,{
-method:"PATCH",
-body:JSON.stringify({reset_password:new_pwd})
-});
-toast(`已重置“${name}”的登录密码`);
-} catch (e) {
-toast(e.message);
-}
-};
-});
-document.querySelectorAll("[data-delete-user]").forEach(b =>{
-b.onclick =async () =>{
-const id =Number(b.dataset.deleteUser);
-if (id ===Number(me.id)) return toast("不能删除当前登录的账号");
-const row =b.closest(".user-row"),
-name =row?.querySelector(".tasktext b")?.textContent ||"该用户";
-if (!(await ui_confirm(`确定删除用户“${name}”吗？该用户的待办也会删除，此操作不可撤销。`,{title:"删除用户",danger:true})))
-return;
-b.disabled =true;
-try {
-const d =await api("/users/" + id,{method:"DELETE"});
-toast(d.message ||"用户删除成功");
-await load_users();
-await load_stats();
-} catch (e) {
-toast(e.message);
-b.disabled =false;
-}
-};
-});
-} catch (e) {
-toast(e.message);
-}
-}
-async function load_stats() {
-try {
-if ($("aNotices") &&($("aNotices").textContent ==="0" ||!$("aNotices").textContent.trim())) $("aNotices").textContent ="—";
-if ($("aStudents") &&($("aStudents").textContent ==="0" ||!$("aStudents").textContent.trim())) $("aStudents").textContent ="—";
-if ($("aCompletion") &&($("aCompletion").textContent ==="0%" ||!$("aCompletion").textContent.trim())) $("aCompletion").textContent ="—";
-const s =(await api("/stats")) ||{};
-apply_kb_count(s.knowledge_files,s.knowledge_chunks);
-const is_num =v =>v !==null &&v !==undefined &&v !=="" &&Number.isFinite(Number(v));
-const shown =(v,fallback ="—") =>(is_num(v) ?String(Number(v)):fallback);
-const num =(v,d =0) =>(is_num(v) ?Number(v):d);
-const knowledge_files =num(s.knowledge_files,kb_total);
-const knowledge_chunks =num(s.knowledge_chunks);
-const student_count =num(s.student_count);
-const user_count =num(s.user_count,student_count);
-const task_count =num(s.task_count,num(s.pending_count) + num(s.completed_count));
-const pending_count =num(s.pending_count);
-const done_count =num(s.completed_count);
-const rate =is_num(s.completion_rate)
-?Math.max(0,Math.min(100,Math.round(Number(s.completion_rate))))
-:task_count
-?Math.round((done_count / task_count) * 100)
-:0;
-const has_rate =is_num(s.completion_rate) ||task_count >0;
-$("aNotices").textContent =shown(s.notice_count);
-$("aStudents").textContent =shown(s.student_count);
-$("aCompletion").textContent =has_rate ?`${rate}%`:"—";
-const pct_of =n =>(task_count ?Math.round((n / task_count) * 1000) / 10:0);
-$("statsDetails").innerHTML =`
+          </div>`).join("")||'<p class="muted">\u6682\u65E0\u7528\u6237\u3002</p>',typeof enhance_selects=="function"&&enhance_selects($("userList")),document.querySelectorAll("[data-role]").forEach(t=>{t.onchange=async()=>{try{await api("/users/"+t.dataset.role,{method:"PATCH",body:JSON.stringify({role:t.value})}),toast("\u89D2\u8272\u5DF2\u66F4\u65B0"),load_users()}catch(a){toast(a.message),load_users()}}}),document.querySelectorAll("[data-reset-pwd]").forEach(t=>{t.onclick=async()=>{const a=Number(t.dataset.resetPwd),s=t.dataset.uname||"\u8BE5\u7528\u6237",i=await ui_prompt(`\u8BF7\u8F93\u5165\u7528\u6237\u201C${s}\u201D\u7684\u65B0\u5BC6\u7801\uFF08\u81F3\u5C11 8 \u4F4D\uFF09\uFF1A`,{title:"\u91CD\u7F6E\u7528\u6237\u5BC6\u7801",placeholder:"\u8F93\u5165\u81F3\u5C11 8 \u4F4D\u65B0\u5BC6\u7801",type:"password",minLength:8});if(i){if(i.length<8)return toast("\u5BC6\u7801\u957F\u5EA6\u81F3\u5C11\u9700\u8981 8 \u4F4D");try{await api("/users/"+a,{method:"PATCH",body:JSON.stringify({reset_password:i})}),toast(`\u5DF2\u91CD\u7F6E\u201C${s}\u201D\u7684\u767B\u5F55\u5BC6\u7801`)}catch(c){toast(c.message)}}}}),document.querySelectorAll("[data-delete-user]").forEach(t=>{t.onclick=async()=>{var c;const a=Number(t.dataset.deleteUser);if(a===Number(me.id))return toast("\u4E0D\u80FD\u5220\u9664\u5F53\u524D\u767B\u5F55\u7684\u8D26\u53F7");const s=t.closest(".user-row"),i=((c=s==null?void 0:s.querySelector(".tasktext b"))==null?void 0:c.textContent)||"\u8BE5\u7528\u6237";if(await ui_confirm(`\u786E\u5B9A\u5220\u9664\u7528\u6237\u201C${i}\u201D\u5417\uFF1F\u8BE5\u7528\u6237\u7684\u5F85\u529E\u4E5F\u4F1A\u5220\u9664\uFF0C\u6B64\u64CD\u4F5C\u4E0D\u53EF\u64A4\u9500\u3002`,{title:"\u5220\u9664\u7528\u6237",danger:!0})){t.disabled=!0;try{const l=await api("/users/"+a,{method:"DELETE"});toast(l.message||"\u7528\u6237\u5220\u9664\u6210\u529F"),await load_users(),await load_stats()}catch(l){toast(l.message),t.disabled=!1}}}})}catch(o){toast(o.message)}}async function load_stats(){var o;try{$("aNotices")&&($("aNotices").textContent==="0"||!$("aNotices").textContent.trim())&&($("aNotices").textContent="\u2014"),$("aStudents")&&($("aStudents").textContent==="0"||!$("aStudents").textContent.trim())&&($("aStudents").textContent="\u2014"),$("aCompletion")&&($("aCompletion").textContent==="0%"||!$("aCompletion").textContent.trim())&&($("aCompletion").textContent="\u2014");const e=await api("/stats")||{};apply_kb_count(e.knowledge_files,e.knowledge_chunks);const t=n=>n!=null&&n!==""&&Number.isFinite(Number(n)),a=(n,_="\u2014")=>t(n)?String(Number(n)):_,s=(n,_=0)=>t(n)?Number(n):_,i=s(e.knowledge_files,kb_total),c=s(e.knowledge_chunks),l=s(e.student_count),b=s(e.user_count,l),d=s(e.task_count,s(e.pending_count)+s(e.completed_count)),u=s(e.pending_count),r=s(e.completed_count),m=t(e.completion_rate)?Math.max(0,Math.min(100,Math.round(Number(e.completion_rate)))):d?Math.round(r/d*100):0,p=t(e.completion_rate)||d>0;$("aNotices").textContent=a(e.notice_count),$("aStudents").textContent=a(e.student_count),$("aCompletion").textContent=p?`${m}%`:"\u2014";const g=n=>d?Math.round(n/d*1e3)/10:0;$("statsDetails").innerHTML=`
       <div class="stat-dash">
         <div class="stat-ring-box">
           <div class="stat-ring">
-            <svg viewBox="0 0 44 44" role="img" aria-label="任务完成率 ${has_rate ?rate + "%":"暂无数据"}">
+            <svg viewBox="0 0 44 44" role="img" aria-label="\u4EFB\u52A1\u5B8C\u6210\u7387 ${p?m+"%":"\u6682\u65E0\u6570\u636E"}">
               <circle class="ring-track" cx="22" cy="22" r="18"/>
-              ${has_rate ?`<circle class="ring-fill" cx="22" cy="22" r="18" pathLength="100" style="stroke-dasharray:${rate} 100"/>`:""}
+              ${p?`<circle class="ring-fill" cx="22" cy="22" r="18" pathLength="100" style="stroke-dasharray:${m} 100"/>`:""}
             </svg>
-            <div class="ring-label"><b>${has_rate ?rate + "%":"—"}</b><small>任务完成率</small></div>
+            <div class="ring-label"><b>${p?m+"%":"\u2014"}</b><small>\u4EFB\u52A1\u5B8C\u6210\u7387</small></div>
           </div>
-          <p class="stat-ring-note">已完成 ${done_count} 项 · 待处理 ${pending_count} 项</p>
+          <p class="stat-ring-note">\u5DF2\u5B8C\u6210 ${r} \u9879 \xB7 \u5F85\u5904\u7406 ${u} \u9879</p>
         </div>
 
         <div class="stat-metrics">
           <div class="stat-metric">
-            <span>账号总数</span>
-            <b>${shown(s.user_count,String(user_count))}</b>
-            <small>含学生 ${shown(s.student_count,String(student_count))} 人</small>
+            <span>\u8D26\u53F7\u603B\u6570</span>
+            <b>${a(e.user_count,String(b))}</b>
+            <small>\u542B\u5B66\u751F ${a(e.student_count,String(l))} \u4EBA</small>
           </div>
           <div class="stat-metric">
-            <span>任务总数</span>
-            <b>${shown(s.task_count,String(task_count))}</b>
-            <small>待处理 ${shown(s.pending_count,String(pending_count))} · 已完成 ${shown(s.completed_count,String(done_count))}</small>
+            <span>\u4EFB\u52A1\u603B\u6570</span>
+            <b>${a(e.task_count,String(d))}</b>
+            <small>\u5F85\u5904\u7406 ${a(e.pending_count,String(u))} \xB7 \u5DF2\u5B8C\u6210 ${a(e.completed_count,String(r))}</small>
           </div>
           <div class="stat-metric">
-            <span>内置校规制度库</span>
-            <b>${knowledge_files ||"—"}</b>
-            <small>${knowledge_chunks ?`含 ${knowledge_chunks} 节制度章节条款`:"学校规章制度与办事指南"}</small>
+            <span>\u5185\u7F6E\u6821\u89C4\u5236\u5EA6\u5E93</span>
+            <b>${i||"\u2014"}</b>
+            <small>${c?`\u542B ${c} \u8282\u5236\u5EA6\u7AE0\u8282\u6761\u6B3E`:"\u5B66\u6821\u89C4\u7AE0\u5236\u5EA6\u4E0E\u529E\u4E8B\u6307\u5357"}</small>
           </div>
         </div>
       </div>
 
       <div class="stat-bars">
-        <div class="stat-bar-head"><span>任务构成</span><small>共 ${task_count} 项</small></div>
+        <div class="stat-bar-head"><span>\u4EFB\u52A1\u6784\u6210</span><small>\u5171 ${d} \u9879</small></div>
         <div class="stat-bar">
-          <i class="bar-done" style="width:${pct_of(done_count)}%"></i>
-          <i class="bar-open" style="width:${pct_of(pending_count)}%"></i>
+          <i class="bar-done" style="width:${g(r)}%"></i>
+          <i class="bar-open" style="width:${g(u)}%"></i>
         </div>
         <div class="stat-bar-legend">
-          <span><i class="dot done"></i>已完成 ${done_count}</span>
-          <span><i class="dot open"></i>待处理 ${pending_count}</span>
+          <span><i class="dot done"></i>\u5DF2\u5B8C\u6210 ${r}</span>
+          <span><i class="dot open"></i>\u5F85\u5904\u7406 ${u}</span>
         </div>
-      </div>`;
-window.load_gov_insights?.();
-} catch (e) {
-toast(e.message);
-}
-}
-$("userSearch")?.addEventListener("input",() =>load_users());
-$("reloadUsers")?.addEventListener("click",load_users);
-$("reloadStats")?.addEventListener("click",load_stats);
-window.__xzAdminLoaded =true;
+      </div>`,(o=window.load_gov_insights)==null||o.call(window)}catch(e){toast(e.message)}}(h=$("userSearch"))==null||h.addEventListener("input",()=>load_users()),(v=$("reloadUsers"))==null||v.addEventListener("click",load_users),(w=$("reloadStats"))==null||w.addEventListener("click",load_stats),window.__xzAdminLoaded=!0;
