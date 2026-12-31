@@ -417,19 +417,8 @@ html.dark :where(button, a, input, select, textarea, [tabindex]):focus-visible {
   *::-webkit-scrollbar-track { background: transparent; }
 }
 
-/* iOS 消费级 App 风格细节：大标题紧字距 + 底部标签栏弹性选中（仅 transform/颜色，无新增模糊或重排） */
+/* iOS 消费级 App 风格细节：大标题紧字距（底部标签栏保持原有蓝宝石样式，不额外叠加高光/缩放） */
 .welcome h1, .pagehead h1 { letter-spacing: -0.018em; }
-.mobile-tabbar .tab-item i {
-  transition: transform .28s cubic-bezier(.34, 1.4, .64, 1), background-color .2s ease, box-shadow .2s ease;
-}
-.mobile-tabbar .tab-item.active i {
-  transform: translateY(-1px) scale(1.06);
-  box-shadow: 0 3px 10px -2px rgba(37, 99, 235, 0.28);
-}
-@media (prefers-reduced-motion: reduce) {
-  .mobile-tabbar .tab-item i { transition: none; }
-  .mobile-tabbar .tab-item.active i { transform: none; }
-}
 
 /* iOS 消费级 App 细节（二）：语义光晕、滚动边缘、弹性数字/Toast/卡片按压，全部零新增模糊 */
 .stats article { position: relative; isolation: isolate; overflow: hidden; }
@@ -451,7 +440,6 @@ html.dark .stats article::before { opacity: 0.75; }
 
 .pagehead h1 { font-size: clamp(26px, 6.4vw, 32px); font-weight: 760; line-height: 1.16; }
 .panelhead small { letter-spacing: 0.01em; }
-.mobile-tabbar .tab-item.active span { font-weight: 650; }
 
 body.xz-scrolled main > header { box-shadow: 0 10px 24px -22px rgba(15, 23, 42, 0.42); }
 body.xz-scrolled .mobile-tabbar { box-shadow: 0 18px 36px -22px rgba(15, 23, 42, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.75); }
