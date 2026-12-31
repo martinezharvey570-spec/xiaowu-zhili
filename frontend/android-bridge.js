@@ -528,7 +528,12 @@
       var onAuth = !isBooting && authEl ? !authEl.classList.contains("hide") : false;
       var isDark = document.documentElement.classList.contains("dark") || localStorage.getItem("xz_theme") === "dark";
       try {
-        window.AndroidBridge.syncTheme(!!(onAuth || isDark));
+        // 保存的主题必须只跟随真实深浅色；登录页蓝色满幅只影响状态栏图标反白，不能把“深色偏好”写进原生
+        if (typeof window.AndroidBridge.syncThemeWithBars === "function") {
+          window.AndroidBridge.syncThemeWithBars(!!isDark, !!(onAuth || isDark));
+        } else {
+          window.AndroidBridge.syncTheme(!!(onAuth || isDark));
+        }
       } catch (e) {}
     }
   }

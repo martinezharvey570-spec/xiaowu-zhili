@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.059";
+    private String appVersionName = "1.060";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -1704,6 +1704,32 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void applySystemBarIconAppearance(final boolean darkBars) {
+        runOnUiThread(() -> {
+            Window window = getWindow();
+            if (window == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.view.WindowInsetsController ctrl = window.getInsetsController();
+                if (ctrl != null) {
+                    int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    ctrl.setSystemBarsAppearance(darkBars ? 0 : mask, mask);
+                }
+            } else {
+                int flags = window.getDecorView().getSystemUiVisibility();
+                flags |= View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN;
+                if (darkBars) {
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                } else {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+                window.getDecorView().setSystemUiVisibility(flags);
+            }
+        });
+    }
+
     public class AndroidBridge {
 
         @JavascriptInterface
@@ -2144,8 +2170,19 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void syncTheme(boolean isDark) {
+            syncThemeWithBars(isDark, isDark);
+        }
+
+        /**
+         * isDark 只表示真实深浅色偏好（用于保存与下次启动开屏）；
+         * darkBars 表示当前状态栏/导航栏是否需要浅色图标（如手机登录页蓝色满幅需反白）。
+         * 两者分开，避免登录页把 is_dark 写成 true 导致下次启动先闪一下暗色开屏。
+         */
+        @JavascriptInterface
+        public void syncThemeWithBars(boolean isDark, boolean darkBars) {
             saveDarkThemePref(isDark);
             applySystemBarsTheme(isDark);
+            if (darkBars != isDark) applySystemBarIconAppearance(darkBars);
             runOnUiThread(() -> {
                 if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
                     applySplashTheme(isDark);
