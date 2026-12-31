@@ -40,6 +40,25 @@ fs.writeFileSync(path.join(root, "knowledge", "chunks.json"), json);
 const gz = zlib.gzipSync(Buffer.from(json, "utf8"), { level: 9 });
 fs.writeFileSync(path.join(root, "knowledge", "chunks.json.gz"), gz);
 const titles = new Set(chunks.map(c => c.docTitle || c.name || ""));
-const manifest = { docCount: titles.size, chunkCount: chunks.length, bytes: Buffer.byteLength(json, "utf8"), gzBytes: gz.length };
+const avgQuality = Number((chunks.reduce((s, c) => s + (Number.isFinite(c.quality) ? c.quality : 0), 0) / chunks.length).toFixed(4));
+const chunkEnt = (txt) => {
+  const s = String(txt || "").replace(/\s+/g, "");
+  if (s.length < 2) return 0;
+  const f = new Map();
+  for (let i = 0; i < s.length; i++) f.set(s[i], (f.get(s[i]) || 0) + 1);
+  let h = 0;
+  for (const c of f.values()) { const p = c / s.length; h -= p * Math.log2(p); }
+  return h;
+};
+const avgEntropy = Number((chunks.reduce((s, c) => s + chunkEnt(c.content), 0) / chunks.length).toFixed(3));
+const manifest = {
+  docCount: titles.size,
+  chunkCount: chunks.length,
+  bytes: Buffer.byteLength(json, "utf8"),
+  gzBytes: gz.length,
+  avgQuality,
+  avgEntropy,
+  algoVersion: "hybrid-rag-v6-fusion"
+};
 fs.writeFileSync(path.join(root, "knowledge", "manifest.json"), JSON.stringify(manifest));
-console.log(`[build-chunks] OK docs=${titles.size} chunks=${chunks.length} json=${json.length} chars gz=${gz.length} bytes`);
+console.log(`[build-chunks] OK docs=${titles.size} chunks=${chunks.length} avgQ=${avgQuality} avgH=${avgEntropy} json=${json.length} chars gz=${gz.length} bytes`);

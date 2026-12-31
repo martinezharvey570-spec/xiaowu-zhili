@@ -587,6 +587,24 @@ function chunkScore(content, title) {
     const placeholderCount = (text.match(/(年 月|年级专业|学生姓名|负责人签名|单位公章|填写后|填写准确|（该 PDF 为扫描版|无法提取文本)/g) || []).length;
     const bodyChars = Math.max(0, chars - String(title || "").length);
     let score = Math.min(1, bodyChars / 500);
+    // 香农字符熵：惩罚空白表格/下划线/重复占位符等低信息熵分块（函数内自包含以兼容 build-chunks.mjs 提取）
+    if (meaningful.length >= 24) {
+        const freq = new Map();
+        for (let i = 0; i < meaningful.length; i++) {
+            const ch = meaningful[i];
+            freq.set(ch, (freq.get(ch) || 0) + 1);
+        }
+        let ent = 0;
+        const n = meaningful.length;
+        for (const cnt of freq.values()) {
+            const p = cnt / n;
+            ent -= p * Math.log2(p);
+        }
+        const entFactor = ent < 3.8
+            ? Math.max(0.28, Math.pow(ent / 5.2, 1.8))
+            : Math.max(0.65, Math.min(1.06, 0.35 + ent / 7.5));
+        score *= entFactor;
+    }
     if (text.length < 260) score *= 0.55;
     if (placeholderCount >= 3) score *= 0.45;
     if (/扫描版|图片版，无文字层|无法提取文本/.test(text)) score = Math.min(score, 0.08);
@@ -659,8 +677,215 @@ function buildKnowledgeChunks(text) {
     return chunks;
 }
 
-const KNOWLEDGE_SEARCH_VERSION = "hybrid-rag-v5-inverted";
+const KNOWLEDGE_SEARCH_VERSION = "hybrid-rag-v6-fusion";
+const BM25_DELTA = 0.35;
+const DIRICHLET_MU = 1200;
+const MMR_LAMBDA = 0.78;
+const SOFTMAX_TAU = 1.65;
+const KB_BLOOM_BITS = 8192;
+const KB_BLOOM_HASHES = 4;
+const MINHASH_SIZE = 16;
+const MINHASH_PRIME = 2147483647;
+const MINHASH_SEEDS = new Uint32Array([
+    0x9e3779b1, 0x85ebca77, 0xc2b2ae3d, 0x27d4eb2f,
+    0x165667b1, 0xd3a2646c, 0xfd7046c5, 0xb55a4f09,
+    0x4cf5ad43, 0x5f356495, 0x7f4a7c15, 0x94d049bb,
+    0xbf58476d, 0x1ce4e5b9, 0x9b6e87c1, 0x6a09e667
+]);
 let _kbEngine = null;
+
+function shannonEntropy(text) {
+    const s = String(text || "").replace(/\s+/g, "");
+    const n = s.length;
+    if (n < 2) return 0;
+    const freq = new Map();
+    for (let i = 0; i < n; i++) {
+        const ch = s[i];
+        freq.set(ch, (freq.get(ch) || 0) + 1);
+    }
+    let h = 0;
+    for (const cnt of freq.values()) {
+        const p = cnt / n;
+        h -= p * Math.log2(p);
+    }
+    return h;
+}
+
+function estimateTokens(text) {
+    const s = String(text || "");
+    let cjk = 0, asciiWords = 0, inAscii = false, other = 0;
+    for (let i = 0; i < s.length; i++) {
+        const code = s.charCodeAt(i);
+        if (code >= 0x3400 && code <= 0x9fff) { cjk++; inAscii = false; }
+        else if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
+            if (!inAscii) { asciiWords++; inAscii = true; }
+        } else { inAscii = false; if (code > 32) other++; }
+    }
+    return Math.ceil(cjk * 0.65 + asciiWords * 1.25 + other * 0.45);
+}
+
+function fnv1a32(str, seed = 2166136261) {
+    let h = seed >>> 0;
+    for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+}
+
+function extractShingleMap(text, maxFeatures = 240) {
+    const s = String(text || "").toLowerCase();
+    const map = new Map();
+    const add = (tok, w = 1) => {
+        if (!tok) return;
+        const prev = map.get(tok);
+        if (prev !== undefined) map.set(tok, Math.min(8, prev + w));
+        else if (map.size < maxFeatures) map.set(tok, w);
+    };
+    const cjkRuns = s.match(/[\u3400-\u9fff]{2,}/g) || [];
+    for (const run of cjkRuns) {
+        for (let i = 0; i + 2 <= run.length; i++) {
+            add(run.slice(i, i + 2), 1);
+            if (map.size >= maxFeatures) break;
+        }
+        if (map.size >= maxFeatures) break;
+    }
+    const asciiRuns = s.match(/[a-z0-9][a-z0-9_./-]{1,}/g) || [];
+    for (const tok of asciiRuns) {
+        add(tok, 1.4);
+        if (map.size >= maxFeatures) break;
+    }
+    return map;
+}
+
+function computeSimHash64FromMap(feats) {
+    const acc = new Float32Array(64);
+    for (const [tok, w] of feats) {
+        const h1 = fnv1a32(tok, 2166136261);
+        const h2 = fnv1a32(tok, 0x9e3779b1);
+        for (let b = 0; b < 32; b++) acc[b] += ((h1 >>> b) & 1) ? w : -w;
+        for (let b = 0; b < 32; b++) acc[32 + b] += ((h2 >>> b) & 1) ? w : -w;
+    }
+    let lo = 0, hi = 0;
+    for (let b = 0; b < 32; b++) if (acc[b] > 0) lo |= (1 << b);
+    for (let b = 0; b < 32; b++) if (acc[32 + b] > 0) hi |= (1 << b);
+    return [hi >>> 0, lo >>> 0];
+}
+
+function computeSimHash64(text) {
+    return computeSimHash64FromMap(extractShingleMap(text, 220));
+}
+
+function popcount32(x) {
+    let v = x >>> 0;
+    v = v - ((v >>> 1) & 0x55555555);
+    v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+    return (Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24);
+}
+
+function simHashSimilarity(a, b) {
+    if (!a || !b) return 0;
+    const dist = popcount32((a[0] ^ b[0]) >>> 0) + popcount32((a[1] ^ b[1]) >>> 0);
+    return 1 - dist / 64;
+}
+
+function simHashBands(fp) {
+    if (!fp) return [];
+    const hi = fp[0] >>> 0, lo = fp[1] >>> 0;
+    return [
+        `0:${(hi >>> 16).toString(16)}`,
+        `1:${(hi & 0xffff).toString(16)}`,
+        `2:${(lo >>> 16).toString(16)}`,
+        `3:${(lo & 0xffff).toString(16)}`
+    ];
+}
+
+function createBloomFilter(mBits = KB_BLOOM_BITS, kHashes = KB_BLOOM_HASHES) {
+    return { bits: new Uint32Array(Math.ceil(mBits / 32)), m: mBits, k: kHashes };
+}
+
+function bloomAdd(filter, token) {
+    const h1 = fnv1a32(token, 2166136261);
+    const h2 = (fnv1a32(token, 0x85ebca77) | 1) >>> 0;
+    const { bits, m, k } = filter;
+    for (let i = 0; i < k; i++) {
+        const idx = ((h1 + Math.imul(i, h2)) >>> 0) % m;
+        bits[idx >>> 5] |= (1 << (idx & 31));
+    }
+}
+
+function bloomMayContain(filter, token) {
+    if (!filter) return true;
+    const h1 = fnv1a32(token, 2166136261);
+    const h2 = (fnv1a32(token, 0x85ebca77) | 1) >>> 0;
+    const { bits, m, k } = filter;
+    for (let i = 0; i < k; i++) {
+        const idx = ((h1 + Math.imul(i, h2)) >>> 0) % m;
+        if ((bits[idx >>> 5] & (1 << (idx & 31))) === 0) return false;
+    }
+    return true;
+}
+
+function computeMinHash16FromMap(feats, limit = 128) {
+    const sig = new Uint32Array(MINHASH_SIZE);
+    sig.fill(0xffffffff);
+    if (!feats || !feats.size) return sig;
+    let seen = 0;
+    for (const tok of feats.keys()) {
+        const base = fnv1a32(tok, 0x27d4eb2f) % MINHASH_PRIME;
+        for (let i = 0; i < MINHASH_SIZE; i++) {
+            const a = MINHASH_SEEDS[i];
+            const b = MINHASH_SEEDS[(i + 5) & 15];
+            const hv = (Math.imul(a ^ base, 16777619) + b) >>> 0;
+            if (hv < sig[i]) sig[i] = hv;
+        }
+        if (++seen >= limit) break;
+    }
+    return sig;
+}
+
+function computeMinHash16(text) {
+    return computeMinHash16FromMap(extractShingleMap(text, 128), 128);
+}
+
+function minHashJaccard(a, b) {
+    if (!a || !b || a.length !== b.length) return 0;
+    let same = 0;
+    for (let i = 0; i < a.length; i++) if (a[i] === b[i]) same++;
+    return same / a.length;
+}
+
+function bigramCosine(textA, textB) {
+    const va = extractShingleMap(textA, 128);
+    const vb = extractShingleMap(textB, 128);
+    if (!va.size || !vb.size) return 0;
+    let dot = 0, na = 0, nb = 0;
+    for (const [, wa] of va) na += wa * wa;
+    for (const [, wb] of vb) nb += wb * wb;
+    const small = va.size <= vb.size ? va : vb;
+    const big = va.size <= vb.size ? vb : va;
+    for (const [k, ws] of small) {
+        const wb = big.get(k);
+        if (wb !== undefined) dot += ws * wb;
+    }
+    const denom = Math.sqrt(na) * Math.sqrt(nb);
+    return denom > 0 ? dot / denom : 0;
+}
+
+function dedupByMinHash(items, getText, threshold = 0.82) {
+    if (!Array.isArray(items) || items.length <= 1) return items || [];
+    const kept = [];
+    const sketches = [];
+    for (const item of items) {
+        const mh = computeMinHash16(getText(item));
+        let dup = false;
+        for (let i = 0; i < sketches.length; i++) {
+            if (minHashJaccard(mh, sketches[i]) >= threshold) { dup = true; break; }
+        }
+        if (!dup) { kept.push(item); sketches.push(mh); }
+    }
+    return kept;
+}
 
 function indexChunkPostings(hay, idx, postings) {
     const seen = new Set();
@@ -790,7 +1015,13 @@ function getKnowledgeEngine() {
     const docSeq = new Map();
     const kbLen = new Float64Array(searchable.length);
     const postings = new Map();
+    const bloom = createBloomFilter(KB_BLOOM_BITS, KB_BLOOM_HASHES);
+    const termTotalTf = new Map();
+    const chunkSimHash = new Array(searchable.length);
+    const chunkMinHash = new Array(searchable.length);
+    const chunkVecNorm = new Float32Array(searchable.length);
     let lenSum = 0;
+    let entropySum = 0;
 
     for (let i = 0; i < searchable.length; i++) {
         const c = searchable[i];
@@ -803,7 +1034,20 @@ function getKnowledgeEngine() {
         kbLen[i] = len;
         lenSum += len;
         indexChunkPostings(c.hay, i, postings);
+        // 单次特征提取复用：计算 64 位 SimHash、16 维 MinHash 草图、稀疏 TF-L2 范数及香农字符熵
+        const headSlice = c.titleHay + " " + c.content.slice(0, 720);
+        const sh = extractShingleMap(headSlice, 140);
+        chunkSimHash[i] = computeSimHash64FromMap(sh);
+        chunkMinHash[i] = computeMinHash16FromMap(sh, 96);
+        entropySum += shannonEntropy(c.content.slice(0, 720));
+        let n2 = 0;
+        for (const [tok, tf] of sh) {
+            n2 += tf * tf;
+            termTotalTf.set(tok, (termTotalTf.get(tok) || 0) + tf);
+        }
+        chunkVecNorm[i] = Math.sqrt(Math.max(1e-6, n2));
     }
+    for (const term of postings.keys()) bloomAdd(bloom, term);
 
     const docs = buildDocCatalog(chunks);
     const officialDirectLinks = docs.filter(d => !!d.url).length;
@@ -814,8 +1058,15 @@ function getKnowledgeEngine() {
         docSeq,
         kbLen,
         avgLen: Math.max(1, lenSum / Math.max(1, searchable.length)),
+        totalCorpusTokens: Math.max(1, lenSum),
         allTitles: searchable.map(c => c.titleHay).join("\n"),
         postings,
+        bloom,
+        termTotalTf,
+        chunkSimHash,
+        chunkMinHash,
+        chunkVecNorm,
+        avgChunkEntropy: Number((entropySum / Math.max(1, searchable.length)).toFixed(3)),
         docs,
         docCount: docs.length,
         officialDirectLinks,
@@ -1090,6 +1341,9 @@ function kbDf(term) {
     let df = 0;
     if (direct) {
         df = direct.length;
+    } else if (/^[\u3400-\u9fff]{2}$/.test(term) && !bloomMayContain(engine.bloom, term)) {
+        // 布隆过滤器 O(1) 快速否决未登录 2-gram，零误漏
+        df = 0;
     } else {
         const cands = getCandidateChunkIndices(engine, term);
         if (cands !== null) {
@@ -1234,31 +1488,57 @@ function retrieveKnowledgeCore(question, opts = {}) {
     for (const x of keyTerms) keyTotal += x.w;
 
     const scored = [];
+    const totalTok = Math.max(1, engine.totalCorpusTokens || N * engine.avgLen);
+    const qNormSq = (() => {
+        let s = 0;
+        for (let j = 0; j < T; j++) {
+            const qw = terms[j].w * idf[j];
+            s += qw * qw;
+        }
+        return Math.max(1e-6, s);
+    })();
+    const qNorm = Math.sqrt(qNormSq);
+
     for (const i of touchedChunks) {
         const c = searchable[i];
         const dl = engine.kbLen[i];
         let score = 0;
+        let dirLmScore = 0;
+        let cosDot = 0;
         let matched = 0;
         let keyMatched = 0;
         let phraseHit = 0;
         let titleHitsChunk = 0;
         for (let j = 0; j < T; j++) {
             const tb = tfBody[j * N + i];
-            if (!tb) continue;
             const w = terms[j].w;
+            const colTf = engine.termTotalTf?.get(terms[j].t) || 0;
+            const pCol = Math.max(1e-7, colTf / totalTok);
+            if (!tb) {
+                dirLmScore += w * Math.log((DIRICHLET_MU * pCol) / (dl + DIRICHLET_MU));
+                continue;
+            }
             matched++;
             if (keyIndex.has(j)) keyMatched += w;
             if (w >= 1.5) phraseHit++;
             if (tfTitle[j * N + i]) titleHitsChunk++;
             const tf = tb + TITLE_WEIGHT * tfTitle[j * N + i];
-            const norm = (tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + BM25_B * (dl / engine.avgLen)));
+            // BM25+：引入下界修正 δ=0.35，消除超长制度文件被系统性压低的问题
+            const norm = (tf * (BM25_K1 + 1)) / (tf + BM25_K1 * (1 - BM25_B + BM25_B * (dl / engine.avgLen))) + BM25_DELTA;
             score += w * idf[j] * norm;
+            // Dirichlet 平滑查询似然语言模型通道
+            dirLmScore += w * Math.log((tf + DIRICHLET_MU * pCol) / (dl + DIRICHLET_MU));
+            // 稀疏 TF-IDF 余弦通道（使用预计算的 L2 范数）
+            cosDot += (w * idf[j]) * (tf * idf[j]);
         }
         if (!score) continue;
+        const chunkNorm = Math.max(1e-6, engine.chunkVecNorm?.[i] || 1);
+        const cosineScore = Math.min(1, cosDot / (qNorm * (chunkNorm + 2.5)));
         if (phraseHit) score *= 1 + Math.min(0.45, 0.22 * phraseHit);
-        score *= (c.category === "办事指南" || /指南/.test(c.docTitle || ""))
+        const qualFactor = (c.category === "办事指南" || /指南/.test(c.docTitle || ""))
             ? Math.max(0.88, 0.58 + c.quality * 0.42)
             : 0.55 + c.quality * 0.45;
+        score *= qualFactor;
         const coverage = keyTotal ? keyMatched / Math.max(keyTotal, 1.2) : 0;
         const fullCoverage = matched / Math.max(1, T);
         const scoreRel = score / (score + 5.2);
@@ -1274,15 +1554,53 @@ function retrieveKnowledgeCore(question, opts = {}) {
             quality: c.quality,
             idx: i,
             score,
+            dirLmScore,
+            cosineScore,
             titleHitsChunk,
             hits: matched,
             termCount: T,
             coverage,
             fullCoverage,
-            rel: Math.min(1, coverage * 0.65 + scoreRel * 0.35)
+            rel: Math.min(1, coverage * 0.58 + scoreRel * 0.30 + cosineScore * 0.12)
         });
     }
     if (!scored.length) return opts.debug ? { version: KNOWLEDGE_SEARCH_VERSION, query: q, terms: terms.map(x => x.t), hits: [], latency_ms: Date.now() - started } : [];
+
+    // 有界 Rocchio 伪相关反馈（PRF）：仅在初始命中模糊且无明确标题直中时，从 Top-2 伪相关块提取最多 3 个高区分度词元做单遍轻量加权
+    const rawBest = [...scored].sort((a, b) => b.score - a.score);
+    const prfTerms = [];
+    if (rawBest.length >= 2 && rawBest[0].rel >= 0.18 && rawBest[0].rel < 0.68 && rawBest[0].titleHitsChunk === 0) {
+        const queryTermSet = new Set(terms.map(x => x.t));
+        const prfFreq = new Map();
+        for (const candChunk of rawBest.slice(0, 2)) {
+            const grams = candChunk.content.slice(0, 500).match(/[\u3400-\u9fff]{2,}/g) || [];
+            for (const run of grams) {
+                for (let p = 0; p + 2 <= run.length; p++) {
+                    const bg = run.slice(p, p + 2);
+                    if (queryTermSet.has(bg) || KB_STOP_TERMS.has(bg) || GENERIC_TITLE_TERMS.has(bg) || edgeReject(bg)) continue;
+                    prfFreq.set(bg, (prfFreq.get(bg) || 0) + 1);
+                }
+            }
+        }
+        const prfCandidates = [];
+        for (const [bg, tf] of prfFreq) {
+            if (tf < 2) continue;
+            const df = kbDf(bg);
+            if (!df || df > N * 0.15) continue;
+            const idfVal = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+            prfCandidates.push({ t: bg, score: tf * idfVal });
+        }
+        prfCandidates.sort((a, b) => b.score - a.score);
+        for (const pc of prfCandidates.slice(0, 3)) prfTerms.push(pc.t);
+        if (prfTerms.length) {
+            for (const s of scored) {
+                const hay = searchable[s.idx].hay;
+                let prfHit = 0;
+                for (const pt of prfTerms) if (hay.includes(pt)) prfHit++;
+                if (prfHit) s.score *= 1 + Math.min(0.20, 0.08 * prfHit);
+            }
+        }
+    }
 
     const topValueTerms = [...terms].sort((a, b) => (b.v || 0) - (a.v || 0)).slice(0, 5).map(x => x.t);
 
@@ -1308,8 +1626,10 @@ function retrieveKnowledgeCore(question, opts = {}) {
 
     const docList = [...docMap.values()];
     const maxRawBm25 = Math.max(1e-6, ...docList.map(d => d.best.score));
-    const byBm25Order = [...docList].sort((a, b) => b.best.score - a.best.score);
-    const bm25RankMap = new Map(byBm25Order.map((d, idx) => [d.docTitle, idx + 1]));
+    // 三通道独立排序：BM25+（词汇饱和）、Dirichlet LM（生成式语言模型）、TF-IDF Cosine（几何向量夹角）
+    const bm25RankMap = new Map([...docList].sort((a, b) => b.best.score - a.best.score).map((d, idx) => [d.docTitle, idx + 1]));
+    const dirRankMap = new Map([...docList].sort((a, b) => b.best.dirLmScore - a.best.dirLmScore).map((d, idx) => [d.docTitle, idx + 1]));
+    const cosRankMap = new Map([...docList].sort((a, b) => b.best.cosineScore - a.best.cosineScore).map((d, idx) => [d.docTitle, idx + 1]));
 
     for (const d of docList) {
         const title = d.docTitle || "";
@@ -1356,13 +1676,18 @@ function retrieveKnowledgeCore(question, opts = {}) {
             d.score *= 0.78;
             d.rel = Math.min(d.rel * 0.9, 0.55);
         }
-        const bm25Norm = d.score / maxRawBm25;
-        const rrfBonus = 1 / (RRF_K + (bm25RankMap.get(d.docTitle) || 99));
-        d.hybridScore = d.score * (1 + rrfBonus * 2.5);
+        const rBm = bm25RankMap.get(d.docTitle) || 99;
+        const rDir = dirRankMap.get(d.docTitle) || 99;
+        const rCos = cosRankMap.get(d.docTitle) || 99;
+        // 加权三路倒数排名融合（Weighted RRF）
+        const rrfFused = (0.46 / (RRF_K + rBm)) + (0.30 / (RRF_K + rDir)) + (0.24 / (RRF_K + rCos));
+        d.rrfScore = rrfFused;
+        d.hybridScore = d.score * (1 + rrfFused * 32);
         d.tier = (titleHit || intentMatched) ? 1 : 0;
         d.relRaw = relRaw;
         d.titleHit = titleHit;
         d.intentMatched = !!intentMatched;
+        d.channels = { bm25_rank: rBm, dirichlet_rank: rDir, cosine_rank: rCos };
     }
 
     if (!docList.some(d => d.tier)) {
@@ -1370,9 +1695,39 @@ function retrieveKnowledgeCore(question, opts = {}) {
     }
 
     const rankedDocs = [...docList].sort((a, b) => (b.tier - a.tier) || (b.hybridScore - a.hybridScore) || (b.score - a.score));
+
+    // Softmax 温度校准 + 归一化香农证据熵（衡量 Top-K 证据分布的集中度与置信余量）
+    const topM = rankedDocs.slice(0, Math.min(6, rankedDocs.length));
+    let evidenceEntropy = 1;
+    let rankMargin = 0;
+    let calibratedConfidence = 0;
+    if (topM.length === 1) {
+        evidenceEntropy = 0;
+        rankMargin = 1;
+        calibratedConfidence = Number(Math.min(1, topM[0].rel).toFixed(3));
+    } else if (topM.length > 1) {
+        const baseMax = topM[0].hybridScore;
+        const scale = Math.max(SOFTMAX_TAU, baseMax * 0.22);
+        const exps = topM.map(d => Math.exp((d.hybridScore - baseMax) / scale));
+        const sumExp = exps.reduce((a, b) => a + b, 0) || 1;
+        const probs = exps.map(e => e / sumExp);
+        let h = 0;
+        for (const p of probs) if (p > 1e-12) h -= p * Math.log(p);
+        evidenceEntropy = Number(Math.min(1, Math.max(0, h / Math.log(topM.length))).toFixed(3));
+        rankMargin = Number(Math.max(0, probs[0] - probs[1]).toFixed(3));
+        calibratedConfidence = Number(Math.min(1, Math.max(0, topM[0].rel * 0.58 + (1 - evidenceEntropy) * 0.24 + rankMargin * 0.18)).toFixed(3));
+    }
+
     const byIdx = new Map(scored.map(s => [s.idx, s]));
     const maxDocs = Math.max(1, Math.min(8, Number(opts.topK) || 4));
     const maxChunks = Math.max(maxDocs + 1, Math.min(10, Number(opts.maxChunks) || 6));
+
+    const chunkPairSim = (idxA, idxB) => {
+        if (idxA === idxB) return 1;
+        const shSim = simHashSimilarity(engine.chunkSimHash?.[idxA], engine.chunkSimHash?.[idxB]);
+        const mhSim = minHashJaccard(engine.chunkMinHash?.[idxA], engine.chunkMinHash?.[idxB]);
+        return shSim * 0.45 + mhSim * 0.55;
+    };
 
     const selected = [];
     const seen = new Set();
@@ -1386,13 +1741,32 @@ function retrieveKnowledgeCore(question, opts = {}) {
         return true;
     };
 
+    // MMR 最大边际相关性主文档选取：兼顾相关性与跨条款去重多样性
+    const poolDocs = rankedDocs.filter(d => d.rel >= 0.16).slice(0, Math.max(maxDocs * 3, 12));
+    const maxH = Math.max(1e-6, poolDocs[0]?.hybridScore || 1);
+    const chosenDocTitles = new Set();
     const primaries = [];
-    for (const d of rankedDocs) {
-        if (primaries.length >= maxDocs) break;
-        if (d.rel < 0.16) break;
+    while (primaries.length < maxDocs && poolDocs.length > 0) {
+        let bestPos = -1, bestMmr = -Infinity;
+        for (let pi = 0; pi < poolDocs.length; pi++) {
+            const d = poolDocs[pi];
+            if (chosenDocTitles.has(d.docTitle)) continue;
+            const relNorm = Math.min(1, 0.55 * d.rel + 0.45 * (d.hybridScore / maxH));
+            let maxSim = 0;
+            for (const s of selected) {
+                const sim = chunkPairSim(d.best.idx, s.idx);
+                if (sim > maxSim) maxSim = sim;
+            }
+            const mmr = selected.length === 0 ? relNorm : (MMR_LAMBDA * relNorm - (1 - MMR_LAMBDA) * maxSim);
+            if (mmr > bestMmr) { bestMmr = mmr; bestPos = pi; }
+        }
+        if (bestPos < 0) break;
+        const d = poolDocs.splice(bestPos, 1)[0];
         if (push(d.best)) {
+            chosenDocTitles.add(d.docTitle);
             d.best.rel = d.rel;
             d.best.hybridScore = d.hybridScore;
+            d.best.mmrScore = Number(bestMmr.toFixed(3));
             primaries.push(d);
         }
     }
@@ -1407,6 +1781,8 @@ function retrieveKnowledgeCore(question, opts = {}) {
             if (!c) continue;
             const s = byIdx.get(c.idx) || { ...c, score: d.best.score * 0.55, rel: d.rel };
             if (s.score < d.best.score * 0.45) continue;
+            // 抑制与已选块高度重复的相邻条款（MinHash + SimHash >= 0.85）
+            if (selected.some(sel => chunkPairSim(c.idx, sel.idx) >= 0.85)) continue;
             s.rel = d.rel;
             push(s);
         }
@@ -1420,15 +1796,23 @@ function retrieveKnowledgeCore(question, opts = {}) {
         }
         return false;
     });
+    selected.confidenceScore = calibratedConfidence;
+    selected.evidenceEntropy = evidenceEntropy;
+    selected.rankMargin = rankMargin;
+    selected.prfTerms = prfTerms;
 
     if (opts.debug) {
         return {
             version: KNOWLEDGE_SEARCH_VERSION,
             query: q,
             terms: terms.slice(0, 16).map(x => ({ t: x.t, w: x.w })),
+            prf_terms: prfTerms,
             intent_docs: [...new Set(intentDocs)].slice(0, 8),
             dept_route: [...new Set(deptHits)],
             title_evidence: selected.titleEvidence,
+            confidence_score: calibratedConfidence,
+            evidence_entropy: evidenceEntropy,
+            rank_margin: rankMargin,
             latency_ms: Math.max(0, Date.now() - started),
             hits: rankedDocs.slice(0, 6).map(d => ({
                 doc_no: d.docNo || "",
@@ -1438,6 +1822,8 @@ function retrieveKnowledgeCore(question, opts = {}) {
                 rel: Number(d.rel.toFixed(3)),
                 hybrid_score: Number(d.hybridScore.toFixed(3)),
                 bm25_score: Number(d.score.toFixed(2)),
+                rrf_score: Number(d.rrfScore.toFixed(4)),
+                channels: d.channels,
                 title_hit: d.titleHit,
                 intent_matched: d.intentMatched
             }))
@@ -2314,18 +2700,24 @@ function evictRateLimitMap(map, nowMs, maxEntries = 5000) {
 
 function checkRateLimit(map, ip, maxCount, windowMs, errorMsg) {
     const nowMs = Date.now();
+    // 令牌桶连续平滑限流（保留突发容忍与 LRU 淘汰，兼容原有 Map 存储结构）
+    const refillRate = maxCount / Math.max(1000, windowMs);
     let rl = map.get(ip);
-    if (!rl || rl.resetAt < nowMs) {
-        rl = { count: 0, resetAt: nowMs + windowMs };
+    if (!rl || !Number.isFinite(rl.tokens)) {
+        rl = { tokens: maxCount, lastMs: nowMs, resetAt: nowMs + windowMs };
     } else {
-        // 刷新 LRU 活跃顺序
+        const elapsed = Math.max(0, nowMs - (rl.lastMs || nowMs));
+        rl.tokens = Math.min(maxCount, rl.tokens + elapsed * refillRate);
+        rl.lastMs = nowMs;
+        rl.resetAt = nowMs + windowMs;
         map.delete(ip);
     }
-    rl.count++;
-    map.set(ip, rl);
-    if (rl.count > maxCount) {
+    if (rl.tokens < 1) {
+        map.set(ip, rl);
         throw err(errorMsg, 429);
     }
+    rl.tokens -= 1;
+    map.set(ip, rl);
     if (map.size > 5000) evictRateLimitMap(map, nowMs, 5000);
 }
 
@@ -2407,6 +2799,178 @@ async function writeAnswerCache(key, value, ttlSeconds) {
         }));
     } catch {
     }
+}
+
+/* ---- 近似语义缓存（LSH 4-band SimHash64 + 二元余弦二次校验） ---- */
+const SEMANTIC_QA_CACHE = new Map();
+const SEMANTIC_LSH_BUCKETS = new Map();
+const SEMANTIC_CACHE_MAX = 128;
+const SEMANTIC_CACHE_TTL_MS = 600000;
+const SEMANTIC_COSINE_THRESHOLD = 0.90;
+
+function removeSemanticCacheEntry(key) {
+    const ent = SEMANTIC_QA_CACHE.get(key);
+    if (!ent) return;
+    SEMANTIC_QA_CACHE.delete(key);
+    for (const band of ent.bands || []) {
+        const set = SEMANTIC_LSH_BUCKETS.get(band);
+        if (set) {
+            set.delete(key);
+            if (!set.size) SEMANTIC_LSH_BUCKETS.delete(band);
+        }
+    }
+}
+
+function semanticCacheLookup(question, scopeKey) {
+    const q = String(question || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
+    if (q.length < 4 || !SEMANTIC_QA_CACHE.size) return null;
+    const now = Date.now();
+    const fp = computeSimHash64(q);
+    const bands = simHashBands(fp);
+    const candidates = new Set();
+    for (const b of bands) {
+        const bucket = SEMANTIC_LSH_BUCKETS.get(scopeKey + "|" + b);
+        if (bucket) for (const k of bucket) candidates.add(k);
+    }
+    let best = null, bestSim = 0;
+    const checkCandidate = (k) => {
+        const ent = SEMANTIC_QA_CACHE.get(k);
+        if (!ent) return;
+        if (ent.exp <= now) { removeSemanticCacheEntry(k); return; }
+        if (ent.scopeKey !== scopeKey) return;
+        if (simHashSimilarity(fp, ent.fp) < 0.56) return;
+        const cos = bigramCosine(q, ent.query);
+        if (cos >= SEMANTIC_COSINE_THRESHOLD && cos > bestSim) {
+            best = ent;
+            bestSim = cos;
+        }
+    };
+    for (const k of candidates) checkCandidate(k);
+    // 鸽巢原理防漏：若 4 个 LSH 桶各翻转 >=1 bit 导致未召回，则在同作用域内有界扫描最多 32 条（<0.05ms）
+    if (!best) {
+        let scanned = 0;
+        for (const k of SEMANTIC_QA_CACHE.keys()) {
+            if (candidates.has(k)) continue;
+            checkCandidate(k);
+            if (++scanned >= 32 || best) break;
+        }
+    }
+    if (!best) return null;
+    SEMANTIC_QA_CACHE.delete(best.key);
+    SEMANTIC_QA_CACHE.set(best.key, best);
+    return { ...best.value, similarity: Number(bestSim.toFixed(3)) };
+}
+
+function semanticCacheStore(question, scopeKey, value) {
+    const q = String(question || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
+    if (q.length < 4 || !value || !value.answer) return;
+    const key = scopeKey + "|" + hashText(q);
+    const fp = computeSimHash64(q);
+    const bands = simHashBands(fp).map(b => scopeKey + "|" + b);
+    removeSemanticCacheEntry(key);
+    const ent = { key, scopeKey, query: q, fp, bands, value, exp: Date.now() + SEMANTIC_CACHE_TTL_MS };
+    SEMANTIC_QA_CACHE.set(key, ent);
+    for (const b of bands) {
+        let set = SEMANTIC_LSH_BUCKETS.get(b);
+        if (!set) { set = new Set(); SEMANTIC_LSH_BUCKETS.set(b, set); }
+        set.add(key);
+    }
+    if (SEMANTIC_QA_CACHE.size > SEMANTIC_CACHE_MAX) {
+        const now = Date.now();
+        for (const [k, v] of SEMANTIC_QA_CACHE) if (v.exp <= now) removeSemanticCacheEntry(k);
+        while (SEMANTIC_QA_CACHE.size > SEMANTIC_CACHE_MAX) {
+            const oldest = SEMANTIC_QA_CACHE.keys().next().value;
+            removeSemanticCacheEntry(oldest);
+        }
+    }
+}
+
+/* ---- 上游模型 EWMA 健康遥测 + 三态熔断器 + Full-Jitter 退避 + 有界 UCB1 路由 ---- */
+const MODEL_HEALTH = new Map();
+const BANDIT_STATS = new Map();
+const CB_FAIL_THRESHOLD = 3;
+const CB_COOLDOWN_MS = 25000;
+
+function getOrInitModelHealth(modelName) {
+    let st = MODEL_HEALTH.get(modelName);
+    if (!st) {
+        st = { ewmaLatencyMs: 2800, ewmaErrorRate: 0, consecutiveFailures: 0, totalCalls: 0, state: "CLOSED", openUntil: 0 };
+        MODEL_HEALTH.set(modelName, st);
+    }
+    return st;
+}
+
+function isModelCircuitOpen(modelName, nowMs = Date.now()) {
+    const st = MODEL_HEALTH.get(modelName);
+    if (!st) return false;
+    if (st.state === "OPEN") {
+        if (nowMs >= st.openUntil) { st.state = "HALF_OPEN"; return false; }
+        return true;
+    }
+    return false;
+}
+
+function recordModelOutcome(modelName, ok, latencyMs, nowMs = Date.now()) {
+    if (!modelName) return;
+    const st = getOrInitModelHealth(modelName);
+    st.totalCalls++;
+    const clampedLat = Math.max(50, Math.min(120000, Number(latencyMs) || 0));
+    st.ewmaLatencyMs = st.totalCalls === 1 ? clampedLat : (0.75 * st.ewmaLatencyMs + 0.25 * clampedLat);
+    st.ewmaErrorRate = 0.70 * st.ewmaErrorRate + 0.30 * (ok ? 0 : 1);
+    if (ok) {
+        st.consecutiveFailures = 0;
+        st.state = "CLOSED";
+        st.openUntil = 0;
+    } else {
+        st.consecutiveFailures++;
+        if (st.consecutiveFailures >= CB_FAIL_THRESHOLD || st.state === "HALF_OPEN") {
+            st.state = "OPEN";
+            st.openUntil = nowMs + CB_COOLDOWN_MS;
+        }
+    }
+}
+
+function jitteredBackoffMs(attempt = 0, baseMs = 140, capMs = 700) {
+    const maxDelay = Math.min(capMs, baseMs * Math.pow(2, Math.max(0, attempt)));
+    return Math.round(Math.random() * maxDelay);
+}
+
+function recordBanditReward(sceneKey, tier, reward01) {
+    if (!sceneKey || !tier) return;
+    const k = `${sceneKey}:${tier}`;
+    const st = BANDIT_STATS.get(k) || { n: 0, mean: 0.75 };
+    const r = Math.max(0, Math.min(1, Number(reward01) || 0));
+    st.n++;
+    st.mean += (r - st.mean) / st.n;
+    BANDIT_STATS.set(k, st);
+    if (BANDIT_STATS.size > 120) {
+        const oldest = BANDIT_STATS.keys().next().value;
+        BANDIT_STATS.delete(oldest);
+    }
+}
+
+function getBanditRiskAdjustment(sceneKey, tier = "tier2_flash_think") {
+    const st = BANDIT_STATS.get(`${sceneKey}:${tier}`);
+    if (!st || st.n < 3) return 0;
+    let totalN = 0;
+    for (const [k, v] of BANDIT_STATS) if (k.startsWith(sceneKey + ":")) totalN += v.n;
+    const ucbBonus = Math.sqrt((2 * Math.log(Math.max(2, totalN))) / st.n) * 0.08;
+    const centered = (0.82 - (st.mean + ucbBonus));
+    return Math.max(-6, Math.min(6, Math.round(centered * 18)));
+}
+
+function getModelHealthSnapshot() {
+    const out = {};
+    for (const [m, st] of MODEL_HEALTH) {
+        out[m] = {
+            state: st.state,
+            ewma_latency_ms: Math.round(st.ewmaLatencyMs),
+            ewma_error_rate: Number(st.ewmaErrorRate.toFixed(3)),
+            total_calls: st.totalCalls,
+            consecutive_failures: st.consecutiveFailures
+        };
+    }
+    return out;
 }
 
 const T_GRPO_POLICY = {
@@ -2599,6 +3163,12 @@ function resolveHybridModelRoute(ctx) {
         score -= 22;
         reasons.push("closed_concept_lookup(-22)");
     }
+    // 有界 UCB1 场景自适应风险微调（仅 auto 模式、样本 >= 3 时生效，幅度严格限制在 ±6）
+    const banditAdj = getBanditRiskAdjustment(sceneKey, "tier2_flash_think");
+    if (banditAdj !== 0) {
+        score += banditAdj;
+        reasons.push(`ucb1_bandit(${banditAdj > 0 ? "+" : ""}${banditAdj})`);
+    }
     score = Math.max(0, Math.min(100, score));
 
     const tMid = Math.max(16, Math.min(44, Number.isFinite(Number(routerCfg?.T_mid)) ? Number(routerCfg.T_mid) : 28));
@@ -2606,6 +3176,9 @@ function resolveHybridModelRoute(ctx) {
     const allowPro = routerCfg?.enabled !== false && routerCfg?.enableProEscalation !== false;
 
     if (thinking && allowPro && score >= tPro) {
+        if (isModelCircuitOpen("deepseek-v4-pro")) {
+            return { tier: "tier2_flash_think_cb", model: "deepseek-flash", enableThinking: true, effort: "high", riskScore: score, reasons: [...reasons, "pro_circuit_open_failover"] };
+        }
         return { tier: "tier3_pro_escalated", model: "deepseek-v4-pro", enableThinking: true, effort: "high", riskScore: score, reasons };
     }
     if (thinking && score >= tMid && !policyFastNoThink && !scheduleFastNoThink) {
@@ -2630,7 +3203,7 @@ const TUNED_AI_PROFILE = {
         general_chat:     { label: "通用问答助手", temperature: 0.55, top_p: 0.92, default_effort: "low",  max_tokens_thinking: 4096,  max_tokens_direct: 3072, top_k_docs: 0 }
     },
     capabilities: [
-        "hybrid-rag-v5-inverted (CJK Bigram Inverted Index + BM25F + RRF + 125+ Synonyms)",
+        "hybrid-rag-v6-fusion (Bloom + SimHash64 + MinHash16 + BM25+ / Dirichlet LM / Cosine Weighted RRF + PRF + MMR + Softmax Entropy)",
         "decideWebSearchV4 (Always-On Multi-Signal Arbitrator + Sub-fact Miss Detection)",
         "problemSolvePipeline (Dedicated Low-Temp Thinking Solver + High-Res Exam OCR + LaTeX Step-by-Step)",
         "createStreamAccumulator (Zero-Truncation SSE Parser + Thinking Token-Starvation Guard)",
@@ -2853,7 +3426,7 @@ function resolveContextProfile(opts = {}) {
     return "campus_policy";
 }
 
-function trimBlocksByBudget(namedBlocks, maxChars = 18000) {
+function trimBlocksByBudget(namedBlocks, maxChars = 18000, query = "") {
     const clean = namedBlocks
         .map(b => ({
             key: b.key,
@@ -2865,15 +3438,40 @@ function trimBlocksByBudget(namedBlocks, maxChars = 18000) {
         .filter(b => b.text.length > 0);
     let total = clean.reduce((sum, b) => sum + b.text.length + 2, 0);
     if (total <= maxChars) return clean.map(b => b.text).join("\n\n");
+
+    // 边际价值密度背包压缩（Knapsack）：结合优先级、信息熵与查询词元重合密度，并在句界处安全截断
+    const qGrams = new Set(extractShingleMap(query, 64).keys());
     const trimOrder = clean
         .filter(b => b.trimmable && b.text.length > b.minKeep)
-        .sort((a, b) => a.trimPriority - b.trimPriority);
-    for (const b of trimOrder) {
+        .map(b => {
+            const sample = b.text.slice(0, 1000);
+            const entNorm = Math.min(1, shannonEntropy(sample) / 7.5);
+            let qOverlap = 0;
+            if (qGrams.size > 0) {
+                const bg = extractShingleMap(sample, 160);
+                let hits = 0;
+                for (const k of qGrams) if (bg.has(k)) hits++;
+                qOverlap = hits / qGrams.size;
+            }
+            const estTok = Math.max(1, estimateTokens(b.text));
+            const valueDensity = (b.trimPriority * 0.65 + entNorm * 0.45 + qOverlap * 1.1) / Math.log2(estTok + 2);
+            return { b, valueDensity };
+        })
+        .sort((a, b) => (a.b.trimPriority - b.b.trimPriority) || (a.valueDensity - b.valueDensity));
+
+    for (const { b } of trimOrder) {
         if (total <= maxChars) break;
         const excess = total - maxChars;
-        const nextLen = Math.max(b.minKeep, b.text.length - excess);
+        let nextLen = Math.max(b.minKeep, b.text.length - excess);
+        if (nextLen < b.text.length) {
+            // 尽量回退到最近句号/换行边界，避免腰斩公式或法条主语
+            const winStart = Math.max(b.minKeep, nextLen - 160);
+            const slice = b.text.slice(winStart, nextLen);
+            const lastCut = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf("。"), slice.lastIndexOf("；"));
+            if (lastCut >= 0) nextLen = winStart + lastCut + 1;
+        }
         total -= (b.text.length - nextLen);
-        b.text = b.text.slice(0, nextLen) + "\n…（已按注意力优先级精简低优背景）";
+        b.text = b.text.slice(0, nextLen).trimEnd() + "\n…（已按价值密度背包策略精简低优背景）";
     }
     return clean.map(b => b.text).join("\n\n");
 }
@@ -3144,7 +3742,7 @@ UI_META-->
     };
 
     const selectedKeys = whitelistByProfile[profile] || whitelistByProfile.campus_policy;
-    return trimBlocksByBudget(selectedKeys.map(k => pool[k]), maxPromptChars);
+    return trimBlocksByBudget(selectedKeys.map(k => pool[k]), maxPromptChars, String(opts?.question || opts?.effectiveQuery || ""));
 }
 
 function createStreamAccumulator() {
@@ -5540,6 +6138,23 @@ async function handleHealth(env, headers) {
                     custom_knowledge_files: customDocsHealth.length,
                     knowledge_chunks: (base ? base.chunks.length : 0) + customDocsHealth.length,
                     knowledge_search_version: KNOWLEDGE_SEARCH_VERSION,
+                    algo_features: [
+                        "bloom-filter-reject",
+                        "simhash64-lsh-semantic-cache",
+                        "minhash16-dedup",
+                        "bm25plus-dirichlet-cosine-rrf",
+                        "rocchio-prf",
+                        "mmr-diversification",
+                        "softmax-evidence-entropy",
+                        "knapsack-token-budget",
+                        "token-bucket-rate-limit",
+                        "ewma-circuit-breaker",
+                        "ucb1-bandit-router"
+                    ],
+                    bloom_bits: base ? KB_BLOOM_BITS : 0,
+                    avg_chunk_entropy: base ? base.avgChunkEntropy : 0,
+                    semantic_cache_entries: SEMANTIC_QA_CACHE.size,
+                    model_health: getModelHealthSnapshot(),
                     official_direct_links: base ? base.officialDirectLinks : 0,
                     platform: "Cloudflare Workers + D1"
                 }, 200, headers);
@@ -6357,9 +6972,10 @@ async function handleKnowledgeRoutes(reqCtx) {
 
                 if (q) {
                     const customMatches = matchCustomKnowledge(customDocs, q);
-                    const matchedChunks = [...customMatches, ...retrieveKnowledge(q)];
+                    const kbMatches = retrieveKnowledge(q);
+                    const dedupedChunks = dedupByMinHash([...customMatches, ...kbMatches], c => `${c.docTitle || c.name} ${c.content || ""}`, 0.82);
                     const qLower = q.toLowerCase();
-                    const chunkDocTitles = new Set(matchedChunks.map(c => c.docTitle || c.name));
+                    const chunkDocTitles = new Set(dedupedChunks.map(c => c.docTitle || c.name));
                     const matchedDocs = allDocs.filter(d => {
                         if (dept && dept !== "all" && d.dept !== dept) return false;
                         return chunkDocTitles.has(d.title)
@@ -6377,7 +6993,10 @@ async function handleKnowledgeRoutes(reqCtx) {
                         query: q,
                         total_docs: totalDocsCount,
                         custom_count: customDocs.length,
-                        matched_chunks: matchedChunks.map(c => ({
+                        search_version: KNOWLEDGE_SEARCH_VERSION,
+                        confidence_score: Number.isFinite(kbMatches.confidenceScore) ? kbMatches.confidenceScore : null,
+                        evidence_entropy: Number.isFinite(kbMatches.evidenceEntropy) ? kbMatches.evidenceEntropy : null,
+                        matched_chunks: dedupedChunks.map(c => ({
                             name: c.name,
                             docTitle: c.docTitle,
                             dept: c.dept || "学校部门",
@@ -6393,9 +7012,12 @@ async function handleKnowledgeRoutes(reqCtx) {
 
                 const offsetParam = url.searchParams.get("offset");
                 const limitParam = url.searchParams.get("limit");
-                const hasPaging = limitParam !== null && limitParam !== "";
+                const saveDataMode = request.headers.get("Save-Data") === "on" || url.searchParams.get("compact") === "1";
+                const hasPaging = (limitParam !== null && limitParam !== "") || saveDataMode;
                 const offset = Math.max(0, parseInt(offsetParam || "0", 10) || 0);
-                const limit = hasPaging ? Math.min(200, Math.max(1, parseInt(limitParam, 10) || 24)) : 0;
+                const limit = hasPaging
+                    ? Math.min(200, Math.max(1, parseInt(limitParam, 10) || (saveDataMode ? 12 : 24)))
+                    : (saveDataMode ? 12 : 0);
                 const kbCacheKey = `${dept || "all"}|${offset}|${limit}`;
                 const kbListHeaders = { ...headers, "Cache-Control": "private, max-age=60, stale-while-revalidate=300" };
                 const kbCached = __kbListCache.get(kbCacheKey);
@@ -8287,23 +8909,73 @@ AGENT_ACTIONS-->
                     ], headers);
 
                 const explicitProRequested = (requestedModel === "deepseek-v4-pro" || codexMode === "deep") && !images.length;
+                const isAdminDebug = x.debug === true && aiUser?.role === "admin";
+                // 无状态单轮校规问答近似语义缓存（隔离学校/场景/模式/字数档，杜绝个人态/时间态/多轮误命中）
+                const canUseSemanticCache = !images.length
+                    && history.length === 0
+                    && !isContinuation
+                    && !allowWriteActions
+                    && !allowNavActions
+                    && !wantSearch
+                    && !schedulePrecomputed
+                    && agentPlan.intent !== "schedule"
+                    && !inlineAcademicAudit
+                    && !isRepeatedSameQuestion
+                    && codexMode !== "deep"
+                    && !isCapabilityQuery
+                    && !isProblemSolve
+                    && matchedKnowledge.length > 0
+                    && !/(今天|明天|昨天|本周|下周|刚刚|我的|课表|学号|成绩|挂科|处分|退学|作弊)/.test(question);
+                const semanticScopeKey = `${schoolName}|${sceneKey}|${verbosity}|${effectiveModel}|${knowledgeDocs.slice(0, 2).join(",")}`;
+                if (canUseSemanticCache && !isAdminDebug) {
+                    const semHit = semanticCacheLookup(question, semanticScopeKey);
+                    if (semHit && semHit.answer) {
+                        return sseResponse([
+                            sseFrame({
+                                type: "meta",
+                                model: semHit.model || effectiveModel,
+                                web_search: false,
+                                confidence: semHit.confidence || confidence,
+                                semantic_cache_hit: true,
+                                semantic_similarity: semHit.similarity,
+                                ui_policy: initialUiPolicy,
+                                allow_write_actions: false,
+                                sources_label: sourcesLabel,
+                                knowledge_sources: knowledgeDocs,
+                                knowledge_docs: knowledgeDocs,
+                                sources,
+                                followups: semHit.followups || followUps,
+                                suggested_actions: buildAgentSuggestedActions(question, knowledgeDocs)
+                            }),
+                            sseFrame({ choices: [{ delta: { content: semHit.answer } }] }),
+                            sseFrame({ type: "ui_meta", ui_policy: semHit.ui_policy || initialUiPolicy, followups: semHit.followups || followUps, allow_write_actions: false, scene: sceneKey }),
+                            "data: [DONE]\n\n"
+                        ], headers);
+                    }
+                }
                 let response = null;
                 let activeModel = effectiveModel;
                 const primaryTimeoutMs = activeModel === "deepseek-v4-pro" ? 90000 : 25000;
+                const upStart0 = Date.now();
                 try {
                     response = await fetchJsonWithTimeout(base + "/chat/completions", {
                         method: "POST",
                         headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
                         body: JSON.stringify(payload)
                     }, primaryTimeoutMs);
+                    recordModelOutcome(activeModel, !!response?.ok, Date.now() - upStart0);
                 } catch {
+                    recordModelOutcome(activeModel, false, Date.now() - upStart0);
                     response = null;
                 }
 
-                // 并发抖动/超时/5xx/429 重试：专家模式严格只允许同模重试（只升不降），非专家模式才降级至 deepseek-flash 保底秒出
+                // 并发抖动/超时/5xx/429 重试：Full-Jitter 指数退避 + 熔断健康感知
                 if (!response || !response.ok) {
                     const retryable = !response || response.status >= 500 || response.status === 429;
                     if (retryable) {
+                        const waitMs = jitteredBackoffMs(0, 140, 650);
+                        if (waitMs > 0) await new Promise(r => setTimeout(r, waitMs));
+                        const upStart1 = Date.now();
                         if (explicitProRequested) {
                             activeModel = "deepseek-v4-pro";
                             try {
@@ -8312,7 +8984,9 @@ AGENT_ACTIONS-->
                                     headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
                                     body: JSON.stringify(buildAskPayload("deepseek-v4-pro", true, dynamicMaxTokens))
                                 }, 60000);
+                                recordModelOutcome(activeModel, !!response?.ok, Date.now() - upStart1);
                             } catch {
+                                recordModelOutcome(activeModel, false, Date.now() - upStart1);
                                 response = null;
                             }
                         } else {
@@ -8323,7 +8997,9 @@ AGENT_ACTIONS-->
                                     headers: { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" },
                                     body: JSON.stringify(buildAskPayload("deepseek-flash", false, Math.max(2048, sceneCfg.max_tokens_direct)))
                                 }, 35000);
+                                recordModelOutcome(activeModel, !!response?.ok, Date.now() - upStart1);
                             } catch {
+                                recordModelOutcome(activeModel, false, Date.now() - upStart1);
                                 response = null;
                             }
                         }
@@ -8342,7 +9018,6 @@ AGENT_ACTIONS-->
                 const fenceFilter = createStreamingFenceFilter({ stripActions: !(allowWriteActions || allowNavActions), allowWriteActions, allowNavActions });
                 const sseChunkFilter = createSseChunkFilter(fenceFilter);
 
-                const isAdminDebug = x.debug === true && aiUser?.role === "admin";
                 runInBackground(ctx, async () => {
                     let reader = null, heartbeat, sending = false, disconnected = false;
                     let writeChain = Promise.resolve();
@@ -8532,6 +9207,21 @@ AGENT_ACTIONS-->
                                 dslText: dslSolution.dslText
                             })
                             : null;
+                        // 闭环回写：UCB1 Bandit 场景奖励 + 无状态高置信校规回答写入语义缓存
+                        if (!isContinuation && collected.answerChars >= 40 && !upstreamIdle && collected.finishReason !== "length") {
+                            const quickCritic = criticAudit || criticVerifyAnswerDraft(guardedAnswer, { question, inlineAcademicAudit, allowWriteActions, dslText: dslSolution.dslText });
+                            const latPenalty = Math.min(0.20, Math.max(0, (Date.now() - askStartedAt) - 3500) / 30000);
+                            recordBanditReward(sceneKey, routeDecision.tier, Math.max(0, Math.min(1, quickCritic.score / 100 - latPenalty)));
+                            if (canUseSemanticCache && quickCritic.score >= 88 && grounding.status === "verified" && grounding.score >= 85 && confidence === "high") {
+                                semanticCacheStore(question, semanticScopeKey, {
+                                    answer: guardedAnswer,
+                                    model: activeModel,
+                                    confidence,
+                                    ui_policy: finalUiPolicy,
+                                    followups: finalFollowups
+                                });
+                            }
+                        }
 
                         await safeWrite(textEncoder.encode(
                             `data: ${JSON.stringify({ type: "ui_meta", ui_policy: finalUiPolicy, followups: finalFollowups, allow_write_actions: allowWriteActions, scene: sceneKey, ...(isAdminDebug ? { grounding, critic: criticAudit, web_decision: webDecision } : {}) })}\n\n`
