@@ -6350,7 +6350,11 @@ async function handleKnowledgeRoutes(reqCtx) {
                             || (d.category || "").toLowerCase().includes(qLower)
                             || (d.preview || "").toLowerCase().includes(qLower)
                             || (d.content || "").toLowerCase().includes(qLower);
-                    }).slice(0, 30);
+                    }).slice(0, 30).map(d => {
+                        if (!d || !("content" in d)) return d;
+                        const { content, ...rest } = d;
+                        return rest;
+                    });
 
                     return json({
                         query: q,
@@ -6370,21 +6374,44 @@ async function handleKnowledgeRoutes(reqCtx) {
                     }, 200, headers);
                 }
 
-                const list = dept && dept !== "all"
+                const offsetParam = url.searchParams.get("offset");
+                const limitParam = url.searchParams.get("limit");
+                const hasPaging = limitParam !== null && limitParam !== "";
+                const offset = Math.max(0, parseInt(offsetParam || "0", 10) || 0);
+                const limit = hasPaging ? Math.min(200, Math.max(1, parseInt(limitParam, 10) || 24)) : 0;
+                const kbCacheKey = `${dept || "all"}|${offset}|${limit}`;
+                const kbListHeaders = { ...headers, "Cache-Control": "private, max-age=60, stale-while-revalidate=300" };
+                const kbCached = __kbListCache.get(kbCacheKey);
+                if (kbCached && Date.now() - kbCached.ts < 30000) return json(kbCached.payload, 200, kbListHeaders);
+
+                const deptCounts = {};
+                for (const d of allDocs) {
+                    const dp = d.dept || "其他";
+                    deptCounts[dp] = (deptCounts[dp] || 0) + 1;
+                }
+                const filtered = dept && dept !== "all"
                     ? allDocs.filter(d => d.dept === dept)
                     : allDocs;
-                const kbCacheKey = dept || "all";
-                const kbCached = __kbListCache.get(kbCacheKey);
-                if (kbCached && Date.now() - kbCached.ts < 30000) return json(kbCached.payload, 200, headers);
+                const sliced = hasPaging ? filtered.slice(offset, offset + limit) : filtered;
+                const slimDocs = sliced.map(d => {
+                    if (!d || !("content" in d)) return d;
+                    const { content, ...rest } = d;
+                    return rest;
+                });
                 const kbPayload = {
                     total_docs: totalDocsCount,
+                    total_filtered: filtered.length,
+                    offset,
+                    limit: hasPaging ? limit : filtered.length,
+                    has_more: hasPaging ? (offset + slimDocs.length < filtered.length) : false,
+                    dept_counts: deptCounts,
                     custom_count: customDocs.length,
                     total_chunks: getKnowledgeEngine().chunks.length + customDocs.length,
-                    docs: list
+                    docs: slimDocs
                 };
                 if (__kbListCache.size > 60) __kbListCache.clear();
                 __kbListCache.set(kbCacheKey, { ts: Date.now(), payload: kbPayload });
-                return json(kbPayload, 200, headers);
+                return json(kbPayload, 200, kbListHeaders);
             }
 
             if (path === "/api/knowledge/custom" && request.method === "POST") {

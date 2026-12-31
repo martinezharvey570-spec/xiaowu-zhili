@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.043";
+    private String appVersionName = "1.044";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -657,7 +657,10 @@ public class MainActivity extends Activity {
             mainHandler.postDelayed(() -> {
                 if (webView == null || isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
                 try { webView.clearCache(true); } catch (Exception ignored) {}
-                webView.loadUrl(START_URL);
+                Map<String, String> noCacheHeaders = new HashMap<>();
+                noCacheHeaders.put("Cache-Control", "no-cache");
+                noCacheHeaders.put("Pragma", "no-cache");
+                webView.loadUrl(START_URL + "?_r=" + System.currentTimeMillis(), noCacheHeaders);
             }, 800);
             return;
         }

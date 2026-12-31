@@ -14,16 +14,51 @@ const home_snap_last_key = "xz_home_snap_last";
 function save_home_snap() {
   if (!me) return;
   const __c = __summary_counts();
+  const recentRaw = (typeof __home_recent_list === "function" ? __home_recent_list() : []).slice(0, 3);
+  const recent = recentRaw.map(it => ({
+    id: it.id,
+    title: String(it.title || "").slice(0, 120),
+    body: String(it.body || "").slice(0, 120),
+    category: String(it.category || ""),
+    audience: String(it.audience || ""),
+    deadline: String(it.deadline || ""),
+    publisher: String(it.publisher || "系统管理员"),
+    created_at: it.created_at || ""
+  }));
   const snap = JSON.stringify({
     n: __c.notices,
     p: __c.pending,
     d: __c.done,
     uid: me?.id || 0,
+    uname: String(me?.username || ""),
+    dname: String(me?.display_name || me?.username || "同学"),
+    role: String(me?.role || "student"),
+    recent,
     at: Date.now()
   });
   try {
     localStorage.setItem(home_snap_key(), snap);
     localStorage.setItem(home_snap_last_key, snap);
+  } catch {}
+}
+
+function read_boot_snap() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(home_snap_last_key) || "null"); } catch { return null; }
+  if (!s || !s.uid || !s.uname || Date.now() - (s.at || 0) > 7 * 86400000) return null;
+  if (!Number.isFinite(Number(s.n))) return null;
+  return s;
+}
+
+function clear_boot_snaps() {
+  try {
+    if (me?.id) localStorage.removeItem(`xz_home_snap_${me.id}`);
+    const lastRaw = localStorage.getItem(home_snap_last_key);
+    if (lastRaw) {
+      const last = JSON.parse(lastRaw);
+      if (last?.uid) localStorage.removeItem(`xz_home_snap_${last.uid}`);
+    }
+    localStorage.removeItem(home_snap_last_key);
   } catch {}
 }
 
@@ -671,7 +706,7 @@ function handle_session_expired(manual = false) {
   $("chatSessionsList")?.replaceChildren();
   if ($("messages")) $("messages").innerHTML = welcome_html(false);
   document.body.classList.remove("on-ai-page");
-  try { localStorage.removeItem(home_snap_last_key); } catch {}
+  clear_boot_snaps();
   $("auth")?.classList.remove("hide");
   $("app")?.classList.add("hide");
 }
@@ -1391,6 +1426,65 @@ $("appBootRetryBtn")?.addEventListener("click", async () => {
   }
 });
 
+let __inBootRevalidate = false;
+async function __revalidate_boot_summary(expectedToken) {
+  __inBootRevalidate = true;
+  try {
+    let summary = null;
+    const earlyP = window.__XZ_EARLY_HOME__;
+    if (earlyP) window.__XZ_EARLY_HOME__ = null;
+    if (earlyP && token === expectedToken) {
+      const earlyResp = await Promise.race([
+        earlyP,
+        new Promise(r => setTimeout(() => r(null), 9000))
+      ]);
+      if (earlyResp && earlyResp.ok) {
+        const parsed = await earlyResp.json().catch(() => null);
+        if (parsed && parsed.me) summary = parsed;
+      } else if (earlyResp && earlyResp.status === 401) {
+        if (token === expectedToken) handle_session_expired(false);
+        return;
+      }
+    }
+    if (!summary && token === expectedToken) {
+      summary = await api("/sync/home", { method: "POST", timeoutMs: 12000 });
+    }
+    if (!token || token !== expectedToken) return;
+    if (summary && summary.me) {
+      me = summary.me;
+      homeSummary = __build_home_summary(summary, homeSummary);
+      if (!homeSummary.scheduleFailed && summary.schedule) {
+        api_prefetch.set("/schedule", summary.schedule);
+        if (typeof load_schedule === "function") {
+          Promise.resolve(load_schedule()).catch(() => {});
+        }
+      }
+      const dname = String((me && (me.display_name || me.username)) || "同学");
+      if ($("userName")) $("userName").textContent = dname;
+      if ($("welcomeName")) $("welcomeName").textContent = dname;
+      if ($("avatar")) $("avatar").textContent = dname.slice(0, 1);
+      if ($("userRole")) $("userRole").textContent = me?.role === "admin" ? "系统管理员" : "学生用户";
+      $("newNotice")?.classList.toggle("hide", me?.role !== "admin");
+      document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hide", me?.role !== "admin"));
+      render_home();
+      schedule_check_ai();
+      setTimeout(prefetch_page_css_lazy, 500);
+    }
+  } catch (e) {
+    if (e && e.status === 401) {
+      if (token === expectedToken) handle_session_expired(false);
+      return;
+    }
+    if (homeSummary) {
+      homeSummary.statsFailed = true;
+      homeSummary.recentFailed = true;
+      if (typeof __render_home_sync_notice === "function") __render_home_sync_notice();
+    }
+  } finally {
+    __inBootRevalidate = false;
+  }
+}
+
 async function enter(isBoot = false) {
   if (!token) {
     try { token = localStorage.getItem("xz_token") || ""; } catch {}
@@ -1408,6 +1502,61 @@ async function enter(isBoot = false) {
   noticesFullLoaded = false;
   tasksFullLoaded = false;
   __summaryListsPromise = null;
+
+  /* SWR 秒开通道（彻底解决二次启动卡 82%）：有本地有效快照时直接进首页，后台静默校验并刷新；401 立即踢回登录页 */
+  if (isBoot && !boot_gate_done && token && summary_mode_active()) {
+    const snap = read_boot_snap();
+    if (snap) {
+      // 让 app.js 顶层其余 const/let（如 schedState）完成初始化后再渲染，彻底避免 TDZ
+      await new Promise(r => setTimeout(r, 0));
+      try {
+        me = { id: snap.uid, username: snap.uname, display_name: snap.dname || snap.uname, role: snap.role || "student" };
+        homeSummary = __build_home_summary({
+          me,
+          stats: {
+            notices: Number(snap.n) || 0,
+            pendingTasks: Number(snap.p) || 0,
+            doneTasks: Number(snap.d) || 0,
+            tasks: (Number(snap.p) || 0) + (Number(snap.d) || 0)
+          },
+          recentNotices: Array.isArray(snap.recent) ? snap.recent : [],
+          schedule: null,
+          partial: []
+        }, null);
+        const dname = String(me.display_name || me.username || "同学");
+        if ($("userName")) $("userName").textContent = dname;
+        if ($("welcomeName")) $("welcomeName").textContent = dname;
+        if ($("avatar")) $("avatar").textContent = dname.slice(0, 1);
+        if ($("userRole")) $("userRole").textContent = me.role === "admin" ? "系统管理员" : "学生用户";
+        $("newNotice")?.classList.toggle("hide", me.role !== "admin");
+        let d = new Date();
+        if ($("today")) $("today").textContent = d.toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric", weekday: "long" });
+        if ($("dateBig")) $("dateBig").textContent = d.toLocaleDateString("zh-CN", { month: "2-digit", day: "2-digit" });
+        document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hide", me.role !== "admin"));
+        load_starred_notices();
+        render_home();
+        try {
+          const cachedSched = JSON.parse(localStorage.getItem(schedCacheKey()) || "null");
+          if (Array.isArray(cachedSched?.courses)) {
+            schedState.startDate = cachedSched.start_date || schedState.startDate;
+            schedState.totalWeeks = Number(cachedSched.total_weeks) || 18;
+            schedState.courses = cachedSched.courses;
+            schedState.version = cachedSched.base_updated_at ?? null;
+            schedState.dirty = !!cachedSched.dirty;
+            render_home_schedule_strip();
+          }
+        } catch {}
+        if (cur_page === "home") go("home");
+        else go(cur_page);
+        set_boot_progress(100, "已恢复首页，正在后台同步…", false);
+        await finish_boot_gate(false);
+        void __revalidate_boot_summary(token);
+        return;
+      } catch (swrErr) {
+        console.warn("Boot SWR fallback:", swrErr);
+      }
+    }
+  }
   try {
     let boot = null;
     let summary = null;
@@ -1476,6 +1625,9 @@ async function enter(isBoot = false) {
     }
   } catch (e) {
     if (e.status === 401) {
+      clear_boot_snaps();
+      try { localStorage.removeItem("xz_token"); } catch {}
+      token = "";
       await wait_assets_ready();
       if (isBoot && !boot_gate_done) {
         set_boot_progress(100, "请先登录账号", false);
@@ -2212,8 +2364,203 @@ function set_result_meta({ shown = 0, query = "", dept = "", matched = 0, loadin
     : `${filter}：当前显示 ${shown} / ${kb_total_text()} 份文件。`;
 }
 
-function render_knowledge_grid(docs, matched_chunks = [], q = "") {
-  kb_render_sig = `${docs.length}|${q}|${$("knowledgeDept")?.value || ""}|${kb_total}|${matched_chunks.length}`;
+const KB_API_CHUNK = 24;
+const KB_RENDER_CHUNK = 18;
+const KB_LIST_CACHE_KEY = "xz_kb_list_v1";
+const KB_LIST_FRESH_MS = 60000;
+const KB_LIST_MAX_AGE_MS = 24 * 3600 * 1000;
+const KB_DOC_CACHE_MAX = 20;
+const __kbDocCache = new Map();
+const __kbDocInflight = new Map();
+let __kbDeptCountsCache = null;
+let __kbChunkState = { dept: "", offset: 0, totalFiltered: 0, hasMore: false, loadingMore: false, docs: [], renderedCount: 0, observer: null, seq: 0 };
+let __kbDocRenderToken = 0;
+
+function invalidate_kb_caches() {
+  all_knowledge_docs_cache = null;
+  __kbDeptCountsCache = null;
+  __kbDocCache.clear();
+  __kbDocInflight.clear();
+  __kbChunkState = { dept: "", offset: 0, totalFiltered: 0, hasMore: false, loadingMore: false, docs: [], renderedCount: 0, observer: null, seq: ++knowledge_request_seq };
+  try { localStorage.removeItem(KB_LIST_CACHE_KEY); } catch {}
+}
+window.invalidate_kb_caches = invalidate_kb_caches;
+
+function __kbReadListCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KB_LIST_CACHE_KEY) || "null");
+    if (!raw || !Array.isArray(raw.docs) || !raw.docs.length) return null;
+    if (Date.now() - (raw.at || 0) > KB_LIST_MAX_AGE_MS) return null;
+    return raw;
+  } catch { return null; }
+}
+function __kbWriteListCache(payload) {
+  try {
+    if (!payload || !Array.isArray(payload.docs) || !payload.docs.length) return;
+    localStorage.setItem(KB_LIST_CACHE_KEY, JSON.stringify({
+      at: Date.now(),
+      total_docs: Number(payload.total_docs) || payload.docs.length,
+      total_chunks: Number(payload.total_chunks) || 0,
+      dept_counts: payload.dept_counts || null,
+      docs: payload.docs.slice(0, 200)
+    }));
+  } catch {}
+}
+function __kbDocCacheSet(title, data) {
+  if (!title || !data) return;
+  if (__kbDocCache.has(title)) __kbDocCache.delete(title);
+  else if (__kbDocCache.size >= KB_DOC_CACHE_MAX) {
+    const oldest = __kbDocCache.keys().next().value;
+    __kbDocCache.delete(oldest);
+  }
+  __kbDocCache.set(title, data);
+}
+function __kbDocCacheGet(title) {
+  const hit = __kbDocCache.get(title);
+  if (!hit) return null;
+  __kbDocCache.delete(title);
+  __kbDocCache.set(title, hit);
+  return hit;
+}
+function __kbCardHtml(d, total_txt) {
+  return `<article class="knowledge-card${d.is_custom ? " is-custom-doc" : ""}" data-glass="2">
+            <div>
+              <div class="notice-top knowledge-card-top">
+                <span class="tag">${esc(d.dept || "学校部门")}</span>
+                ${d.is_custom ? `<span class="tag custom-kb-tag">补充规定</span>` : ""}
+                <span class="doc-index" title="目录内唯一序号">档案 ${esc(d.catalog_no || String(d.id || 0).padStart(3, "0"))}/${total_txt}</span>
+                <small class="muted">${esc(d.date || "日期未标注")}</small>
+              </div>
+              <h4>${esc(d.title)}</h4>
+              <p>${esc(d.preview || "")}</p>
+            </div>
+            <div class="knowledge-card-foot">
+              <small class="muted">${esc(d.category || "规章制度")} · ${d.chunk_count || d.chunks || 1} 节</small>
+              <div class="knowledge-card-actions">
+                ${d.is_custom && me?.role === "admin" ? `<button type="button" class="outline danger-soft" data-del-custom-doc="${esc(String(d.custom_id || ""))}">${ico("trash")}移除</button>` : ""}
+                <button type="button" class="outline" data-read-doc="${esc(d.title)}">${ico("book")}查看原文</button>
+                <button type="button" class="ai-btn" data-ask-doc="${esc(d.title)}">${ico("sparkles")}解读</button>
+              </div>
+            </div>
+          </article>`;
+}
+function __kbApplyDeptCounts(total, countsMap) {
+  if (Number(total) > 0) apply_kb_count(total);
+  if (!countsMap || typeof countsMap !== "object") return;
+  __kbDeptCountsCache = countsMap;
+  document.querySelectorAll("#knowledgePills .pill-btn[data-kdept]").forEach(btn => {
+    const dept = btn.dataset.kdept || "";
+    const base = btn.dataset.baseLabel || (dept || "全部");
+    if (!dept) btn.textContent = `${base} (${kb_total_text()})`;
+    else if (Object.prototype.hasOwnProperty.call(countsMap, dept)) btn.textContent = `${base} (${countsMap[dept] || 0})`;
+  });
+  const select = $("knowledgeDept");
+  if (select) {
+    [...select.options].forEach(option => {
+      const dept = option.value;
+      const base = option.dataset.baseLabel || option.textContent.replace(/\s*（\d+）$/, "");
+      option.dataset.baseLabel = base;
+      if (!dept) option.textContent = `${base}（${kb_total_text()}）`;
+      else if (Object.prototype.hasOwnProperty.call(countsMap, dept)) option.textContent = `${base}（${countsMap[dept] || 0}）`;
+    });
+  }
+}
+function __kbTeardownObserver() {
+  if (__kbChunkState.observer) {
+    try { __kbChunkState.observer.disconnect(); } catch {}
+    __kbChunkState.observer = null;
+  }
+}
+function __kbRenderLoadMoreBar() {
+  const grid = $("knowledgeGrid");
+  if (!grid) return;
+  let bar = $("kbLoadMoreBar");
+  const st = __kbChunkState;
+  const remainingLocal = Math.max(0, st.docs.length - st.renderedCount);
+  const remainingTotal = Math.max(remainingLocal, st.totalFiltered - st.renderedCount);
+  if (remainingLocal <= 0 && !st.hasMore) {
+    __kbTeardownObserver();
+    if (bar) bar.remove();
+    return;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "kbLoadMoreBar";
+    bar.className = "kb-load-more";
+    bar.style.cssText = "grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 0 8px;";
+  }
+  bar.innerHTML = `<button type="button" class="outline" id="kbLoadMoreBtn">${st.loadingMore ? "正在加载下一批…" : `加载更多（剩余 ${remainingTotal} 份）`}</button>`;
+  if (st.loadingMore) bar.querySelector("#kbLoadMoreBtn").disabled = true;
+  grid.appendChild(bar);
+  bar.querySelector("#kbLoadMoreBtn")?.addEventListener("click", () => { void __kbAppendNextChunk(); }, { once: true });
+  __kbTeardownObserver();
+  if (typeof IntersectionObserver === "function") {
+    const obs = new IntersectionObserver(entries => {
+      if (entries.some(e => e.isIntersecting)) void __kbAppendNextChunk();
+    }, { rootMargin: "320px 0px" });
+    obs.observe(bar);
+    __kbChunkState.observer = obs;
+  }
+}
+async function __kbAppendNextChunk() {
+  const st = __kbChunkState;
+  const grid = $("knowledgeGrid");
+  if (!grid || st.loadingMore) return;
+  const total_txt = esc(kb_total_text());
+  if (st.renderedCount < st.docs.length) {
+    const nextSlice = st.docs.slice(st.renderedCount, st.renderedCount + KB_RENDER_CHUNK);
+    st.renderedCount += nextSlice.length;
+    const oldBar = $("kbLoadMoreBar");
+    const tpl = document.createElement("template");
+    tpl.innerHTML = nextSlice.map(d => __kbCardHtml(d, total_txt)).join("");
+    if (oldBar && oldBar.parentNode === grid) grid.insertBefore(tpl.content, oldBar);
+    else grid.appendChild(tpl.content);
+    set_result_meta({ shown: st.renderedCount, dept: st.dept });
+    __kbRenderLoadMoreBar();
+    return;
+  }
+  if (!st.hasMore) { __kbRenderLoadMoreBar(); return; }
+  st.loadingMore = true;
+  __kbRenderLoadMoreBar();
+  const reqSeq = st.seq;
+  try {
+    const params = new URLSearchParams();
+    if (st.dept) params.set("dept", st.dept);
+    params.set("offset", String(st.offset));
+    params.set("limit", String(KB_API_CHUNK));
+    const data = await api("/knowledge?" + params.toString());
+    if (reqSeq !== __kbChunkState.seq) return;
+    const batch = Array.isArray(data?.docs) ? data.docs : [];
+    st.docs = st.docs.concat(batch);
+    st.offset += batch.length;
+    st.totalFiltered = Number(data?.total_filtered ?? st.totalFiltered ?? st.docs.length);
+    st.hasMore = !!data?.has_more && batch.length > 0;
+    if (!st.dept && !st.hasMore && st.docs.length) {
+      all_knowledge_docs_cache = st.docs;
+      __kbWriteListCache({ total_docs: data?.total_docs || st.docs.length, total_chunks: data?.total_chunks, dept_counts: data?.dept_counts || __kbDeptCountsCache, docs: st.docs });
+    }
+    const nextSlice = st.docs.slice(st.renderedCount, st.renderedCount + KB_RENDER_CHUNK);
+    st.renderedCount += nextSlice.length;
+    const oldBar = $("kbLoadMoreBar");
+    const tpl = document.createElement("template");
+    tpl.innerHTML = nextSlice.map(d => __kbCardHtml(d, esc(kb_total_text()))).join("");
+    if (oldBar && oldBar.parentNode === grid) grid.insertBefore(tpl.content, oldBar);
+    else grid.appendChild(tpl.content);
+    set_result_meta({ shown: st.renderedCount, dept: st.dept });
+  } catch (e) {
+    toast(e?.message || "加载更多制度失败，请稍后重试");
+  } finally {
+    if (reqSeq === __kbChunkState.seq) {
+      st.loadingMore = false;
+      __kbRenderLoadMoreBar();
+    }
+  }
+}
+
+function render_knowledge_grid(docs, matched_chunks = [], q = "", opts = {}) {
+  __kbTeardownObserver();
+  const isPaged = !q && opts.paged !== false;
+  kb_render_sig = `${docs.length}|${q}|${$("knowledgeDept")?.value || ""}|${kb_total}|${matched_chunks.length}|${opts.hasMore ? 1 : 0}`;
   const matched_box = $("knowledgeMatchedBox");
   const matched_list = $("knowledgeMatchedList");
   if (q && matched_chunks.length && matched_box && matched_list) {
@@ -2244,32 +2591,37 @@ function render_knowledge_grid(docs, matched_chunks = [], q = "") {
   const grid = $("knowledgeGrid");
   if (grid) {
     const total_txt = esc(kb_total_text());
+    const initialDocs = isPaged ? docs.slice(0, KB_RENDER_CHUNK) : docs;
     grid.innerHTML =
-      docs
-        .map(
-          d => `<article class="knowledge-card${d.is_custom ? " is-custom-doc" : ""}" data-glass="2">
-            <div>
-              <div class="notice-top knowledge-card-top">
-                <span class="tag">${esc(d.dept || "学校部门")}</span>
-                ${d.is_custom ? `<span class="tag custom-kb-tag">补充规定</span>` : ""}
-                <span class="doc-index" title="目录内唯一序号">档案 ${esc(d.catalog_no || String(d.id || 0).padStart(3, "0"))}/${total_txt}</span>
-                <small class="muted">${esc(d.date || "日期未标注")}</small>
-              </div>
-              <h4>${esc(d.title)}</h4>
-              <p>${esc(d.preview || "")}</p>
-            </div>
-            <div class="knowledge-card-foot">
-              <small class="muted">${esc(d.category || "规章制度")} · ${d.chunk_count || 1} 节</small>
-              <div class="knowledge-card-actions">
-                ${d.is_custom && me?.role === "admin" ? `<button type="button" class="outline danger-soft" data-del-custom-doc="${esc(String(d.custom_id || ""))}">${ico("trash")}移除</button>` : ""}
-                <button type="button" class="outline" data-read-doc="${esc(d.title)}">${ico("book")}查看原文</button>
-                <button type="button" class="ai-btn" data-ask-doc="${esc(d.title)}">${ico("sparkles")}解读</button>
-              </div>
-            </div>
-          </article>`
-        )
-        .join("") || '<div class="panel empty" style="grid-column:1/-1">没有找到匹配的规章制度文件。</div>';
+      initialDocs.map(d => __kbCardHtml(d, total_txt)).join("")
+      || '<div class="panel empty" style="grid-column:1/-1">没有找到匹配的规章制度文件。</div>';
+    if (isPaged) {
+      __kbChunkState = {
+        dept: String(opts.dept ?? ($("knowledgeDept")?.value || "")),
+        offset: Number(opts.offset ?? docs.length),
+        totalFiltered: Number(opts.totalFiltered ?? docs.length),
+        hasMore: !!opts.hasMore,
+        loadingMore: false,
+        docs,
+        renderedCount: initialDocs.length,
+        observer: null,
+        seq: Number(opts.seq ?? knowledge_request_seq)
+      };
+      __kbRenderLoadMoreBar();
+    }
   }
+}
+
+async function __kbRevalidateAllSilently() {
+  try {
+    const data = await api("/knowledge");
+    if (!data || !Array.isArray(data.docs) || !data.docs.length) return;
+    all_knowledge_docs_cache = data.docs;
+    const total_docs = Number(data.total_docs ?? data.docs.length);
+    if (data.dept_counts) __kbApplyDeptCounts(total_docs, data.dept_counts);
+    else set_kb_counts(total_docs, data.docs);
+    __kbWriteListCache(data);
+  } catch {}
 }
 
 async function load_knowledge() {
@@ -2283,33 +2635,64 @@ async function load_knowledge() {
   if (!q && all_knowledge_docs_cache) {
     const filtered = dept ? all_knowledge_docs_cache.filter(d => d.dept === dept) : all_knowledge_docs_cache;
     knowledge_docs = filtered;
-    set_kb_counts(kb_total, all_knowledge_docs_cache);
-    set_result_meta({ shown: filtered.length, dept });
-    const sig = `${filtered.length}||${dept}|${kb_total}|0`;
-    if (sig !== kb_render_sig) render_knowledge_grid(filtered, [], "");
+    if (__kbDeptCountsCache) __kbApplyDeptCounts(kb_total, __kbDeptCountsCache);
+    else set_kb_counts(kb_total, all_knowledge_docs_cache);
+    set_result_meta({ shown: Math.min(filtered.length, KB_RENDER_CHUNK), dept });
+    const sig = `${filtered.length}||${dept}|${kb_total}|0|0`;
+    if (sig !== kb_render_sig) render_knowledge_grid(filtered, [], "", { paged: true, dept, offset: filtered.length, totalFiltered: filtered.length, hasMore: false, seq: request_seq });
     return;
   }
+
+  // SWR 持久化快照：二次进入校规制度库直接秒出，后台静默核验更新
+  if (!q) {
+    const swr = __kbReadListCache();
+    if (swr && Array.isArray(swr.docs) && swr.docs.length) {
+      all_knowledge_docs_cache = swr.docs;
+      if (swr.dept_counts) __kbApplyDeptCounts(swr.total_docs, swr.dept_counts);
+      else set_kb_counts(swr.total_docs, swr.docs);
+      const filtered = dept ? swr.docs.filter(d => d.dept === dept) : swr.docs;
+      knowledge_docs = filtered;
+      set_result_meta({ shown: Math.min(filtered.length, KB_RENDER_CHUNK), dept });
+      render_knowledge_grid(filtered, [], "", { paged: true, dept, offset: filtered.length, totalFiltered: filtered.length, hasMore: false, seq: request_seq });
+      if (Date.now() - (swr.at || 0) > KB_LIST_FRESH_MS) void __kbRevalidateAllSilently();
+      return;
+    }
+  }
+
   if (grid) grid.setAttribute("aria-busy", "true");
   set_result_meta({ loading: true });
   if (grid && !knowledge_docs.length) {
-    grid.innerHTML = Array.from({ length: 4 }, () => `<article class="knowledge-card kb-skeleton" aria-hidden="true"><div class="kb-sk-line w-30"></div><div class="kb-sk-line w-70"></div><div class="kb-sk-line w-90"></div></article>`).join("");
+    grid.innerHTML = Array.from({ length: 6 }, () => `<article class="knowledge-card kb-skeleton" aria-hidden="true"><div class="kb-sk-line w-30"></div><div class="kb-sk-line w-70"></div><div class="kb-sk-line w-90"></div></article>`).join("");
   }
   try {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (dept) params.set("dept", dept);
+    if (!q) {
+      params.set("offset", "0");
+      params.set("limit", String(KB_API_CHUNK));
+    }
     const qs = params.toString() ? `?${params.toString()}` : "";
     const data = await api("/knowledge" + qs);
     if (request_seq !== knowledge_request_seq) return;
     if (!data || !Array.isArray(data.docs)) throw Error("制度目录返回格式异常，请稍后重试。");
     knowledge_docs = data.docs;
     const total_docs = Number(data.total_docs ?? (all_knowledge_docs_cache ? all_knowledge_docs_cache.length : knowledge_docs.length));
-    if (!q && !dept && knowledge_docs.length) all_knowledge_docs_cache = knowledge_docs;
-    if (!q && !dept) set_kb_counts(total_docs, knowledge_docs);
+    const has_more = !q && !!data.has_more;
+    const total_filtered = Number(data.total_filtered ?? knowledge_docs.length);
+    if (!q && !dept && !has_more && knowledge_docs.length) {
+      all_knowledge_docs_cache = knowledge_docs;
+      __kbWriteListCache(data);
+    }
+    if (data.dept_counts) __kbApplyDeptCounts(total_docs, data.dept_counts);
+    else if (!q && !dept) set_kb_counts(total_docs, knowledge_docs);
     else if (all_knowledge_docs_cache) set_kb_counts(total_docs, all_knowledge_docs_cache);
     const matched_chunks = Array.isArray(data.matched_chunks) ? data.matched_chunks : [];
-    set_result_meta({ shown: knowledge_docs.length, query: q, dept, matched: matched_chunks.length });
-    render_knowledge_grid(knowledge_docs, matched_chunks, q);
+    const shownInit = q ? knowledge_docs.length : Math.min(knowledge_docs.length, KB_RENDER_CHUNK);
+    set_result_meta({ shown: shownInit, query: q, dept, matched: matched_chunks.length });
+    render_knowledge_grid(knowledge_docs, matched_chunks, q, {
+      paged: !q, dept, offset: knowledge_docs.length, totalFiltered: total_filtered, hasMore: has_more, seq: request_seq
+    });
   } catch (e) {
     if (request_seq !== knowledge_request_seq) return;
     if (grid) grid.innerHTML = `<div class="panel empty" style="grid-column:1/-1" role="alert">${esc(e.message || "制度目录加载失败")}<br><button type="button" class="outline" id="retryKnowledgeBtn" style="margin-top:10px">重新加载</button></div>`;
@@ -2476,6 +2859,35 @@ function sync_doc_progress() {
   if (current?.id) set_outline_active(current.id);
 }
 
+async function fetch_doc_cached(clean_title) {
+  const cached = __kbDocCacheGet(clean_title);
+  if (cached) return cached;
+  if (__kbDocInflight.has(clean_title)) return __kbDocInflight.get(clean_title);
+  const pr = api("/knowledge?doc=" + encodeURIComponent(clean_title)).then(data => {
+    if (data && data.doc) __kbDocCacheSet(clean_title, data);
+    return data;
+  }).finally(() => {
+    __kbDocInflight.delete(clean_title);
+  });
+  __kbDocInflight.set(clean_title, pr);
+  return pr;
+}
+
+// 悬停/轻触预取制度原文（弱网或省流模式下自动跳过）
+const __kbPrefetchHandler = e => {
+  try {
+    const conn = navigator.connection;
+    if (conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g")) return;
+    const btn = e.target && e.target.closest ? e.target.closest("[data-read-doc]") : null;
+    if (!btn) return;
+    const clean = String(btn.dataset.readDoc || "").split(" · ")[0].trim();
+    if (!clean || __kbDocCache.has(clean) || __kbDocInflight.has(clean)) return;
+    fetch_doc_cached(clean).catch(() => {});
+  } catch {}
+};
+document.addEventListener("pointerenter", __kbPrefetchHandler, { capture: true, passive: true });
+document.addEventListener("touchstart", __kbPrefetchHandler, { capture: true, passive: true });
+
 async function open_doc_reader(doc_title, highlight_articles = []) {
   if (!doc_title) return;
   /* 制度原文弹窗可从 AI/搜索等跨页入口直接打开：显式并行准备页面专属样式（失败也不阻塞数据请求，弹窗以基础布局可读） */
@@ -2484,8 +2896,10 @@ async function open_doc_reader(doc_title, highlight_articles = []) {
   const hlList = Array.isArray(highlight_articles)
     ? highlight_articles.map(s => String(s || "").trim()).filter(Boolean)
     : [];
+  const renderTok = ++__kbDocRenderToken;
   try {
-    const data = await api("/knowledge?doc=" + encodeURIComponent(clean_title));
+    const data = await fetch_doc_cached(clean_title);
+    if (renderTok !== __kbDocRenderToken) return;
     const doc = data.doc || { title: clean_title, dept: "学校部门", category: "规章制度", url: "https://jwc.xawl.edu.cn/" };
     if (Number(data.total_docs) > 0) apply_kb_count(data.total_docs);
     const chunks = Array.isArray(data.chunks) ? data.chunks : [];
@@ -2500,9 +2914,36 @@ async function open_doc_reader(doc_title, highlight_articles = []) {
 
     const paper = $("docDialogBody");
     const paperTitle = `<h1 class="doc-paper-title">${esc(doc.title || clean_title)}</h1>`;
-    paper.innerHTML = paperTitle + (render_doc_html(full_text) || '<p class="doc-p">暂无正文内容</p>');
-    apply_font_scale();
-    build_outline(paper);
+    const renderedHtml = render_doc_html(full_text) || '<p class="doc-p">暂无正文内容</p>';
+
+    // 大篇幅公文无定位高亮时分帧流式挂载，避免弹窗瞬间主线程掉帧
+    const tpl = document.createElement("template");
+    tpl.innerHTML = renderedHtml;
+    const nodes = Array.from(tpl.content.childNodes);
+    const shouldStream = !hlList.length && nodes.length > 60 && typeof requestAnimationFrame === "function";
+    if (shouldStream) {
+      paper.innerHTML = paperTitle;
+      const firstFrag = document.createDocumentFragment();
+      for (let i = 0; i < Math.min(45, nodes.length); i++) firstFrag.appendChild(nodes[i]);
+      paper.appendChild(firstFrag);
+      apply_font_scale();
+      build_outline(paper);
+      let cursor = 45;
+      const pump = () => {
+        if (renderTok !== __kbDocRenderToken || !$("docDialog")?.open) return;
+        const frag = document.createDocumentFragment();
+        const end = Math.min(cursor + 60, nodes.length);
+        for (; cursor < end; cursor++) frag.appendChild(nodes[cursor]);
+        paper.appendChild(frag);
+        if (cursor < nodes.length) requestAnimationFrame(pump);
+        else { build_outline(paper); sync_doc_progress(); }
+      };
+      requestAnimationFrame(pump);
+    } else {
+      paper.innerHTML = paperTitle + renderedHtml;
+      apply_font_scale();
+      build_outline(paper);
+    }
 
     let firstHlEl = null;
     const hitLabels = [];
@@ -6292,7 +6733,10 @@ async function load_schedule() {
       const same = remote.start_date === schedState.startDate && remote.total_weeks === schedState.totalWeeks
         && JSON.stringify(remote.courses) === JSON.stringify(schedState.courses);
       if (same) schedState.dirty = false;
-      else if (confirm("云端课表已变更。确定用本机课表覆盖云端吗？取消将保留两份，暂不同步。")) {
+      else if (__inBootRevalidate) {
+        schedSetSyncLabel("版本冲突，保留本机编辑", false);
+        conflict = true;
+      } else if (confirm("云端课表已变更。确定用本机课表覆盖云端吗？取消将保留两份，暂不同步。")) {
         schedState.version = version;
       } else if (confirm("改用云端课表并放弃本机未同步修改吗？取消将继续保留两份。")) {
         schedState.dirty = false;
@@ -7905,7 +8349,7 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
       const r = await api("/knowledge/custom", { method: "POST", body: JSON.stringify(payload) });
       toast(r.message || "校规文件已保存");
       $("customDocDialog")?.close();
-      all_knowledge_docs_cache = null;
+      invalidate_kb_caches();
       if (typeof load_knowledge === "function") load_knowledge();
       if (typeof load_stats === "function" && !$("analyticsPage")?.classList.contains("hide")) load_stats();
     } catch (err) {
@@ -7924,7 +8368,7 @@ $("openGuideFromKbBtn")?.addEventListener("click", () => window.open_guide_wizar
     try {
       await api(`/knowledge/custom/${encodeURIComponent(cid)}`, { method: "DELETE" });
       toast("已删除该校规文件");
-      all_knowledge_docs_cache = null;
+      invalidate_kb_caches();
       if (typeof load_knowledge === "function") load_knowledge();
     } catch (err) {
       toast(err.message || "移除失败");

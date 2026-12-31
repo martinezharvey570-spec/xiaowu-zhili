@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1269";
+const CACHE_NAME = "xiaowu-zhili-v1271";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -9,7 +9,7 @@ const CORE_ASSETS = [
   "/slider.js?v=f90a7248",
   "/style.css?v=1a6f002b",
   "/page-misc.css?v=aeb18cae",
-  "/app.js?v=31cf68fd",
+  "/app.js?v=9077c11e",
   "/config.js?v=2a246464",
   "/android-bridge.js?v=c20ffaf4",
   "/manifest.json"
@@ -20,7 +20,7 @@ const OPTIONAL_ASSETS = [
   "/studydesk/index.html",
   "/studydesk/sd-core.css?v=d8524eeb",
   "/studydesk/sd-theme-bridge.css?v=d9f9c08d",
-  "/studydesk/sd-app.js?v=d588f42e",
+  "/studydesk/sd-app.js?v=dbeffd5a",
   "/studydesk/sd-host.js?v=08686be9",
   "/studydesk/data/index.json",
   "/studydesk/data/subjects/index.json",

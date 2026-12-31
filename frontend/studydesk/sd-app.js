@@ -100,9 +100,26 @@ const __kbParsedCache = new Map();
 const __searchCache = new Map();
 const __searchLoads = new Map();
 const __searchHashById = new Map();
+const __searchShardLoads = new Map();
+const __searchProgressMap = new Map();
 const __searchUiPending = new Map();
 const __localSearchCache = new Map();
 const __qBlockLoads = new Map();
+let __kbPrefetchDone = new Set();
+let __qbPrefetchDone = new Set();
+function __canPrefetchLowCost() {
+  try {
+    const c = navigator.connection;
+    if (c && (c.saveData || c.effectiveType === 'slow-2g' || c.effectiveType === '2g')) return false;
+  } catch (e) {}
+  return true;
+}
+function __scheduleIdleTask(fn, delayMs) {
+  if (!__canPrefetchLowCost()) return;
+  const run = () => { try { fn(); } catch (e) {} };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(run, { timeout: 2000 });
+  else setTimeout(run, delayMs || 500);
+}
 let __searchIdSetCache = null;
 let __kbRenderLoadingKey = '';
 let __bankPendingKey = '';
@@ -1017,6 +1034,19 @@ function syncSearchInputs() {
     if (el) {
       el.placeholder = ph;
       if (el.value !== val) el.value = val;
+      if (!el.dataset.sdWarmBound) {
+        el.dataset.sdWarmBound = '1';
+        el.addEventListener('focus', () => {
+          try {
+            if (!__canPrefetchLowCost()) return;
+            const s = curSubject();
+            if (!s || !__subjectManifest) return;
+            const isKb = (state.view === 'overview' || state.view === 'kb') && subjectHasKb(s);
+            const k = isKb ? 'kb' : 'q';
+            if (!__searchIndexReadyFor(s, k)) loadSearchIndex(s.id, k).catch(() => {});
+          } catch (e) {}
+        }, { passive: true });
+      }
     }
   });
   ['globalSearchClear', 'mobSearchClear'].forEach(id => {
@@ -2282,8 +2312,10 @@ function __renderKbSearchView(s) {
  if (!idx) { __requestSearchIndex('kb', s.id, kw); return; }
  const hits = __kbSearchHits(idx, kw);
  const box = el('kbContainer');
+ const prog = __searchProgressMap.get(__searchCacheKey(s.id, 'kb'));
+ const progBanner = prog && !prog.done ? `<div class="note" style="margin:0 0 10px;padding:7px 12px;border-radius:10px;background:var(--accent-soft,rgba(37,99,235,.08));font-size:12px;">已秒出标题/摘要匹配，正在分块补全全文检索（${prog.loaded}/${prog.total}）…</div>` : '';
  __attemptMark('catalog'); __attemptMark('targetData');
- if (box) box.innerHTML = `<div class="home"><h2>找到 ${hits.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2><div class="rows" data-glass="2">${hits.map(h => `<button class="sHit" onclick="openKbSearchHit('${jsAttr(h.chId)}','${jsAttr(h.k || '')}',${Number(h.sIdx) || 0})"><b>${esc(h.title)}</b><p>${esc(h.summary || h.pageRef || (h.chNum ? h.chNum + ' ' + h.chTitle : ''))}</p></button>`).join('') || `<p class="note">未检索到包含“${esc(kw)}”的内容，试试搜索更短的词或输入小节编号。</p>`}</div></div>`;
+ if (box) box.innerHTML = `<div class="home"><h2>找到 ${hits.length} 个小节<button class="softLink" onclick="clearKbSearch()">清除搜索</button></h2>${progBanner}<div class="rows" data-glass="2">${hits.map(h => `<button class="sHit" onclick="openKbSearchHit('${jsAttr(h.chId)}','${jsAttr(h.k || '')}',${Number(h.sIdx) || 0})"><b>${esc(h.title)}</b><p>${esc(h.summary || h.pageRef || (h.chNum ? h.chNum + ' ' + h.chTitle : ''))}</p></button>`).join('') || `<p class="note">${prog && !prog.done ? '标题中暂未匹配，正在继续检索正文分块…' : `未检索到包含“${esc(kw)}”的内容，试试搜索更短的词或输入小节编号。`}</p>`}</div></div>`;
  renderRailTree(); updateTopCrumb(hits.length); renderMobileDock(); renderGlobalHud();
  __attemptMark('render');
  __scheduleContentReady('kb', hits.length ? 'ok' : 'empty');
@@ -2310,6 +2342,20 @@ function reader(){
  renderRailTree();updateTopCrumb();renderMobileDock();renderGlobalHud();
  const links=el('railTree').querySelectorAll('.kb-side-sec-btn');links.forEach((b,i)=>{b.classList.toggle('readingNow',c.sections[i]===now);b.hidden=!filt(c.sections[i])});
  const active=el('railTree').querySelector('.readingNow');if(active)el('railTree').scrollTop=Math.max(0,active.offsetTop-el('railTree').offsetTop-100);
+ // 分块预取：空闲时静默加载相邻上一章/下一章讲义，切章零等待
+ __scheduleIdleTask(() => {
+   const sCur = curSubject();
+   const kbAll = (sCur && Array.isArray(sCur.knowledgeBase)) ? sCur.knowledgeBase : [];
+   const curIdx = kbAll.findIndex(ch => ch && ch.id === c.id);
+   if (curIdx < 0) return;
+   [kbAll[curIdx + 1], kbAll[curIdx - 1]].forEach(nb => {
+     if (!nb || !nb.id || __kbChapterIsLoaded(nb)) return;
+     const pk = sCur.id + '::' + nb.id;
+     if (__kbPrefetchDone.has(pk)) return;
+     __kbPrefetchDone.add(pk);
+     loadKbChapter(sCur.id, nb.id).catch(() => { __kbPrefetchDone.delete(pk); });
+   });
+ }, 650);
  __attemptMark('render');
  __scheduleContentReady('kb', 'ok');
 }
@@ -3188,7 +3234,12 @@ function renderBank() {
   updateTopCrumb(currentFiltered.length);
 
   const rInfo = document.getElementById('resultInfo');
-  if (rInfo) rInfo.textContent = `共 ${currentFiltered.length} 题`;
+  const __qProg = state.searchKw.trim() ? __searchProgressMap.get(__searchCacheKey(curSubject().id, 'q')) : null;
+  if (rInfo) {
+    rInfo.textContent = (__qProg && !__qProg.done)
+      ? `已匹配 ${currentFiltered.length} 题 · 正文补全中 (${__qProg.loaded}/${__qProg.total})…`
+      : `共 ${currentFiltered.length} 题`;
+  }
   const container = document.getElementById('qContainer');
 
   const inPaperTop = (state.view === 'papers' || isPaperChapter(state.chapter)) && state.view !== 'wrong';
@@ -3391,6 +3442,23 @@ function renderBank() {
     }
     const pagerHtml = totalPages > 1 ? `<div class="pager"><button class="pill-btn" onclick="stepPage(-1)" ${state.page <= 0 ? 'disabled style="opacity:.45;"' : ''}>上一页</button><span class="result-info">第 ${state.page + 1} / ${totalPages} 页（第 ${start + 1}-${start + slice.length} / 共 ${currentFiltered.length} 题）</span><button class="pill-btn" onclick="stepPage(1)" ${state.page >= totalPages - 1 ? 'disabled style="opacity:.45;"' : ''}>下一页</button><button class="pill-btn primary" onclick="setPref('pageSize','all')">全部展开</button></div>` : '';
     container.innerHTML = bankScopeBarHtml + bodyHtml + pagerHtml;
+    // 分块预取：空闲时静默预取下一页所需题块，翻页秒开
+    if (totalPages > 1 && state.page < totalPages - 1) {
+      const nextSlice = currentFiltered.slice((state.page + 1) * effSize, (state.page + 2) * effSize);
+      const nextBlocks = __neededBlocksForQuestions(nextSlice);
+      if (nextBlocks.length) {
+        const sidPref = curSubject().id;
+        __scheduleIdleTask(() => {
+          const fresh = nextBlocks.filter(b => {
+            const k = sidPref + '::' + b;
+            if (__qbPrefetchDone.has(k)) return false;
+            __qbPrefetchDone.add(k);
+            return true;
+          });
+          if (fresh.length) loadQuestionBlocks(sidPref, fresh).catch(() => fresh.forEach(b => __qbPrefetchDone.delete(sidPref + '::' + b)));
+        }, 700);
+      }
+    }
   }
 
   syncReasonHeights(container);
@@ -5292,6 +5360,80 @@ function __validateSearchIndex(id, data, kind) {
   if (!Array.isArray(data.q)) return false;
   return data.q.every(x => x && typeof x.id === 'string' && typeof x.text === 'string');
 }
+function __notifySearchChunkUpdate(id, kind) {
+  if (state.subjectId !== id) return;
+  if (kind === 'kb' && state.view === 'kb' && (state.kbSearchKw || '').trim()) {
+    try { renderKB(); } catch (e) {}
+  } else if (kind === 'q' && ['bank', 'papers', 'wrong'].includes(state.view) && (state.searchKw || '').trim()) {
+    try { renderBank(); } catch (e) {}
+  }
+}
+function __streamSearchChunks(id, kind, key, chunkRefs, wantHash) {
+  if (__searchShardLoads.has(key)) return __searchShardLoads.get(key);
+  const total = chunkRefs.length;
+  const prog = { loaded: 0, total, done: false };
+  __searchProgressMap.set(key, prog);
+  const kbMerged = [];
+  const qMerged = [];
+  let lastPaintAt = 0;
+  let nextIdx = 0;
+  const conc = Math.min(3, total);
+  const pr = (async () => {
+    const worker = async () => {
+      while (nextIdx < total) {
+        const cur = nextIdx++;
+        const ref = chunkRefs[cur];
+        if (!ref || !ref.p) continue;
+        const partData = await __fetchJsonWithTimeout(ref.p, { cache: 'force-cache' }, __SEARCH_TIMEOUT_MS, '搜索分块');
+        if (kind === 'kb' && partData && Array.isArray(partData.kb)) {
+          for (const ch of partData.kb) kbMerged.push(ch);
+        } else if (kind === 'q' && partData && Array.isArray(partData.q)) {
+          for (const it of partData.q) qMerged.push(it);
+        }
+        prog.loaded++;
+        // 每收满 2 块或距上次刷新超过 280ms，增量合并进可见搜索结果
+        const now = Date.now();
+        if (prog.loaded === total || now - lastPaintAt > 280) {
+          lastPaintAt = now;
+          const partialIdx = kind === 'kb'
+            ? { schema: 2, id, kb: kbMerged.slice(), partial: prog.loaded < total }
+            : { schema: 2, id, q: qMerged.slice(), partial: prog.loaded < total };
+          const baseMeta = __searchCache.get(key);
+          if (prog.loaded < total && baseMeta && baseMeta.metaOnly) {
+            if (kind === 'kb') {
+              const hitSet = new Set(kbMerged.map(c => c.id));
+              partialIdx.kb = kbMerged.concat((baseMeta.kb || []).filter(c => !hitSet.has(c.id)));
+            } else {
+              const hitMap = new Map(qMerged.map(x => [x.id, x]));
+              partialIdx.q = (baseMeta.q || []).map(x => hitMap.get(x.id) || x);
+            }
+          }
+          __searchCache.set(key, partialIdx);
+          __searchHashById.set(key, wantHash);
+          __searchIdSetCache = null;
+          if (prog.loaded === total) prog.done = true;
+          __notifySearchChunkUpdate(id, kind);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: conc }, () => worker()));
+    const finalIdx = kind === 'kb'
+      ? { schema: 2, id, kb: kbMerged }
+      : { schema: 2, id, q: qMerged };
+    __searchCache.set(key, finalIdx);
+    __searchHashById.set(key, wantHash);
+    __searchIdSetCache = null;
+    prog.done = true;
+    __notifySearchChunkUpdate(id, kind);
+    return finalIdx;
+  })().catch(e => {
+    prog.done = true;
+    __searchShardLoads.delete(key);
+    throw e;
+  });
+  __searchShardLoads.set(key, pr);
+  return pr.finally(() => { __searchShardLoads.delete(key); });
+}
 function loadSearchIndex(id, kind) {
   kind = kind === 'q' ? 'q' : 'kb';
   const s = SUBJECTS.find(x => x.id === id);
@@ -5300,9 +5442,48 @@ function loadSearchIndex(id, kind) {
     try { return Promise.resolve(__localSearchIndex(s)); } catch (e) { return Promise.reject(e); }
   }
   const ready = __searchIndexReadyFor(s, kind);
-  if (ready) return Promise.resolve(ready);
+  if (ready) {
+    // 若当前仅载入 Tier 1 meta，静默拉起 Tier 2 全文分块
+    const key0 = __searchCacheKey(id, kind);
+    const meta0 = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
+    const chunks0 = meta0 && (kind === 'kb' ? meta0.searchKbChunks : meta0.searchQChunks);
+    if (ready.metaOnly && Array.isArray(chunks0) && chunks0.length && !__searchShardLoads.has(key0)) {
+      __streamSearchChunks(id, kind, key0, chunks0, __searchMetaHash(id, kind)).catch(() => {});
+    }
+    return Promise.resolve(ready);
+  }
   const key = __searchCacheKey(id, kind);
   if (__searchLoads.has(key)) return __searchLoads.get(key);
+  const metaSubj = __subjectManifest && __subjectManifest.subjects.find(m => m.id === id);
+  const tier1Path = metaSubj && (kind === 'kb' ? metaSubj.searchKbMeta : metaSubj.searchQMeta);
+  const tier2Chunks = metaSubj && (kind === 'kb' ? metaSubj.searchKbChunks : metaSubj.searchQChunks);
+  if (tier1Path && Array.isArray(tier2Chunks) && tier2Chunks.length) {
+    const wantHash = __searchMetaHash(id, kind);
+    const pr = (async () => {
+      const metaData = await __fetchJsonWithTimeout(tier1Path, { cache: 'force-cache' }, __SEARCH_TIMEOUT_MS, '搜索轻量索引');
+      if (!__validateSearchIndex(id, metaData, kind)) throw new Error('搜索轻量索引校验失败: ' + id + '/' + kind);
+      metaData.metaOnly = true;
+      __searchCache.set(key, metaData);
+      __searchHashById.set(key, wantHash);
+      __searchIdSetCache = null;
+      // 立即并发流式拉取 Tier 2 全文分片，不阻塞 Tier 1 秒级出结果
+      __streamSearchChunks(id, kind, key, tier2Chunks, wantHash).catch(() => {});
+      return metaData;
+    })().catch(async e => {
+      // 轻量分块失败时平滑回退单体搜索索引
+      if (__isCancelError(e)) throw e;
+      const monoPath = __searchPathOf(id, kind);
+      if (!monoPath) throw e;
+      const data = await __fetchJsonWithTimeout(monoPath, { cache: 'force-cache' }, __SEARCH_TIMEOUT_MS, '搜索索引');
+      if (!__validateSearchIndex(id, data, kind)) throw new Error('搜索索引数据校验失败: ' + id + '/' + kind);
+      __searchCache.set(key, data);
+      __searchHashById.set(key, wantHash);
+      __searchIdSetCache = null;
+      return data;
+    });
+    __searchLoads.set(key, pr);
+    return pr.finally(() => { __searchLoads.delete(key); });
+  }
   const pr = (async () => {
     let refreshed = false;
     for (let attempt = 0; attempt < 2; attempt++) {

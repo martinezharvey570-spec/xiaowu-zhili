@@ -58,6 +58,9 @@
 /studydesk/data/search/*
   Cache-Control: public, max-age=31536000, immutable
 
+/studydesk/data/search/chunks/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # T3 题库按章/题块拆分：该目录只放内容哈希题块 JSON（不可变）
 /studydesk/data/questions/*
   Cache-Control: public, max-age=31536000, immutable

@@ -217,7 +217,59 @@
       "bytes": 72618,
       "hash": "27452c3e",
       "catalog": "data/catalog/assets/phys_c2.ac63cc3b.json",
-      "catalogHash": "ac63cc3b"
+      "catalogHash": "ac63cc3b",
+      "searchKbMeta": "data/search/chunks/phys_c2.kb.meta.74dadfac.json",
+      "searchKbMetaBytes": 19922,
+      "searchKbChunks": [
+        {
+          "p": "data/search/chunks/phys_c2.kb.p00.60bd6560.json",
+          "b": 113591
+        },
+        {
+          "p": "data/search/chunks/phys_c2.kb.p01.a06f3e51.json",
+          "b": 105068
+        },
+        {
+          "p": "data/search/chunks/phys_c2.kb.p02.498fccec.json",
+          "b": 104750
+        },
+        {
+          "p": "data/search/chunks/phys_c2.kb.p03.1abe2944.json",
+          "b": 98451
+        },
+        {
+          "p": "data/search/chunks/phys_c2.kb.p04.e66cd7ec.json",
+          "b": 231861
+        },
+        {
+          "p": "data/search/chunks/phys_c2.kb.p05.d00e6772.json",
+          "b": 151679
+        }
+      ],
+      "searchQMeta": "data/search/chunks/phys_c2.q.meta.08aba5f3.json",
+      "searchQMetaBytes": 97863,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/phys_c2.q.p00.2954386d.json",
+          "b": 129962
+        },
+        {
+          "p": "data/search/chunks/phys_c2.q.p01.d6be4638.json",
+          "b": 129102
+        },
+        {
+          "p": "data/search/chunks/phys_c2.q.p02.2ec5cc07.json",
+          "b": 130625
+        },
+        {
+          "p": "data/search/chunks/phys_c2.q.p03.2477f592.json",
+          "b": 130593
+        },
+        {
+          "p": "data/search/chunks/phys_c2.q.p04.235f2317.json",
+          "b": 12526
+        }
+      ]
     },
     {
       "id": "gs",
@@ -704,7 +756,79 @@
       "bytes": 152016,
       "hash": "50e12fdc",
       "catalog": "data/catalog/assets/java.d078c934.json",
-      "catalogHash": "d078c934"
+      "catalogHash": "d078c934",
+      "searchKbMeta": "data/search/chunks/java.kb.meta.7cc9c02d.json",
+      "searchKbMetaBytes": 61268,
+      "searchKbChunks": [
+        {
+          "p": "data/search/chunks/java.kb.p00.cc69b6be.json",
+          "b": 62000
+        },
+        {
+          "p": "data/search/chunks/java.kb.p01.f6831451.json",
+          "b": 135628
+        },
+        {
+          "p": "data/search/chunks/java.kb.p02.e574624b.json",
+          "b": 103518
+        },
+        {
+          "p": "data/search/chunks/java.kb.p03.63bd52c0.json",
+          "b": 135154
+        },
+        {
+          "p": "data/search/chunks/java.kb.p04.49159871.json",
+          "b": 63101
+        },
+        {
+          "p": "data/search/chunks/java.kb.p05.f1545ee9.json",
+          "b": 106342
+        },
+        {
+          "p": "data/search/chunks/java.kb.p06.fe765b37.json",
+          "b": 115452
+        },
+        {
+          "p": "data/search/chunks/java.kb.p07.29590d0d.json",
+          "b": 87362
+        },
+        {
+          "p": "data/search/chunks/java.kb.p08.a599ecd1.json",
+          "b": 123437
+        },
+        {
+          "p": "data/search/chunks/java.kb.p09.b258b54b.json",
+          "b": 106421
+        },
+        {
+          "p": "data/search/chunks/java.kb.p10.21174991.json",
+          "b": 54196
+        }
+      ],
+      "searchQMeta": "data/search/chunks/java.q.meta.eac1c4f5.json",
+      "searchQMetaBytes": 165084,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/java.q.p00.093b2034.json",
+          "b": 130705
+        },
+        {
+          "p": "data/search/chunks/java.q.p01.7c3ef1f7.json",
+          "b": 130970
+        },
+        {
+          "p": "data/search/chunks/java.q.p02.f44d189e.json",
+          "b": 130749
+        },
+        {
+          "p": "data/search/chunks/java.q.p03.e39702ba.json",
+          "b": 130875
+        },
+        {
+          "p": "data/search/chunks/java.q.p04.f9cc1052.json",
+          "b": 42673
+        }
+      ]
     },
     {
       "id": "db",
@@ -915,7 +1039,63 @@
       "bytes": 62096,
       "hash": "19eb0785",
       "catalog": "data/catalog/assets/db.b82b72ca.json",
-      "catalogHash": "b82b72ca"
+      "catalogHash": "b82b72ca",
+      "searchKbMeta": "data/search/chunks/db.kb.meta.fc1bd707.json",
+      "searchKbMetaBytes": 29190,
+      "searchKbChunks": [
+        {
+          "p": "data/search/chunks/db.kb.p00.02a3e1ef.json",
+          "b": 109185
+        },
+        {
+          "p": "data/search/chunks/db.kb.p01.48ca53c8.json",
+          "b": 130866
+        },
+        {
+          "p": "data/search/chunks/db.kb.p02.c9199076.json",
+          "b": 120665
+        }
+      ],
+      "searchQMeta": "data/search/chunks/db.q.meta.c887b8b2.json",
+      "searchQMetaBytes": 115872,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/db.q.p00.fc4707bd.json",
+          "b": 130821
+        },
+        {
+          "p": "data/search/chunks/db.q.p01.f8046e35.json",
+          "b": 129754
+        },
+        {
+          "p": "data/search/chunks/db.q.p02.951c47db.json",
+          "b": 124790
+        },
+        {
+          "p": "data/search/chunks/db.q.p03.ddf76f6c.json",
+          "b": 129960
+        },
+        {
+          "p": "data/search/chunks/db.q.p04.1238c3bd.json",
+          "b": 128940
+        },
+        {
+          "p": "data/search/chunks/db.q.p05.5cf51ef6.json",
+          "b": 130497
+        },
+        {
+          "p": "data/search/chunks/db.q.p06.b17f722a.json",
+          "b": 127949
+        },
+        {
+          "p": "data/search/chunks/db.q.p07.caf0b5e9.json",
+          "b": 130222
+        },
+        {
+          "p": "data/search/chunks/db.q.p08.97926d89.json",
+          "b": 127507
+        }
+      ]
     },
     {
       "id": "xdhy",
@@ -1191,7 +1371,19 @@
       "bytes": 31504,
       "hash": "d03b5144",
       "catalog": "data/catalog/assets/mg.bab93b7d.json",
-      "catalogHash": "bab93b7d"
+      "catalogHash": "bab93b7d",
+      "searchQMeta": "data/search/chunks/mg.q.meta.36ffe6e2.json",
+      "searchQMetaBytes": 86307,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/mg.q.p00.2aa0c014.json",
+          "b": 131011
+        },
+        {
+          "p": "data/search/chunks/mg.q.p01.5f8f541b.json",
+          "b": 89950
+        }
+      ]
     },
     {
       "id": "sxdd",
@@ -1328,7 +1520,23 @@
       "bytes": 47000,
       "hash": "fda001c1",
       "catalog": "data/catalog/assets/sxdd.38e877b4.json",
-      "catalogHash": "38e877b4"
+      "catalogHash": "38e877b4",
+      "searchQMeta": "data/search/chunks/sxdd.q.meta.d5f99e1b.json",
+      "searchQMetaBytes": 130561,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/sxdd.q.p00.1d215a9e.json",
+          "b": 130907
+        },
+        {
+          "p": "data/search/chunks/sxdd.q.p01.70d19319.json",
+          "b": 130854
+        },
+        {
+          "p": "data/search/chunks/sxdd.q.p02.074a7fcf.json",
+          "b": 53268
+        }
+      ]
     },
     {
       "id": "jds",
@@ -1513,7 +1721,35 @@
       "bytes": 38674,
       "hash": "290b64f1",
       "catalog": "data/catalog/assets/jds.db9966ab.json",
-      "catalogHash": "db9966ab"
+      "catalogHash": "db9966ab",
+      "searchQMeta": "data/search/chunks/jds.q.meta.fba27148.json",
+      "searchQMetaBytes": 104417,
+      "searchQChunks": [
+        {
+          "p": "data/search/chunks/jds.q.p00.5f168139.json",
+          "b": 131032
+        },
+        {
+          "p": "data/search/chunks/jds.q.p01.9b2dd813.json",
+          "b": 130727
+        },
+        {
+          "p": "data/search/chunks/jds.q.p02.82a3f328.json",
+          "b": 130427
+        },
+        {
+          "p": "data/search/chunks/jds.q.p03.5fc640a4.json",
+          "b": 130473
+        },
+        {
+          "p": "data/search/chunks/jds.q.p04.1dfaed6f.json",
+          "b": 130361
+        },
+        {
+          "p": "data/search/chunks/jds.q.p05.838dfbae.json",
+          "b": 29061
+        }
+      ]
     },
     {
       "id": "kx",
