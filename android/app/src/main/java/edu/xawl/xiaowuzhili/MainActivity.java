@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.049";
+    private String appVersionName = "1.050";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -850,14 +850,13 @@ public class MainActivity extends Activity {
             if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
             long elapsed = SystemClock.uptimeMillis() - splashStartTimeMs;
             long remain = Math.max(0L, MIN_SPLASH_MS - elapsed);
+            // 慢启动时首屏已就绪，直接交还触控，避免再排队等待动画帧。
+            boolean skipExitAnimation = elapsed >= 1200L;
 
             if (hideSplashRunnable != null) mainHandler.removeCallbacks(hideSplashRunnable);
             hideSplashRunnable = () -> {
                 if (isFinishing() || isOfflineShown || renderProcessLost) return;
-                animateProgressTo(1000, 180);
-                if (splashHintView != null) splashHintView.setText("一切就绪，欢迎回来 ✨");
-                if (bootBookView != null) bootBookView.triggerReady();
-                mainHandler.postDelayed(() -> {
+                Runnable exitSplash = () -> {
                     if (isFinishing() || isOfflineShown || renderProcessLost) return;
                     final boolean[] hiddenDone = new boolean[]{false};
                     final Runnable afterHide = () -> {
@@ -884,7 +883,7 @@ public class MainActivity extends Activity {
                         }
                         afterHide.run();
                     };
-                    if (splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
+                    if (!skipExitAnimation && splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
                         if (forceHideSplashRunnable != null) mainHandler.removeCallbacks(forceHideSplashRunnable);
                         forceHideSplashRunnable = completeHide;
                         mainHandler.postDelayed(forceHideSplashRunnable, 260L);
@@ -899,9 +898,18 @@ public class MainActivity extends Activity {
                     } else {
                         completeHide.run();
                     }
-                }, 40);
+                };
+                if (skipExitAnimation) {
+                    exitSplash.run();
+                    return;
+                }
+                animateProgressTo(1000, 180);
+                if (splashHintView != null) splashHintView.setText("一切就绪，欢迎回来 ✨");
+                if (bootBookView != null) bootBookView.triggerReady();
+                mainHandler.postDelayed(exitSplash, 40L);
             };
-            mainHandler.postDelayed(hideSplashRunnable, remain);
+            if (remain == 0L) hideSplashRunnable.run();
+            else mainHandler.postDelayed(hideSplashRunnable, remain);
         });
     }
 

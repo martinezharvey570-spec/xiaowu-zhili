@@ -323,7 +323,11 @@ function copyAndOptimize(srcDir, distDir, stats) {
       fs.writeFileSync(dp, min);
       stats.push({ rel, raw: raw.length, min: min.length, rawBr: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, minBr: zlib.brotliCompressSync(min, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, hRaw: shannonEntropy(raw), hMin: shannonEntropy(min) });
     } else if (entry.name.endsWith(".html")) {
-      const min = Buffer.from(minifyHtmlSafe(raw.toString("utf8")), "utf8");
+      let html = raw.toString("utf8");
+      if (rel === "studydesk/index.html") {
+        html = html.replace(/<meta name="sd-legacy-pack"[^>]*>/, "");
+      }
+      const min = Buffer.from(minifyHtmlSafe(html), "utf8");
       fs.writeFileSync(dp, min);
       stats.push({ rel, raw: raw.length, min: min.length, rawBr: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, minBr: zlib.brotliCompressSync(min, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, hRaw: shannonEntropy(raw), hMin: shannonEntropy(min) });
     } else if (JS_MINIFY_TARGETS.has(rel)) {

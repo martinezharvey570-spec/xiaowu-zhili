@@ -44,16 +44,22 @@ const MIME = {
   ".svg": "image/svg+xml"
 };
 const reqLog = [];
+let studyOffline = false;
 const server = http.createServer((req, res) => {
   const urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
   reqLog.push(urlPath);
+  if (studyOffline && urlPath === "/studydesk/data/subjects/index.json") {
+    res.writeHead(503); res.end("offline"); return;
+  }
   const rel = urlPath === "/" ? "index.html" : (urlPath.endsWith("/") ? urlPath + "index.html" : urlPath.replace(/^\/+/, ""));
   const full = path.join(ROOT, rel);
   if (!full.startsWith(ROOT) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
     res.writeHead(404); res.end("404"); return;
   }
   res.writeHead(200, { "Content-Type": MIME[path.extname(full).toLowerCase()] || "application/octet-stream" });
-  fs.createReadStream(full).pipe(res);
+  if (studyOffline && urlPath === "/studydesk/") {
+    res.end(fs.readFileSync(full, "utf8").replace('id="sd-boot-manifest"', 'id="missing-manifest"'));
+  } else fs.createReadStream(full).pipe(res);
 });
 
 await new Promise(r => server.listen(0, "127.0.0.1", r));
@@ -108,6 +114,7 @@ try {
     pend.set(mid, { res, rej });
     ws.send(JSON.stringify({ id: mid, method, params }));
   });
+  let homeOffline = false;
   const replyJson = (reqId, obj, code = 200) => send("Fetch.fulfillRequest", {
     requestId: reqId,
     responseCode: code,
@@ -128,6 +135,10 @@ try {
         return;
       }
       if (reqUrl.includes("/api/sync/home")) {
+        if (homeOffline) {
+          replyJson(reqId, { detail: "offline" }, 503);
+          return;
+        }
         const hdrs = m.params.request.headers || {};
         sawIfNoneMatch = hdrs["If-None-Match"] || hdrs["if-none-match"] || "";
         if (sawIfNoneMatch === '"etag-v1"') {
@@ -329,6 +340,38 @@ try {
   assert(t4.lite && t4.nativeSplash, `T4 enabled xz-perf-lite + xz-native-splash (${JSON.stringify(t4)})`);
   assert(t4After.pfLinks === 0 && t4Chunks.length === 0, `T4 skipped idle prefetch & eager split chunk execution in WebView (pf=${t4After.pfLinks}, chunks=${t4Chunks.join(",")})`);
 
+  // Cached and cold starts must both offer a working retry when the network returns.
+  async function waitForPage(expression, message) {
+    for (let i = 0; i < 40; i++) {
+      await sl(100);
+      const result = await send("Runtime.evaluate", { expression, returnByValue: true });
+      if (result.result?.value) return assert(true, message);
+    }
+    assert(false, message);
+  }
+  for (const cached of [true, false]) {
+    homeOffline = true;
+    if (!cached) await send("Runtime.evaluate", { expression: 'localStorage.removeItem("xz_home_snap_last")' });
+    await send("Page.reload", { ignoreCache: true });
+    const retry = cached ? "#homeSyncNotice button" : "#appBootRetryBtn";
+    await waitForPage(cached
+      ? 'document.querySelector("#homeSyncNotice button")?.offsetWidth && document.querySelector("#statNotices").textContent === "4"'
+      : 'document.querySelector("#appBootSplash.is-error #appBootRetryBtn")?.offsetWidth',
+      "T5 visible retry on " + (cached ? "preserved snapshot" : "cold start"));
+    homeOffline = false;
+    await send("Runtime.evaluate", { expression: `document.querySelector("${retry}").click()` });
+    await waitForPage('document.querySelector("#app:not(.hide)") && document.querySelector("#homeSyncNotice.hide") && !document.querySelector("#appBootSplash.is-error") && document.querySelector("#statNotices").textContent === "4"', "T5 retry restored the home page");
+  }
+  assert(errs.length === 0, "T5 recovery has no uncaught exceptions");
+  studyOffline = true;
+  reqLog.length = 0;
+  await send("Page.navigate", { url: baseUrl + "studydesk/" });
+  await waitForPage('document.querySelector("#sdBootError button.go")?.offsetWidth && !document.querySelector("#sdBootError [onclick*=downloadLegacyPack]")', "T6 StudyDesk shows a usable retry");
+  assert(!reqLog.includes("/studydesk/data/subjects.js"), "T6 no missing legacy download");
+  studyOffline = false;
+  await send("Runtime.evaluate", { expression: 'document.querySelector("#sdBootError button.go").click()' });
+  await waitForPage('window.__sdShellReady && !document.querySelector("#sdBootError")', "T6 StudyDesk recovered in place");
+  assert(errs.length === 0, "T6 StudyDesk recovery has no uncaught exceptions");
   ws.close();
 } finally {
   ch.kill();

@@ -4940,7 +4940,7 @@ history.scrollRestoration='manual';
    失败路径约定：
    - 正常路径读取 index.html 内联 <script id="sd-boot-manifest" type="application/json">，不等待 fetch('data/subjects/index.json')；
      没有内联块时回退网络读取 index.json（旧入口），所有请求带超时 / HTTP / JSON 校验。
-   - 清单不可用时只尝试一次旧 data/subjects.js 全科兼容包；数据校验后原位填充同一个 SUBJECTS 并重指 window.SD_SUBJECTS。
+   - 仅随入口提供 data/subjects.js 时尝试一次全科兼容包，精简部署直接显示重试。
    - 当前科加载失败不再顺序尝试其他学科：保留原进度与恢复指针，显示错误/选择页（重试当前科 / 切换学科 / 手动下载兼容包），
      并通知宿主 sd-fatal；此时不发 sd-ready。用户重试或切换成功后才进入 ready。
    - 就绪后切换学科失败保留当前科，仅 toast 提示，不重新发 sd-fatal。 */
@@ -4956,6 +4956,7 @@ let __bootError = null; // { message, subjectId, kind: 'manifest' | 'legacy' | '
 const __MANIFEST_TIMEOUT_MS = 8000;
 const __SUBJECT_TIMEOUT_MS = 15000;
 const __LEGACY_TIMEOUT_MS = 40000;
+const __hasLegacyPack = !!document.querySelector('meta[name="sd-legacy-pack"]');
 const __KB_TIMEOUT_MS = 12000;
 const __SEARCH_TIMEOUT_MS = 12000;
 
@@ -5570,25 +5571,19 @@ function __enterBootErrorView() {
     const failedMeta = list.find(m => m.id === failedId) || null;
     const others = list.filter(m => m.id !== failedId);
     const rows = others.map(m => `<div class="cRow"><button onclick="switchSubject('${jsAttr(m.id)}')"><strong>${esc(m.name || m.id)}</strong><small style="margin-left:auto">${esc(m.edition || (m.hasKb ? '含讲义' : ''))}</small></button><button class="goPractice" onclick="switchSubject('${jsAttr(m.id)}')">切换 <span>›</span></button></div>`).join('');
-    const canLegacy = err.kind !== 'legacy';
+    const canLegacy = __hasLegacyPack && err.kind !== 'legacy';
     overview.innerHTML = `<div class="home" id="sdBootError">
 <section class="bookHero" data-glass="2"><div class="bookText"><div class="fine">加载未完成 · 学习进度已保留</div><h1>${failedMeta ? '「' + esc(failedMeta.name) + '」暂时无法加载' : '学科内容暂时无法加载'}</h1><p>${esc(err.message || '请检查网络后重试')}</p>
 <div class="flexa"><button class="go" onclick="retryBootDesk()">重试加载 <span>→</span></button>${others.length ? '<button class="softLink" onclick="document.getElementById(\'sdBootOtherList\')?.scrollIntoView({block:\'start\'})">选择其他学科</button>' : ''}</div></div>${pageArt(failedId || 'phys_c2')}</section>
-<div class="homeGrid"><div>
-<h2>${failedMeta ? '重试当前学科或切换' : '选择可用学科'}<small>答题记录、笔记与上次位置都未被改动</small></h2>
+<div>
+<h2>恢复学习<small>答题记录、笔记与上次位置都未被改动</small></h2>
 <div class="rows statBox" data-glass="2">
-<p>加载失败不会改动已保存的进度，也不会把当前学科替换成别的学科。请先重试；仍然失败时再选择下面列出的其他学科。</p>
+<p>网络恢复后请点击「重试加载」。${others.length ? '也可以选择其他学科，加载成功后才会切换。' : ''}</p>
 ${failedMeta ? `<p>未能加载：<b>${esc(failedMeta.name)}</b><br><small>${esc(err.message || '')}</small></p>` : ''}
-${canLegacy ? `<p class="note">弱网或分科文件缺失时，可下载兼容全科包（约 1.8 MiB gzip）作为兜底；每次只尝试一次，成功后全部学科立即可用。</p><button class="pill-btn primary" onclick="downloadLegacyPack()">下载兼容全科包并重试</button>` : '<p class="note">兼容全科包也未能加载，请检查网络后重试。</p>'}
+${canLegacy ? `<button class="pill-btn primary" onclick="downloadLegacyPack()">下载兼容全科包并重试（约 1.8 MiB）</button>` : ''}
 </div>
 ${others.length ? `<h2>切换到其他学科<small>${others.length} 个可选</small></h2><div class="rows" data-glass="2" id="sdBootOtherList">${rows}</div>` : ''}
-</div><div>
-<h2>接下来可以做什么</h2>
-<div class="rows statBox" data-glass="2">
-<p><b>1.</b> 点击「重试加载」再次获取${failedMeta ? '「' + esc(failedMeta.name) + '」' : '学科清单'}。</p>
-<p><b>2.</b> 弱网环境可等待网络恢复，或下载兼容全科包。</p>
-<p><b>3.</b> 已缓存过的学科可直接从列表切换；切换成功后才会进入总览并恢复上次位置。</p>
-</div></div></div></div>`;
+</div></div>`;
   }
   __attemptMark('render');
   __scheduleContentReady('error', 'error');
@@ -5605,7 +5600,7 @@ async function attemptBoot(opts) {
   try {
     if (!opts.legacy && !__subjectManifest) __sdProgress('manifest', '正在读取学科目录…');
     /* 0) 用户明确要求下载兼容全科包（仅一次，失败提示重试） */
-    if (opts.legacy) {
+    if (opts.legacy && __hasLegacyPack) {
       __sdProgress('manifest', '正在下载兼容全科包…');
       try { await __loadLegacyFullPack(); }
       catch (e) {
@@ -5624,6 +5619,11 @@ async function attemptBoot(opts) {
       else {
         try { manifest = await __fetchManifestFromNetwork(); __manifestSource = 'network'; }
         catch (eManifest) {
+          if (!__hasLegacyPack) {
+            __bootError = { message: '学科清单加载失败，请检查网络后重试。', subjectId: '', kind: 'manifest' };
+            __enterBootErrorView();
+            return;
+          }
           /* 清单不可用：自动兜底旧全科兼容包，每次启动/重试只尝试一次，不循环拉取 */
           __sdProgress('manifest', '正在加载兼容全科包…');
           try { await __loadLegacyFullPack(); }
@@ -5746,7 +5746,7 @@ function retryBootDesk() {
   attemptBoot({ subjectId: failedId || undefined });
 }
 function downloadLegacyPack() {
-  if (__bootBusy) return;
+  if (__bootBusy || !__hasLegacyPack) return;
   attemptBoot({ legacy: true });
 }
 

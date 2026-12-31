@@ -16,6 +16,7 @@ test("sync-web-assets --check and glass gate pass", () => {
 test("dist omits legacy/orphan bundles and emits valid minified scripts", () => {
   assert.ok(fs.existsSync(DIST), "dist/ directory must exist (run node tools/optimize-dist.mjs first)");
   assert.equal(fs.existsSync(path.join(DIST, "studydesk/data/subjects.js")), false, "subjects.js must be pruned from dist/");
+  assert.doesNotMatch(fs.readFileSync(path.join(DIST, "studydesk/index.html"), "utf8"), /sd-legacy-pack/);
   assert.equal(fs.existsSync(path.join(DIST, "studydesk/data/subjects/index.prev.json")), false, "index.prev.json must be pruned from dist/");
 
   const jsFiles = [

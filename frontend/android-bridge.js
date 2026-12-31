@@ -106,9 +106,10 @@
   // 5. v58 App 实用功能：下拉刷新（非AI页生效）+ 制度/AI内容原生分享
   // ---------------------------------------------------------
   if (isAndroidApp) {
-    // (A) Gemini 风格圆环下拉刷新（仅在非 AI 页面、且页面处于顶部时触发）
-    var ptrStartY = 0;
-    var ptrPulling = false;
+    // (A) 只有从正文顶部开始、持续向下的单指手势才可刷新。
+    var ptrStart = null;
+    var ptrThreshold = 136;
+    var ptrDeadZone = 32;
     var ptrRefreshing = false;
     var ptrBar = null;
 
@@ -127,30 +128,58 @@
       return ptrBar;
     }
 
+    function resetPull() {
+      ptrStart = null;
+      ptrPendingDy = 0;
+      if (ptrRaf) cancelAnimationFrame(ptrRaf);
+      ptrRaf = 0;
+      if (ptrBar && !ptrRefreshing) {
+        ptrBar.classList.remove("visible", "is-pulling", "is-spinning");
+        ptrBar.style.transform = "translate(-50%, -120px) scale(.82)";
+      }
+    }
+
+    function pullBlocked() {
+      return (window.scrollY || document.documentElement.scrollTop || 0) > 2 ||
+        document.querySelector("body.sidebar-open,body.on-ai-page,#app.hide,#sidebar.open,#sidebarBackdrop.show,dialog[open],.xz-select.open");
+    }
+
+    function pullDistance(touch) {
+      if (!touch || touch.identifier !== ptrStart.identifier || pullBlocked()) return -1;
+      var dx = Math.abs(touch.clientX - ptrStart.clientX);
+      var dy = touch.clientY - ptrStart.clientY;
+      if (Math.max(dx, Math.abs(dy)) < 10) return 0;
+      return dy >= dx * 1.6 ? dy : -1;
+    }
+
     document.addEventListener("touchstart", function (e) {
       if (ptrRefreshing) return;
-      if (document.body.classList.contains("on-ai-page")) return;
-      if (document.querySelector("dialog[open]")) return;
-      if ((window.scrollY || document.documentElement.scrollTop || 0) <= 2 && e.touches && e.touches.length === 1) {
-        ptrStartY = e.touches[0].clientY;
-        ptrPulling = true;
-      } else {
-        ptrPulling = false;
+      resetPull();
+      if (e.touches.length !== 1 || pullBlocked()) return;
+      var t = e.touches[0];
+      if (t.clientX < 24 || t.clientX > window.innerWidth - 24) return;
+      var main = e.target.closest("#app main");
+      if (!main || e.target.closest("header,nav,button,a,input,select,textarea,label,[contenteditable],[role=button],[role=slider],.mobile-tabbar")) return;
+      for (var el = e.target; el && el !== main; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return;
       }
+      ptrStart = t;
     }, { passive: true });
 
+    document.addEventListener("touchcancel", resetPull, { passive: true });
     document.addEventListener("touchmove", function (e) {
-      if (!ptrPulling || ptrRefreshing || !e.touches || !e.touches.length) return;
-      var dy = e.touches[0].clientY - ptrStartY;
-      if (dy <= 18 || (window.scrollY || 0) > 2) return;
+      if (!ptrStart) return;
+      var dy = e.touches.length === 1 ? pullDistance(e.touches[0]) : -1;
+      if (dy < 0 || (dy <= ptrDeadZone && ptrPendingDy > ptrDeadZone)) return resetPull();
+      if (dy <= ptrDeadZone) return;
       ptrPendingDy = dy;
       if (ptrRaf) return;
       ptrRaf = requestAnimationFrame(function () {
         ptrRaf = 0;
-        if (!ptrPulling || ptrRefreshing) return;
+        if (!ptrStart || ptrRefreshing) return;
         var bar = ensurePtrBar();
-        var progress = Math.min(1, (ptrPendingDy - 18) / 72);
-        var offset = Math.min(46, 16 + Math.round((ptrPendingDy - 18) * 0.32));
+        var progress = Math.min(1, (ptrPendingDy - ptrDeadZone) / (ptrThreshold - ptrDeadZone));
+        var offset = Math.min(46, 16 + Math.round(progress * 30));
         var scale = (0.82 + 0.18 * progress).toFixed(2);
         bar.classList.remove("is-spinning");
         bar.classList.add("visible", "is-pulling");
@@ -160,31 +189,21 @@
     }, { passive: true });
 
     document.addEventListener("touchend", function (e) {
-      if (!ptrPulling) return;
-      ptrPulling = false;
-      var endY = (e.changedTouches && e.changedTouches[0]) ? e.changedTouches[0].clientY : ptrStartY;
-      var dy = endY - ptrStartY;
-      if (dy > 85 && (window.scrollY || 0) <= 2 && typeof window.refresh === "function") {
-        var bar = ensurePtrBar();
-        ptrRefreshing = true;
-        bar.classList.remove("is-pulling");
-        bar.classList.add("visible", "is-spinning");
-        bar.style.transform = "translate(-50%, 0px) scale(1)";
-        var svg = bar.querySelector("svg");
-        if (svg) svg.style.transform = "";
-        Promise.resolve(window.refresh()).finally(function () {
-          setTimeout(function () {
-            ptrRefreshing = false;
-            if (ptrBar) {
-              ptrBar.classList.remove("visible", "is-spinning");
-              ptrBar.style.transform = "translate(-50%, -120px) scale(.82)";
-            }
-          }, 260);
+      if (!ptrStart) return;
+      var fire = !e.touches.length && ptrPendingDy >= ptrThreshold &&
+        pullDistance(e.changedTouches[0]) >= ptrThreshold && typeof window.refresh === "function";
+      resetPull();
+      if (!fire) return;
+      ptrRefreshing = true;
+      var bar = ensurePtrBar();
+      bar.classList.add("visible", "is-spinning");
+      bar.style.transform = "translate(-50%, 0px) scale(1)";
+      if (ptrSvg) ptrSvg.style.transform = "";
+      Promise.resolve().then(function () { return window.refresh(); })
+        .catch(function (err) { console.warn("刷新失败", err); })
+        .finally(function () {
+          setTimeout(function () { ptrRefreshing = false; resetPull(); }, 260);
         });
-      } else if (ptrBar) {
-        ptrBar.classList.remove("visible", "is-pulling");
-        ptrBar.style.transform = "translate(-50%, -120px) scale(.82)";
-      }
     }, { passive: true });
 
     // (B) 制度阅读器与 AI 回复一键系统原生分享

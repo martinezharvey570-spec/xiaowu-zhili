@@ -78,7 +78,6 @@ test("android-bridge, sd-host and TodayScheduleWidget preserve stability guards"
   assert.ok(!manifest.optional.includes("app-ai.js"), "split lazy JS packs must not bloat eager SW optional precache");
 
   const app = read("frontend/app.js");
-  assert.match(app, /earlyResp\.status === 304/, "earlyFetch must reuse snapshot on 304 without double POST");
   assert.match(app, /rel = "prefetch"/, "idle prefetch must warm bytes without executing JS or rebuilding CSSOM");
   assert.match(app, /__xzShouldSkipIdlePrefetch/, "idle prefetch must skip WebView, xz-perf-lite, saveData, 2g/3g");
 
@@ -87,6 +86,8 @@ test("android-bridge, sd-host and TodayScheduleWidget preserve stability guards"
   assert.doesNotMatch(sched, /\bconfirm\(/, "schedule conflict must use non-blocking ui_confirm instead of native confirm()");
 
   const indexHtml = read("frontend/index.html");
+  const prefetchAt = indexHtml.indexOf("window.__XZ_EARLY_HOME__ = fetch");
+  assert.ok(prefetchAt > 0 && prefetchAt < indexHtml.indexOf('rel="stylesheet"'), "home prefetch should not wait for blocking CSS");
   assert.match(indexHtml, /xz-native-splash/, "native splash must disable duplicate CSS boot animations underneath");
   assert.match(indexHtml, /xz-perf-lite/, "mobile/WebView must opt into Pearl Lite performance tier");
 

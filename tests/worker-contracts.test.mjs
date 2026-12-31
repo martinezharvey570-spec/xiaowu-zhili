@@ -138,6 +138,29 @@ test("POST /api/sync/home emits ETag and honors If-None-Match 304", async () => 
   assert.equal(await r2.text(), "");
 });
 
+test("home validation reflects visible content, including equal-length edits", async () => {
+  const user = { id: 112, username: "student", display_name: "同学", role: "student", password_hash: "hash-112" };
+  const note = { id: 7, title: "选课通知", body: "明天开始", category: "教务", deadline: "2026-10-01", created_at: "2026-09-20" };
+  const db = createMockDb({ users: [user], notices: [note] });
+  const env = { DB: db, JWT_SECRET, SCHEMA_MIGRATED: "1" };
+  const auth = "Bearer " + makeJwt(user.id, user.password_hash);
+  const fetchHome = tag => worker.fetch(new Request("https://api.example/api/sync/home", {
+    method: "POST", headers: { Authorization: auth, "If-None-Match": tag }
+  }), env, makeCtx());
+  const initial = await fetchHome("");
+  const tag = initial.headers.get("ETag");
+  assert.ok(tag);
+  for (const [key, next] of Object.entries({ title:"考试通知", body:"今天开始", category:"考试", deadline:"2026-10-02" })) {
+    const original = note[key];
+    note[key] = next;
+    const changed = await fetchHome(tag);
+    assert.equal(changed.status, 200, key);
+    assert.equal((await changed.json()).recentNotices[0][key], next);
+    assert.equal((await fetchHome(changed.headers.get("ETag"))).status, 304);
+    note[key] = original;
+  }
+});
+
 test("GET /api/stats reads knowledge/manifest.json without loading chunks.json", async () => {
   const admin = { id: 1, username: "admin", display_name: "管理员", role: "admin", created_at: "2026-09-01", password_hash: "adminhash123456" };
   const db = createMockDb({ users: [admin] });

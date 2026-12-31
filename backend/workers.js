@@ -5786,17 +5786,9 @@ async function handleSyncRoutes(reqCtx) {
         const stmtTaskStats = env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id);
         const stmtSched = env.DB.prepare("SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?").bind(u.id);
 
-        const makeHomeEtag = (userObj, statsObj, recents, schedObj) => {
-            const sig = [
-                userObj.id, userObj.role, userObj.display_name,
-                statsObj.notices, statsObj.pendingTasks, statsObj.doneTasks,
-                (recents || []).map(n => `${n.id}:${n.created_at || ""}:${String(n.title || "").length}`).join(","),
-                schedObj?.updated_at || "", (schedObj?.courses || []).length
-            ].join("|");
-            return etagOf(sig);
-        };
         const respondHome = (payload) => {
-            const etag = makeHomeEtag(payload.me, payload.stats, payload.recentNotices, payload.schedule);
+            // 同一份实际返回的数据决定版本，等长改名、正文和截止日期变更也能失效。
+            const etag = etagOf(JSON.stringify(payload));
             const hHome = { ...headers, "ETag": etag, "Cache-Control": "private, no-cache" };
             const inm = request.headers.get("If-None-Match") || "";
             if (!payload.partial.length && inm && inm.split(",").some(t => t.trim() === etag)) {
