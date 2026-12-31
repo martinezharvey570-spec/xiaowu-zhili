@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.047";
+    private String appVersionName = "1.048";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -831,6 +831,7 @@ public class MainActivity extends Activity {
                 return;
             }
             appDataReady = true;
+            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
             long elapsed = SystemClock.uptimeMillis() - splashStartTimeMs;
             long remain = Math.max(0L, MIN_SPLASH_MS - elapsed);
 
@@ -1324,6 +1325,7 @@ public class MainActivity extends Activity {
         if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
         if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
         if (bootBookView != null) bootBookView.stopAnimation();
+        if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
         if (splashOverlay != null) {
             splashOverlay.animate().cancel();
             splashOverlay.setVisibility(View.GONE);
