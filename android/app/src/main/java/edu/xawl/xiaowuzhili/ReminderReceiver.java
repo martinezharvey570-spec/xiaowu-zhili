@@ -145,11 +145,18 @@ public class ReminderReceiver extends BroadcastReceiver {
         if (!isTest) runPostReminderWork(context);
     }
 
+    private static final java.util.concurrent.ExecutorService POST_WORK_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "xiaowu-reminder-post");
+                t.setDaemon(true);
+                return t;
+            });
+
     /** 通知弹出后异步刷新小组件并重排后续闹钟，不阻塞通知展示 */
     private void runPostReminderWork(Context context) {
         final PendingResult pending = goAsync();
         final Context appCtx = context.getApplicationContext();
-        new Thread(() -> {
+        POST_WORK_EXEC.execute(() -> {
             try {
                 TodayScheduleWidget.refreshAllWidgets(appCtx);
                 CampusReminderManager.rescheduleFromCache(appCtx);
@@ -158,6 +165,6 @@ public class ReminderReceiver extends BroadcastReceiver {
                 try { pending.finish(); } catch (Throwable ignored) {
                 }
             }
-        }, "xiaowu-reminder-post").start();
+        });
     }
 }

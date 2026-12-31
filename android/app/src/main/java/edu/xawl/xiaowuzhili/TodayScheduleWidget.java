@@ -49,7 +49,23 @@ public class TodayScheduleWidget extends AppWidgetProvider {
         if (ctx == null || payloadJson == null || payloadJson.isEmpty()) return;
         try {
             SharedPreferences sp = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-            sp.edit().putString(KEY_PAYLOAD, payloadJson).apply();
+            JSONObject incoming = new JSONObject(payloadJson);
+            String prevRaw = sp.getString(KEY_PAYLOAD, "");
+            if (prevRaw != null && !prevRaw.isEmpty()) {
+                try {
+                    JSONObject prev = new JSONObject(prevRaw);
+                    // 摘要启动模式下未拉取完整待办/课表时，保留原有缓存，防止空数组误清提醒闹钟
+                    if (incoming.has("tasksLoaded") && !incoming.optBoolean("tasksLoaded", true) && prev.has("tasks")) {
+                        incoming.put("tasks", prev.optJSONArray("tasks"));
+                        incoming.put("tasksLoaded", true);
+                    }
+                    if (incoming.has("scheduleLoaded") && !incoming.optBoolean("scheduleLoaded", true) && prev.has("schedule")) {
+                        incoming.put("schedule", prev.optJSONObject("schedule"));
+                        incoming.put("scheduleLoaded", true);
+                    }
+                } catch (Exception ignored) {}
+            }
+            sp.edit().putString(KEY_PAYLOAD, incoming.toString()).apply();
             refreshAllWidgets(ctx);
         } catch (Exception ignored) {
         }
@@ -152,8 +168,8 @@ public class TodayScheduleWidget extends AppWidgetProvider {
                         if (!wks.contains(curWeek)) continue;
                         int sP = Math.max(1, Math.min(10, c.optInt("start", 1)));
                         int eP = Math.max(sP, Math.min(10, c.optInt("end", sP)));
-                        int[] hmS = CalendarSyncHelper.getPeriodStartHm(sP);
-                        int[] hmE = CalendarSyncHelper.getPeriodEndHm(eP);
+                        int[] hmS = CalendarSyncHelper.getPeriodStartHm(sP, todayStartMs);
+                        int[] hmE = CalendarSyncHelper.getPeriodEndHm(eP, todayStartMs);
                         CourseRow row = new CourseRow();
                         row.name = c.optString("name", "未命名课程").trim();
                         row.room = c.optString("room", "校内教室").trim();

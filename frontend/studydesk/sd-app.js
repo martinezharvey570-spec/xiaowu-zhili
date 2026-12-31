@@ -4973,18 +4973,6 @@ function __hasLoadedSubject(id) {
   if (!s.__stub) return !!(Array.isArray(s.questions) && Array.isArray(s.chapters) && Array.isArray(s.knowledgeBase));
   return !!(__subjectManifest && s.__metaReady && Array.isArray(s.questions) && Array.isArray(s.chapters));
 }
-function __fetchWithTimeout(url, opts, ms) {
-  const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-  const o = Object.assign({}, opts || {});
-  if (ctrl) o.signal = ctrl.signal;
-  let timer = null;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => { try { if (ctrl) ctrl.abort(); } catch (e) {} reject(new Error('请求超时')); }, ms);
-  });
-  let req;
-  try { req = Promise.resolve(fetch(url, o)); } catch (e) { req = Promise.reject(e); }
-  return Promise.race([req, timeout]).finally(() => { clearTimeout(timer); });
-}
 async function __readJsonResponse(resp, label) {
   if (!resp || !resp.ok) throw new Error(label + ' HTTP ' + ((resp && resp.status) || 'ERR'));
   let ct = '';

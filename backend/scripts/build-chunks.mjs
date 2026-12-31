@@ -39,4 +39,7 @@ const json = JSON.stringify(chunks);
 fs.writeFileSync(path.join(root, "knowledge", "chunks.json"), json);
 const gz = zlib.gzipSync(Buffer.from(json, "utf8"), { level: 9 });
 fs.writeFileSync(path.join(root, "knowledge", "chunks.json.gz"), gz);
-console.log(`[build-chunks] OK chunks=${chunks.length} json=${json.length} chars gz=${gz.length} bytes`);
+const titles = new Set(chunks.map(c => c.docTitle || c.name || ""));
+const manifest = { docCount: titles.size, chunkCount: chunks.length, bytes: Buffer.byteLength(json, "utf8"), gzBytes: gz.length };
+fs.writeFileSync(path.join(root, "knowledge", "manifest.json"), JSON.stringify(manifest));
+console.log(`[build-chunks] OK docs=${titles.size} chunks=${chunks.length} json=${json.length} chars gz=${gz.length} bytes`);

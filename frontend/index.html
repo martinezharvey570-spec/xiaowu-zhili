@@ -14,9 +14,9 @@
   <script>/* @xz-lazy-assets:start */window.__XZ_LAZY_ASSETS = {"page-ai.css":"/page-ai.css?v=2947ce72","page-knowledge.css":"/page-knowledge.css?v=0a9f4794","page-schedule.css":"/page-schedule.css?v=1d96369a","page-admin.css":"/page-admin.css?v=67600f95","app-schools.js":"/app-schools.js?v=322c17b0","app-tools.js":"/app-tools.js?v=e8def68b","app-sched-ui.js":"/app-sched-ui.js?v=900fa259"};/* @xz-lazy-assets:end */</script>
   <script>/* @xz-study-catalogs:start */window.__XZ_STUDY_CATALOGS = {"phys_c2":"/studydesk/data/catalog/assets/phys_c2.ac63cc3b.json","gs":"/studydesk/data/catalog/assets/gs.ecff5442.json","xd":"/studydesk/data/catalog/assets/xd.c91c16e0.json","gl":"/studydesk/data/catalog/assets/gl.38ae93aa.json","java":"/studydesk/data/catalog/assets/java.d078c934.json","db":"/studydesk/data/catalog/assets/db.b82b72ca.json","xdhy":"/studydesk/data/catalog/assets/xdhy.89b0b18c.json","xlx":"/studydesk/data/catalog/assets/xlx.ac1a7133.json","kg":"/studydesk/data/catalog/assets/kg.cd782625.json","wl":"/studydesk/data/catalog/assets/wl.53ca2b2b.json","my":"/studydesk/data/catalog/assets/my.005d412a.json","mg":"/studydesk/data/catalog/assets/mg.bab93b7d.json","sxdd":"/studydesk/data/catalog/assets/sxdd.38e877b4.json","jds":"/studydesk/data/catalog/assets/jds.db9966ab.json","kx":"/studydesk/data/catalog/assets/kx.684b27f8.json"};/* @xz-study-catalogs:end */</script>
   <script defer src="slider.js?v=f90a7248"></script>
-  <script defer src="android-bridge.js?v=c20ffaf4"></script>
+  <script defer src="android-bridge.js?v=74543464"></script>
   <script defer src="config.js?v=2a246464"></script>
-  <script defer src="app.js?v=9077c11e" fetchpriority="high"></script>
+  <script defer src="app.js?v=c8b2281c" fetchpriority="high"></script>
   <script type="speculationrules">
     {"prefetch":[{"source":"list","urls":["/studydesk/"],"eagerness":"moderate"}]}
   </script>
@@ -675,10 +675,20 @@
         if (sessionStorage.getItem("xz_manual_logout_v1")) return;
         var tok = "";
         try { tok = localStorage.getItem("xz_token") || ""; } catch (e) {}
-        var hasTok = !!tok || /(?:^|;\s*)xz_token_bak=[^;]+/.test(document.cookie);
-        if (!hasTok && window.AndroidBridge && window.AndroidBridge.loadAuthData && window.AndroidBridge.loadAuthData()) {
-          hasTok = true;
+        if (!tok) {
+          var ck = document.cookie.match(/(?:^|;\s*)xz_token_bak=([^;]+)/);
+          if (ck) { try { tok = decodeURIComponent(ck[1]); } catch (e) {} }
         }
+        if (!tok && window.AndroidBridge && window.AndroidBridge.loadAuthData) {
+          try {
+            var rawCred = window.AndroidBridge.loadAuthData() || "";
+            if (rawCred) {
+              var dec = JSON.parse(decodeURIComponent(escape(atob(rawCred))));
+              if (dec && dec.token) tok = String(dec.token);
+            }
+          } catch (e) {}
+        }
+        var hasTok = !!tok;
         if (hasTok) {
           root.classList.add("has-saved-auth");
           if (tok && typeof fetch === "function") {
@@ -707,8 +717,8 @@
           root.style.colorScheme = "dark";
         }
         var m = document.querySelector('meta[name="theme-color"]');
-        root.style.background = dark ? "#04060b" : "#eff2f6";
-        if (m) m.setAttribute("content", dark ? "#04060b" : "#eff2f6");
+        root.style.background = dark ? "#0b1120" : "#f8fafc";
+        if (m) m.setAttribute("content", dark ? "#0b1120" : "#f8fafc");
       } catch (e) {}
     })();
   </script>

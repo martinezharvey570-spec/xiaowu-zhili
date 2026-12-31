@@ -81,10 +81,13 @@ public class CampusReminderManager {
         try {
             JSONObject root = new JSONObject(payloadJson);
             JSONObject sched = root.optJSONObject("schedule");
+            boolean tasksLoaded = !root.has("tasksLoaded") || root.optBoolean("tasksLoaded", true);
             JSONArray tasks = root.optJSONArray("tasks");
             scheduleUpcomingClasses(ctx, sched);
             scheduleMorningDigest(ctx, sched);
-            scheduleTaskDeadlineReminder(ctx, tasks);
+            if (tasksLoaded) {
+                scheduleTaskDeadlineReminder(ctx, tasks);
+            }
             refreshLiveNextClassCard(ctx, sched);
             scheduleWidgetBoundaryTick(ctx, sched);
         } catch (Exception ignored) {
@@ -225,7 +228,7 @@ public class CampusReminderManager {
 
             for (int i = 0; i < dayCourses.size(); i++) {
                 DayCourse c = dayCourses.get(i);
-                int[] hmS = CalendarSyncHelper.getPeriodStartHm(c.startP);
+                int[] hmS = CalendarSyncHelper.getPeriodStartHm(c.startP, dayStartMs);
                 long classStartMs = CalendarSyncHelper.setTimeOfDay(dayStartMs, hmS[0], hmS[1]);
                 long triggerMs = classStartMs - leadMs;
                 if (triggerMs > nowMs + 15000L) {
@@ -365,8 +368,8 @@ public class CampusReminderManager {
             if (!wks.contains(week)) continue;
             int sP = Math.max(1, Math.min(10, c.optInt("start", 1)));
             int eP = Math.max(sP, Math.min(10, c.optInt("end", sP)));
-            int[] hmS = CalendarSyncHelper.getPeriodStartHm(sP);
-            int[] hmE = CalendarSyncHelper.getPeriodEndHm(eP);
+            int[] hmS = CalendarSyncHelper.getPeriodStartHm(sP, dayStartMs);
+            int[] hmE = CalendarSyncHelper.getPeriodEndHm(eP, dayStartMs);
             DayCourse dc = new DayCourse();
             dc.name = c.optString("name", "课程").trim();
             dc.room = c.optString("room", "校内教室").trim();

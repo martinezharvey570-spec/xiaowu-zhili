@@ -85,6 +85,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 校务智理 v1.035 · 安卓端原生 Edge-to-Edge 容器 (API 24-35)
@@ -149,7 +151,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.044";
+    private String appVersionName = "1.045";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -160,6 +162,11 @@ public class MainActivity extends Activity {
     private boolean pendingTestNotification = false;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "xiaowu-io");
+        t.setDaemon(true);
+        return t;
+    });
     private Runnable slowLoadRunnable;
     private Runnable hideSplashRunnable;
     private Runnable forceHideSplashRunnable;
@@ -442,9 +449,9 @@ public class MainActivity extends Activity {
         });
 
         try {
+            // 静态资源均已使用内容哈希不可变 URL + Service Worker，升级 APK 不再全盘清空 HTTP 缓存
             SharedPreferences sp = getSharedPreferences("app_meta", MODE_PRIVATE);
             if (!appVersionName.equals(sp.getString("last_cache_ver", ""))) {
-                webView.clearCache(true);
                 sp.edit().putString("last_cache_ver", appVersionName).apply();
             }
         } catch (Exception ignored) {
@@ -917,7 +924,6 @@ public class MainActivity extends Activity {
         splashCard.setElevation(dpToPx(12));
 
         bootBookView = new BootBookView(this);
-        bootBookView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         bootBookView.setDarkMode(isDarkTheme);
         bootBookView.setOnClickListener(v -> {
             bootTapCount++;
@@ -1151,12 +1157,17 @@ public class MainActivity extends Activity {
     private void pullScheduleAndTasksForNative() {
         if (webView == null || isFinishing()) return;
         String js = "try{"
+                + "if(typeof window.__xzBuildNativeSyncPayload==='function'){"
+                + "var p=window.__xzBuildNativeSyncPayload();"
+                + "if(p&&window.AndroidBridge&&window.AndroidBridge.syncNativeScheduleAndTasks){window.AndroidBridge.syncNativeScheduleAndTasks(p);}"
+                + "}else{"
                 + "var s=(typeof schedState!=='undefined'&&schedState)?schedState:null;"
-                + "var t=(typeof tasks!=='undefined'&&Array.isArray(tasks))?tasks:[];"
-                + "if((s&&Array.isArray(s.courses))||t.length){"
-                + "window.AndroidBridge&&window.AndroidBridge.syncNativeScheduleAndTasks(JSON.stringify({schedule:s,tasks:t}));"
+                + "var tLoaded=(typeof tasksFullLoaded!=='undefined')?!!tasksFullLoaded:false;"
+                + "var t=(tLoaded&&typeof tasks!=='undefined'&&Array.isArray(tasks))?tasks:[];"
+                + "if((s&&Array.isArray(s.courses))||tLoaded){"
+                + "window.AndroidBridge&&window.AndroidBridge.syncNativeScheduleAndTasks(JSON.stringify({schedule:s,scheduleLoaded:!!(s&&Array.isArray(s.courses)),tasks:t,tasksLoaded:tLoaded}));"
                 + "}"
-                + "}catch(e){}";
+                + "}}catch(e){}";
         webView.evaluateJavascript(js, null);
     }
 
@@ -1225,9 +1236,10 @@ public class MainActivity extends Activity {
 
     private void executeCalendarIcsImport(final byte[] bytes, final String fileName, final String mimeType) {
         Toast.makeText(this, "正在导入课程到系统日历…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        ioExecutor.execute(() -> {
             CalendarSyncHelper.ImportResult res = CalendarSyncHelper.importFromIcsBytes(getApplicationContext(), bytes);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (res.ok) {
                     triggerSuccessHaptic();
                     String msg = "已成功将 " + res.count + " 节课程写入「" + res.calendarName
@@ -1240,14 +1252,15 @@ public class MainActivity extends Activity {
                     } catch (Exception ignored) {}
                 }
             });
-        }).start();
+        });
     }
 
     private void executeCalendarJsonImport(final String scheduleJson) {
         Toast.makeText(this, "正在同步课程到系统日历…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        ioExecutor.execute(() -> {
             CalendarSyncHelper.ImportResult res = CalendarSyncHelper.importFromScheduleJson(getApplicationContext(), scheduleJson);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (res.ok) {
                     triggerSuccessHaptic();
                     String msg = "已成功将 " + res.count + " 节课程写入「" + res.calendarName
@@ -1257,13 +1270,14 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, res.error, Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        });
     }
 
     private void executeCalendarClear() {
-        new Thread(() -> {
+        ioExecutor.execute(() -> {
             CalendarSyncHelper.ImportResult res = CalendarSyncHelper.clearSyncedCalendarEvents(getApplicationContext());
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (res.ok) {
                     triggerSuccessHaptic();
                     Toast.makeText(MainActivity.this,
@@ -1273,7 +1287,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, res.error, Toast.LENGTH_LONG).show();
                 }
             });
-        }).start();
+        });
     }
 
     private void triggerSuccessHaptic() {
@@ -1468,8 +1482,11 @@ public class MainActivity extends Activity {
             }
         }
         if (appDataReady && !isOfflineShown) {
-            TodayScheduleWidget.refreshAllWidgets(getApplicationContext());
-            CampusReminderManager.rescheduleFromCache(getApplicationContext());
+            final Context appCtx = getApplicationContext();
+            ioExecutor.execute(() -> {
+                TodayScheduleWidget.refreshAllWidgets(appCtx);
+                CampusReminderManager.rescheduleFromCache(appCtx);
+            });
         }
     }
 
@@ -1477,12 +1494,14 @@ public class MainActivity extends Activity {
     protected void onPause() {
         if (appDataReady && !isOfflineShown) pullScheduleAndTasksForNative();
         if (webView != null) webView.onPause();
-        try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
+        ioExecutor.execute(() -> {
+            try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
+        });
         super.onPause();
     }
 
     private void checkAppUpdateSilently() {
-        new Thread(() -> {
+        ioExecutor.execute(() -> {
             HttpURLConnection conn = null;
             try {
                 URL url = new URL(VERSION_CHECK_URL + "?t=" + System.currentTimeMillis());
@@ -1519,7 +1538,7 @@ public class MainActivity extends Activity {
             } finally {
                 if (conn != null) conn.disconnect();
             }
-        }).start();
+        });
     }
 
     private boolean isAllowedApkUrl(String url) {
@@ -1687,7 +1706,9 @@ public class MainActivity extends Activity {
             try {
                 SharedPreferences sp = getSharedPreferences("xiaowu_auth_prefs", MODE_PRIVATE);
                 sp.edit().putString("auth_cred", data != null ? data : "").apply();
-                CookieManager.getInstance().flush();
+                ioExecutor.execute(() -> {
+                    try { CookieManager.getInstance().flush(); } catch (Exception ignored) {}
+                });
             } catch (Exception ignored) {}
         }
 
@@ -1939,6 +1960,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         mainHandler.removeCallbacksAndMessages(null);
+        ioExecutor.shutdownNow();
         if (splashOverlay != null) splashOverlay.animate().cancel();
         if (pendingWebPermissionRequest != null) {
             try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}

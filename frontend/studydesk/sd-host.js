@@ -209,11 +209,9 @@
   }
 
   function getRev() {
-    try {
-      var raw = localStorage.getItem(SYNC_KEY);
-      var v = parseInt(raw || "0", 10);
-      return isFinite(v) && v > 0 ? v : 0;
-    } catch (e) { return 0; }
+    var raw = lsGet(SYNC_KEY);
+    var v = parseInt(raw || "0", 10);
+    return isFinite(v) && v > 0 ? v : 0;
   }
   function setRev(v) { return lsSet(SYNC_KEY, String(v | 0)); }
   function getOwner() {
@@ -225,12 +223,10 @@
     else lsRemove(OWNER_KEY);
   }
   function getVerifiedRev() {
-    try {
-      var raw = localStorage.getItem(VERIFIED_KEY);
-      if (raw === null || raw === undefined || raw === "") return -1;
-      var v = parseInt(raw, 10);
-      return isFinite(v) ? v : -1;
-    } catch (e) { return -1; }
+    var raw = lsGet(VERIFIED_KEY);
+    if (raw === null || raw === undefined || raw === "") return -1;
+    var v = parseInt(raw, 10);
+    return isFinite(v) ? v : -1;
   }
   function setVerifiedRev(v) { return lsSet(VERIFIED_KEY, String(v | 0)); }
   function clearVerified() { lsRemove(VERIFIED_KEY); }
@@ -711,20 +707,29 @@
     return { records: out, conflictCount: conflicts };
   }
 
-  /* ---------- 云同步：拉取 ---------- */
+  /* ---------- 云同步：拉取（有界超时取消，杜绝弱网永久挂起） ---------- */
   function apiFetch(path, opt) {
     opt = opt || {};
     var headers = { "Content-Type": "application/json" };
     if (opt.headers) for (var hk in opt.headers) if (hasProp(opt.headers, hk)) headers[hk] = opt.headers[hk];
     if (cfg.token) headers.Authorization = "Bearer " + cfg.token;
+    var method = opt.method || "GET";
+    var timeoutMs = Number(opt.timeoutMs) > 0 ? Number(opt.timeoutMs) : (method === "PUT" ? 25000 : 12000);
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
     var init = {
-      method: opt.method || "GET",
+      method: method,
       headers: headers,
       body: opt.body ? JSON.stringify(opt.body) : undefined,
       credentials: "omit"
     };
+    if (ctrl) init.signal = ctrl.signal;
     if (opt.keepalive) init.keepalive = true;
-    return fetch(cfg.apiBase + path, init);
+    var clear = function () { if (timer) { clearTimeout(timer); timer = null; } };
+    return fetch(cfg.apiBase + path, init).then(
+      function (res) { clear(); return res; },
+      function (err) { clear(); throw err; }
+    );
   }
 
   function recordsJSON() {

@@ -11,6 +11,42 @@ const star_cache_key_for = () => `${star_notices_key}_${me?.id || "anon"}`;
 const home_snap_key = () => `xz_home_snap_${me?.id || "anon"}`;
 const home_snap_last_key = "xz_home_snap_last";
 
+/* ===== 配额感知存储注册表 (#09)：区分可驱逐缓存与受保护持久草稿 ===== */
+const xzStorage = (() => {
+  const EVICTABLE_PREFIXES = ["xz_kb_list_", "xz_home_snap_"];
+  function evictCaches() {
+    try {
+      const doomed = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && EVICTABLE_PREFIXES.some(p => k.startsWith(p))) doomed.push(k);
+      }
+      for (const k of doomed) {
+        try { localStorage.removeItem(k); } catch {}
+      }
+      return doomed.length;
+    } catch { return 0; }
+  }
+  return {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    remove(k) { try { localStorage.removeItem(k); } catch {} },
+    setCache(k, v) {
+      try { localStorage.setItem(k, v); return true; } catch { return false; }
+    },
+    setDurable(k, v) {
+      try { localStorage.setItem(k, v); return true; }
+      catch {
+        if (evictCaches() > 0) {
+          try { localStorage.setItem(k, v); return true; } catch {}
+        }
+        return false;
+      }
+    },
+    evictCaches
+  };
+})();
+window.xzStorage = xzStorage;
+
 function save_home_snap() {
   if (!me) return;
   const __c = __summary_counts();
@@ -36,10 +72,8 @@ function save_home_snap() {
     recent,
     at: Date.now()
   });
-  try {
-    localStorage.setItem(home_snap_key(), snap);
-    localStorage.setItem(home_snap_last_key, snap);
-  } catch {}
+  xzStorage.setCache(home_snap_key(), snap);
+  xzStorage.setCache(home_snap_last_key, snap);
 }
 
 function read_boot_snap() {
@@ -1145,6 +1179,12 @@ function go(p) {
     _histPage = p;
   } catch (e) {}
   if (p !== "ai" && typeof window.close_ai_studio === "function") window.close_ai_studio(true);
+  if (p !== "study") {
+    const __sp = $("studyPage");
+    if (__sp && __sp.classList.contains("is-fullscreen") && typeof study_toggle_fullscreen === "function") study_toggle_fullscreen();
+    if (typeof study_set_viewport === "function") study_set_viewport(false);
+    if (typeof study_close_more === "function") study_close_more();
+  }
   const isToolbox = TOOLBOX_PAGES.has(p);
   if (isToolbox) last_toolbox_page = p;
   cur_page = p;
@@ -1503,12 +1543,10 @@ async function enter(isBoot = false) {
   tasksFullLoaded = false;
   __summaryListsPromise = null;
 
-  /* SWR 秒开通道（彻底解决二次启动卡 82%）：有本地有效快照时直接进首页，后台静默校验并刷新；401 立即踢回登录页 */
+  /* SWR 秒开通道：有本地有效快照时直接进首页，后台静默校验并刷新；401 立即踢回登录页 */
   if (isBoot && !boot_gate_done && token && summary_mode_active()) {
     const snap = read_boot_snap();
     if (snap) {
-      // 让 app.js 顶层其余 const/let（如 schedState）完成初始化后再渲染，彻底避免 TDZ
-      await new Promise(r => setTimeout(r, 0));
       try {
         me = { id: snap.uid, username: snap.uname, display_name: snap.dname || snap.uname, role: snap.role || "student" };
         homeSummary = __build_home_summary({
@@ -1626,7 +1664,7 @@ async function enter(isBoot = false) {
   } catch (e) {
     if (e.status === 401) {
       clear_boot_snaps();
-      try { localStorage.removeItem("xz_token"); } catch {}
+      clear_saved_auth(false);
       token = "";
       await wait_assets_ready();
       if (isBoot && !boot_gate_done) {
@@ -2397,7 +2435,7 @@ function __kbReadListCache() {
 function __kbWriteListCache(payload) {
   try {
     if (!payload || !Array.isArray(payload.docs) || !payload.docs.length) return;
-    localStorage.setItem(KB_LIST_CACHE_KEY, JSON.stringify({
+    xzStorage.setCache(KB_LIST_CACHE_KEY, JSON.stringify({
       at: Date.now(),
       total_docs: Number(payload.total_docs) || payload.docs.length,
       total_chunks: Number(payload.total_chunks) || 0,
@@ -5339,20 +5377,6 @@ $("aiThinking")?.addEventListener("change", () => {
   if (effort) effort.disabled = !$("aiThinking").checked;
 });
 
-(async () => {
-  if (!token) {
-    try { token = localStorage.getItem("xz_token") || ""; } catch {}
-  }
-  if (token) {
-    await enter(true);
-    return;
-  }
-  /* T1：未登录先给可输入的登录页（只等表单绑定 + 首个可交互帧）；
-     登录界面无 #aiStatus 展示，跳过无意义的 /api/status 冷请求 */
-  set_boot_progress(100, "校园服务已就绪，请登录 ✨", false);
-  await finish_boot_gate(true);
-})();
-
 async function load_users() {
   try {
     if (me?.role !== "admin") {
@@ -6660,10 +6684,7 @@ function schedPayload() {
     courses:schedState.courses, base_updated_at:schedState.version ?? null };
 }
 function schedSaveLocal() {
-  try {
-    localStorage.setItem(schedCacheKey(),JSON.stringify({...schedPayload(),dirty:schedState.dirty}));
-    return true;
-  } catch { return false; }
+  return xzStorage.setDurable(schedCacheKey(), JSON.stringify({ ...schedPayload(), dirty: schedState.dirty }));
 }
 function schedQueueSync() {
   ++schedSyncSeq;
@@ -9815,18 +9836,32 @@ function study_prewarm() {
   });
 })();
 
-// 切换到其他页面时关闭全屏与浮层锁，避免遮挡
-if (typeof go === "function" && !go.__studyPatched) {
-  const study_orig_go = go;
-  // eslint-disable-next-line no-func-assign
-  go = function (p) {
-    if (p !== "study") {
-      const page = study_el("studyPage");
-      if (page && page.classList.contains("is-fullscreen")) study_toggle_fullscreen();
-      study_set_viewport(false);
-      study_close_more();
-    }
-    return study_orig_go(p);
-  };
-  go.__studyPatched = true;
-}
+// 供安卓宿主安全读取快照：明确标记 tasksLoaded / scheduleLoaded，避免摘要启动时用空数组覆盖闹钟
+window.__xzBuildNativeSyncPayload = function () {
+  try {
+    const s = (typeof schedState !== "undefined" && schedState && Array.isArray(schedState.courses)) ? schedState : null;
+    const tLoaded = (typeof tasksFullLoaded !== "undefined") ? !!tasksFullLoaded : false;
+    const t = (tLoaded && Array.isArray(tasks)) ? tasks : null;
+    return JSON.stringify({
+      schedule: s,
+      scheduleLoaded: !!s,
+      tasks: t || [],
+      tasksLoaded: tLoaded
+    });
+  } catch (e) {
+    return "";
+  }
+};
+
+// 启动入口置于全部顶层声明之后，彻底消除 TDZ 顺序隐患（无需 setTimeout(0)）
+(async () => {
+  if (!token) {
+    try { token = localStorage.getItem("xz_token") || ""; } catch {}
+  }
+  if (token) {
+    await enter(true);
+    return;
+  }
+  set_boot_progress(100, "校园服务已就绪，请登录 ✨", false);
+  await finish_boot_gate(true);
+})();

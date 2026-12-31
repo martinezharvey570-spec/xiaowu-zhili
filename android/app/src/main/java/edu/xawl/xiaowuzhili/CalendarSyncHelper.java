@@ -499,18 +499,10 @@ public class CalendarSyncHelper {
         return m >= 5 && m <= 9;
     }
 
-    public static int[] getPeriodStartHm(int period1Based) {
-        return getPeriodStartHm(period1Based, System.currentTimeMillis());
-    }
-
     public static int[] getPeriodStartHm(int period1Based, long dateMs) {
         int[][] tbl = isSummerSchedule(dateMs) ? SUMMER_START_HM : WINTER_START_HM;
         int idx = Math.min(tbl.length - 1, Math.max(0, period1Based - 1));
         return tbl[idx];
-    }
-
-    public static int[] getPeriodEndHm(int period1Based) {
-        return getPeriodEndHm(period1Based, System.currentTimeMillis());
     }
 
     public static int[] getPeriodEndHm(int period1Based, long dateMs) {

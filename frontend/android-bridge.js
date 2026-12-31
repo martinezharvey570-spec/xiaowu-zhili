@@ -370,16 +370,38 @@
   }
 
   // ---------------------------------------------------------
-  // 1. 拦截并增强 Blob 文件下载（兼容导出咨询记录 .txt）
+  // 1. 拦截并增强 Blob 文件下载（有界缓存 + 自动回收，避免 WebView 内存泄漏）
   // ---------------------------------------------------------
+  var BLOB_STORE_MAX = 16;
+  var BLOB_TTL_MS = 60000;
   var blobStore = new Map();
   var origCreateObjectURL = URL.createObjectURL.bind(URL);
+  var origRevokeObjectURL = typeof URL.revokeObjectURL === "function" ? URL.revokeObjectURL.bind(URL) : function () {};
+  function dropBlobEntry(url) {
+    var entry = blobStore.get(url);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    blobStore.delete(url);
+  }
   URL.createObjectURL = function (blob) {
     var url = origCreateObjectURL(blob);
     if (blob instanceof Blob) {
-      blobStore.set(url, blob);
+      while (blobStore.size >= BLOB_STORE_MAX) {
+        var oldestUrl = blobStore.keys().next().value;
+        dropBlobEntry(oldestUrl);
+        try { origRevokeObjectURL(oldestUrl); } catch (e) {}
+      }
+      var timer = setTimeout(function () {
+        dropBlobEntry(url);
+        try { origRevokeObjectURL(url); } catch (e) {}
+      }, BLOB_TTL_MS);
+      blobStore.set(url, { blob: blob, timer: timer });
     }
     return url;
+  };
+  URL.revokeObjectURL = function (url) {
+    dropBlobEntry(url);
+    return origRevokeObjectURL(url);
   };
 
   var origClick = HTMLAnchorElement.prototype.click;
@@ -387,7 +409,8 @@
     var href = this.getAttribute("href") || this.href || "";
     var downloadName = this.getAttribute("download") || ("校务智理导出文件_" + new Date().toISOString().slice(0, 10) + ".txt");
     if (isAndroidApp && window.AndroidBridge && href.indexOf("blob:") === 0) {
-      var blob = blobStore.get(href);
+      var rec = blobStore.get(href);
+      var blob = rec && rec.blob;
       if (blob) {
         var reader = new FileReader();
         reader.onloadend = function () {
@@ -398,6 +421,9 @@
             window.AndroidBridge.saveBase64File(base64data, downloadName, blob.type || "text/plain;charset=utf-8");
           } catch (e) {
             console.error("AndroidBridge saveBase64File failed:", e);
+          } finally {
+            dropBlobEntry(href);
+            try { origRevokeObjectURL(href); } catch (e2) {}
           }
         };
         reader.readAsDataURL(blob);
@@ -513,20 +539,15 @@
     setupRememberUI();
     syncNativeTheme();
     window.addEventListener("xz-theme-sync", function () {
-      setTimeout(syncNativeTheme, 20);
+      setTimeout(syncNativeTheme, 10);
     });
-    var themeBtn = document.getElementById("themeToggle");
-    if (themeBtn) {
-      themeBtn.addEventListener("click", function () {
-        setTimeout(syncNativeTheme, 50);
-      });
-    }
     if (!isAndroidApp) {
       updateInstallButtons();
     }
   }
 
-  if (!isAndroidApp && "serviceWorker" in navigator && /^https?:/i.test(location.protocol)) {
+  // 统一在 HTTPS（含 Android WebView）启用 Service Worker，与原生缓存策略保持一致
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("/sw.js").catch(function () {});
     });

@@ -55,6 +55,52 @@ public class BootBookView extends View {
     };
 
     private long readyStartMs = 0L;
+    private LinearGradient coverShader;
+    private LinearGradient pageShader;
+    private LinearGradient spineShader;
+    private LinearGradient crestShader;
+    private boolean shadersDark = false;
+    private float cachedBookW = -1f;
+    private float cachedBookH = -1f;
+    private final float[] flipPhases = new float[3];
+    private final int[] flipOrder = new int[3];
+    private final float[] bubbleTargetX = new float[5];
+    private final float[] bubbleTargetY = new float[5];
+    private static final float[] BUBBLE_PHASES = new float[]{0f, 0.2f, 0.4f, 0.6f, 0.8f};
+
+    private void ensureCachedShaders(float bookW, float bookH) {
+        if (coverShader != null && shadersDark == isDark && cachedBookW == bookW && cachedBookH == bookH) return;
+        shadersDark = isDark;
+        cachedBookW = bookW;
+        cachedBookH = bookH;
+        float halfW = bookW * 0.5f;
+        float halfH = bookH * 0.5f;
+        float pageTop = -halfH + dp(4.5f);
+        float pageBot = halfH - dp(6.2f);
+        coverShader = new LinearGradient(
+                -halfW, -halfH, halfW, halfH,
+                new int[]{Color.parseColor("#3B82F6"), Color.parseColor("#2563EB"), Color.parseColor("#4F46E5")},
+                new float[]{0f, 0.52f, 1f},
+                Shader.TileMode.CLAMP
+        );
+        int pageTopCol = isDark ? Color.parseColor("#E8F0FF") : Color.parseColor("#FFFFFF");
+        int pageBotCol = isDark ? Color.parseColor("#CBD9F6") : Color.parseColor("#EEF4FF");
+        pageShader = new LinearGradient(0f, pageTop, 0f, pageBot, pageTopCol, pageBotCol, Shader.TileMode.CLAMP);
+        spineShader = new LinearGradient(
+                -dp(4.5f), 0f, dp(4.5f), 0f,
+                new int[]{Color.TRANSPARENT, Color.argb(56, 30, 58, 138), Color.TRANSPARENT},
+                new float[]{0f, 0.5f, 1f},
+                Shader.TileMode.CLAMP
+        );
+        float halfCrest = dp(27f) * 0.5f;
+        crestShader = new LinearGradient(
+                -halfCrest, -halfCrest, halfCrest, halfCrest,
+                Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"),
+                Shader.TileMode.CLAMP
+        );
+        bubbleTargetX[0] = -dp(46f); bubbleTargetX[1] = dp(44f); bubbleTargetX[2] = -dp(22f); bubbleTargetX[3] = dp(24f); bubbleTargetX[4] = 0f;
+        bubbleTargetY[0] = -dp(72f); bubbleTargetY[1] = -dp(66f); bubbleTargetY[2] = -dp(84f); bubbleTargetY[3] = -dp(82f); bubbleTargetY[4] = -dp(92f);
+    }
 
     public BootBookView(Context context) {
         super(context);
@@ -242,15 +288,11 @@ public class BootBookView extends View {
     private void drawBookBody(Canvas canvas, float bookW, float bookH, float tSec) {
         float halfW = bookW * 0.5f;
         float halfH = bookH * 0.5f;
+        ensureCachedShaders(bookW, bookH);
 
         rect.set(-halfW, -halfH, halfW, halfH);
         paint.setStyle(Paint.Style.FILL);
-        paint.setShader(new LinearGradient(
-                -halfW, -halfH, halfW, halfH,
-                new int[]{Color.parseColor("#3B82F6"), Color.parseColor("#2563EB"), Color.parseColor("#4F46E5")},
-                new float[]{0f, 0.52f, 1f},
-                Shader.TileMode.CLAMP
-        ));
+        paint.setShader(coverShader);
         canvas.drawRoundRect(rect, dp(10.5f), dp(10.5f), paint);
         paint.setShader(null);
 
@@ -266,48 +308,40 @@ public class BootBookView extends View {
         float pageTop = -halfH + pagePadTop;
         float pageBot = halfH - pagePadBot;
 
-        int pageTopCol = isDark ? Color.parseColor("#E8F0FF") : Color.parseColor("#FFFFFF");
-        int pageBotCol = isDark ? Color.parseColor("#CBD9F6") : Color.parseColor("#EEF4FF");
         int lineCol = isDark ? Color.argb(85, 37, 99, 235) : Color.argb(54, 37, 99, 235);
 
         rect.set(-halfW + pagePadX, pageTop, -dp(1f), pageBot);
-        paint.setShader(new LinearGradient(0f, pageTop, 0f, pageBot, pageTopCol, pageBotCol, Shader.TileMode.CLAMP));
+        paint.setShader(pageShader);
         canvas.drawRoundRect(rect, dp(4f), dp(4f), paint);
         paint.setShader(null);
         drawPageLines(canvas, rect.left + dp(7f), rect.right - dp(7f), pageTop + dp(10.5f), pageBot - dp(11.5f), lineCol);
 
         rect.set(dp(1f), pageTop, halfW - pagePadX, pageBot);
-        paint.setShader(new LinearGradient(0f, pageTop, 0f, pageBot, pageTopCol, pageBotCol, Shader.TileMode.CLAMP));
+        paint.setShader(pageShader);
         canvas.drawRoundRect(rect, dp(4f), dp(4f), paint);
         paint.setShader(null);
         drawPageLines(canvas, rect.left + dp(7f), rect.right - dp(7f), pageTop + dp(10.5f), pageBot - dp(11.5f), lineCol);
 
         rect.set(-dp(4.5f), pageTop, dp(4.5f), pageBot);
-        paint.setShader(new LinearGradient(
-                -dp(4.5f), 0f, dp(4.5f), 0f,
-                new int[]{Color.TRANSPARENT, Color.argb(56, 30, 58, 138), Color.TRANSPARENT},
-                new float[]{0f, 0.5f, 1f},
-                Shader.TileMode.CLAMP
-        ));
+        paint.setShader(spineShader);
         canvas.drawRect(rect, paint);
         paint.setShader(null);
 
-        float[] phases = new float[3];
         for (int i = 0; i < 3; i++) {
-            phases[i] = ((tSec / FLIP_CYCLE_SEC) + i / 3f) % 1f;
+            flipPhases[i] = ((tSec / FLIP_CYCLE_SEC) + i / 3f) % 1f;
+            flipOrder[i] = i;
         }
-        int[] order = new int[]{0, 1, 2};
         for (int i = 0; i < 2; i++) {
             for (int j = i + 1; j < 3; j++) {
-                if (Math.sin(phases[order[i]] * Math.PI) > Math.sin(phases[order[j]] * Math.PI)) {
-                    int tmp = order[i];
-                    order[i] = order[j];
-                    order[j] = tmp;
+                if (Math.sin(flipPhases[flipOrder[i]] * Math.PI) > Math.sin(flipPhases[flipOrder[j]] * Math.PI)) {
+                    int tmp = flipOrder[i];
+                    flipOrder[i] = flipOrder[j];
+                    flipOrder[j] = tmp;
                 }
             }
         }
-        for (int idx : order) {
-            drawFlippingLeaf(canvas, phases[idx], pageW, pageTop, pageBot, lineCol);
+        for (int i = 0; i < 3; i++) {
+            drawFlippingLeaf(canvas, flipPhases[flipOrder[i]], pageW, pageTop, pageBot, lineCol);
         }
     }
 
@@ -381,11 +415,7 @@ public class BootBookView extends View {
         canvas.drawRoundRect(rect, dp(10.5f), dp(10.5f), paint);
 
         rect.set(-half, -half, half, half);
-        paint.setShader(new LinearGradient(
-                -half, -half, half, half,
-                Color.parseColor("#2563EB"), Color.parseColor("#4F46E5"),
-                Shader.TileMode.CLAMP
-        ));
+        paint.setShader(crestShader);
         canvas.drawRoundRect(rect, dp(8.5f), dp(8.5f), paint);
         paint.setShader(null);
 
@@ -399,9 +429,9 @@ public class BootBookView extends View {
     }
 
     private void drawCampusBubbles(Canvas canvas, float originX, float originY, float tSec) {
-        final float[] targetX = new float[]{-dp(46f), dp(44f), -dp(22f), dp(24f), 0f};
-        final float[] targetY = new float[]{-dp(72f), -dp(66f), -dp(84f), -dp(82f), -dp(92f)};
-        final float[] phases = new float[]{0f, 0.2f, 0.4f, 0.6f, 0.8f};
+        final float[] targetX = bubbleTargetX;
+        final float[] targetY = bubbleTargetY;
+        final float[] phases = BUBBLE_PHASES;
 
         float radius = dp(14.5f);
         for (int i = 0; i < 5; i++) {

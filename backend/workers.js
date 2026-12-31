@@ -341,7 +341,7 @@ let schemaInitialized = false;
 /* T2d：部署迁移版本（backend/migrations/0001_init.sql 写入 schema_meta.version） */
 const SCHEMA_VERSION = 1;
 
-// 通知列表短 TTL 内存缓存（隔离实例级，20 秒）：/api/sync/boot 与 /api/notices 高频读取不再每次打 D1；通知写操作即时失效
+// 通知列表短 TTL 内存缓存（隔离实例级，30 秒）：/api/sync/boot 与 /api/notices 高频读取不再每次打 D1；通知写操作即时失效
 let __noticesListCache = null;
 const NOTICES_CACHE_TTL_MS = 30000;
 // 知识库目录列表短 TTL 缓存（按部门维度，30 秒）：避免重复合并/序列化 40KB 目录；自定义制度变更时清空
@@ -690,6 +690,7 @@ let _kbChunks = null;
 let _kbLoadError = null;
 let _kbPromise = null;
 // 冷启动优先读取 CI 预构建的分块 JSON（chunks.json.gz，跳过 28.5 万字符原文解析）；缺失时回退解析原文
+// 直接返回原始 JSON 文本以消除冷隔离 JSON.parse -> JSON.stringify -> caches.put -> JSON.parse 的双次序列化
 async function loadKnowledgeDataFromR2(env) {
     if (!env.KNOWLEDGE_R2) throw new Error("缺少 R2 绑定 KNOWLEDGE_R2");
     const gunzipText = async (obj) => {
@@ -699,25 +700,25 @@ async function loadKnowledgeDataFromR2(env) {
     const cg = await env.KNOWLEDGE_R2.get("knowledge/chunks.json.gz");
     if (cg) {
         try {
-            const arr = JSON.parse(await gunzipText(cg));
-            if (Array.isArray(arr) && arr.length) return { chunks: arr };
+            const rawText = await gunzipText(cg);
+            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks" };
         } catch (e) { console.warn("[kb] corrupt chunks.json.gz, falling back", e); }
     }
     const cj = await env.KNOWLEDGE_R2.get("knowledge/chunks.json");
     if (cj) {
         try {
-            const arr = JSON.parse(await cj.text());
-            if (Array.isArray(arr) && arr.length) return { chunks: arr };
+            const rawText = await cj.text();
+            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks" };
         } catch (e) { console.warn("[kb] corrupt chunks.json, falling back", e); }
     }
     const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
     if (gz) {
-        try { return { text: await gunzipText(gz) }; }
+        try { return { rawText: await gunzipText(gz), kind: "text" }; }
         catch (e) { console.warn("[kb] corrupt base.txt.gz, falling back", e); }
     }
     const raw = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
     if (!raw) throw new Error("R2 中不存在 knowledge/chunks.json(.gz) 或 knowledge/base.txt(.gz)");
-    return { text: await raw.text() };
+    return { rawText: await raw.text(), kind: "text" };
 }
 async function ensureKnowledgeBase(env) {
     if (_kbChunks || _kbRawText) return _kbChunks || _kbRawText;
@@ -737,8 +738,8 @@ async function ensureKnowledgeBase(env) {
                 }
                 if (!payloadText || (kind !== "chunks" && kind !== "text")) {
                     const data = await loadKnowledgeDataFromR2(env);
-                    if (data.chunks) { payloadText = JSON.stringify(data.chunks); kind = "chunks"; }
-                    else { payloadText = data.text; kind = "text"; }
+                    payloadText = data.rawText;
+                    kind = data.kind;
                     if (cache) {
                         try {
                             await cache.put(cacheKey, new Response(payloadText, { headers: { "Cache-Control": "max-age=300", "X-Kb-Kind": kind } }));
@@ -746,8 +747,12 @@ async function ensureKnowledgeBase(env) {
                     }
                 }
                 if (kind === "chunks") {
-                    try { _kbChunks = JSON.parse(payloadText); _kbRawText = null; }
-                    catch (pe) {
+                    try {
+                        const parsed = JSON.parse(payloadText);
+                        if (!Array.isArray(parsed) || !parsed.length) throw new Error("chunks.json 为空或格式无效");
+                        _kbChunks = parsed;
+                        _kbRawText = null;
+                    } catch (pe) {
                         if (cache) { try { await cache.delete(cacheKey); } catch {} }
                         throw pe;
                     }
@@ -5594,8 +5599,9 @@ async function handleStudyRoutes(reqCtx) {
         throw err("仅支持 GET / PUT", 405);
     }
 
-    await checkRateLimitGlobal(env, "study_sync", STUDY_SYNC_MAP, clientIp, STUDY_SYNC_MAX, STUDY_SYNC_WINDOW_MS, "同步过于频繁，请稍后再试");
+    // 先鉴权再消耗 D1 限流写入，避免未鉴权洪泛流量消耗数据库写配额
     const u = await getUser(request, env);
+    await checkRateLimitGlobal(env, "study_sync", STUDY_SYNC_MAP, clientIp, STUDY_SYNC_MAX, STUDY_SYNC_WINDOW_MS, "同步过于频繁，请稍后再试");
 
     if (request.method === "GET") {
         /* T2d：按账号 rev 的条件 GET —— 客户端在确认本地确有该账号该 rev 的完整副本时带 If-None-Match: "sd-<rev>"；
@@ -6409,7 +6415,12 @@ async function handleKnowledgeRoutes(reqCtx) {
                     total_chunks: getKnowledgeEngine().chunks.length + customDocs.length,
                     docs: slimDocs
                 };
-                if (__kbListCache.size > 60) __kbListCache.clear();
+                // LRU 淘汰单条最旧缓存，避免满 60 条整表清空造成抖动
+                if (__kbListCache.has(kbCacheKey)) __kbListCache.delete(kbCacheKey);
+                else if (__kbListCache.size >= 60) {
+                    const oldestKbKey = __kbListCache.keys().next().value;
+                    __kbListCache.delete(oldestKbKey);
+                }
                 __kbListCache.set(kbCacheKey, { ts: Date.now(), payload: kbPayload });
                 return json(kbPayload, 200, kbListHeaders);
             }
@@ -6694,6 +6705,27 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                 const pending = row?.pending_count || 0;
 
                 const customDocsStats = await loadCustomKnowledgeDocs(env);
+                // 避免仅为了统计份数在冷隔离上触发 R2 读取与完整倒排索引构建
+                let baseDocCount = 0;
+                let baseChunkCount = 0;
+                if (_kbEngine) {
+                    baseDocCount = _kbEngine.docCount;
+                    baseChunkCount = _kbEngine.chunks.length;
+                } else if (Array.isArray(_kbChunks)) {
+                    const titleSet = new Set();
+                    for (const ch of _kbChunks) titleSet.add(ch.docTitle || ch.name || "");
+                    baseDocCount = titleSet.size;
+                    baseChunkCount = _kbChunks.length;
+                } else if (env.KNOWLEDGE_R2) {
+                    try {
+                        const mf = await env.KNOWLEDGE_R2.get("knowledge/manifest.json");
+                        if (mf) {
+                            const meta = await mf.json();
+                            baseDocCount = Number(meta?.docCount || meta?.docs || 0);
+                            baseChunkCount = Number(meta?.chunkCount || meta?.chunks || 0);
+                        }
+                    } catch {}
+                }
                 return json({
                     user_count: users,
                     student_count: students,
@@ -6702,9 +6734,10 @@ async function handleAdminAnalyticsRoutes(reqCtx) {
                     completed_count: completed,
                     pending_count: pending,
                     completion_rate: tasks ? Math.round(completed / tasks * 100) : 0,
-                    knowledge_files: getKnowledgeEngine().docCount + customDocsStats.length,
+                    knowledge_files: baseDocCount > 0 ? baseDocCount + customDocsStats.length : null,
                     custom_knowledge_files: customDocsStats.length,
-                    knowledge_chunks: getKnowledgeEngine().chunks.length + customDocsStats.length,
+                    knowledge_chunks: baseChunkCount > 0 ? baseChunkCount + customDocsStats.length : null,
+                    knowledge_stats_warm: !!(_kbEngine || Array.isArray(_kbChunks) || baseDocCount > 0),
                     knowledge_search_version: KNOWLEDGE_SEARCH_VERSION
                 }, 200, headers);
             }
@@ -8796,8 +8829,7 @@ export default {
                 || path.startsWith("/api/knowledge")
                 || path.startsWith("/api/ai")
                 || path === "/api/analytics/insights"
-                || path === "/api/analytics/draft-notice"
-                || path === "/api/stats";
+                || path === "/api/analytics/draft-notice";
             if (kbNeeded) await ensureKnowledgeBase(env);
             if (path === "/api/health" && request.method === "GET") return await withConditionalCache(request, await handleHealth(env, headers));
             if (!env.DB) throw err("缺少 D1 数据库绑定 DB，请检查 Cloudflare 配置", 500);
