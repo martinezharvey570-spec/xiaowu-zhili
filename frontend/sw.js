@@ -1,4 +1,4 @@
-const CACHE_NAME = "xiaowu-zhili-v1292";
+const CACHE_NAME = "xiaowu-zhili-v1293";
 const CACHE_PREFIX = "xiaowu-zhili-v";
 /* T4：预缓存清单由 tools/sync-web-assets.mjs 依据 tools/web-assets.manifest.json 生成（勿手改；改完资源运行该脚本）
    核心外壳必须成功（失败则本次安装失败、旧版继续接管）；可选模块逐个尽力缓存，单个失败不拖垮安装。 */
@@ -13,7 +13,7 @@ const CORE_ASSETS = [
   "/app.js?v=ab019e5a",
   "/ios-polish.js?v=56173cd7",
   "/config.js?v=2a246464",
-  "/android-bridge.js?v=4329452d",
+  "/android-bridge.js?v=4afea830",
   "/manifest.json"
 ];
 const OPTIONAL_ASSETS = [

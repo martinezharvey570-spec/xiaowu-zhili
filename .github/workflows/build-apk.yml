@@ -83,7 +83,7 @@ jobs:
             const j=JSON.parse(fs.readFileSync(p,'utf8'));
             j.versionCode=Number(process.env.VC);
             j.versionName=process.env.VN;
-            j.apkUrl='https://messageweb.xyz/xiaowu-zhili.apk';
+            j.apkUrl='https://messageweb.xyz/xiaowu-zhili.apk?v='+VC;
             fs.writeFileSync(p, JSON.stringify(j, null, 2) + '\n');
           "
 

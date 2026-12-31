@@ -569,7 +569,7 @@
     if (authForm && !document.getElementById("downloadAppBtnAuth")) {
       var btn = document.createElement("a");
       btn.id = "downloadAppBtnAuth";
-      btn.href = "/xiaowu-zhili.apk";
+      btn.href = "/xiaowu-zhili.apk?v=" + Date.now();
       btn.setAttribute("download", "校务智理.apk");
       btn.className = "demo-login-link";
       btn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--blue);font-size:13px;font-weight:600;font-family:inherit;text-decoration:none;";
@@ -587,7 +587,7 @@
     if (sideBottom && !document.getElementById("downloadAppBtnSide")) {
       var sbtn = document.createElement("a");
       sbtn.id = "downloadAppBtnSide";
-      sbtn.href = "/xiaowu-zhili.apk";
+      sbtn.href = "/xiaowu-zhili.apk?v=" + Date.now();
       sbtn.setAttribute("download", "校务智理.apk");
       sbtn.style.cssText = "display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:var(--radius-sm);color:var(--muted);font-weight:600;min-height:38px;font-size:13px;font-family:inherit;text-decoration:none;text-align:left;box-sizing:border-box;width:100%;";
       sbtn.innerHTML = '<svg class="ico" style="width:15px;height:15px;opacity:.75;" aria-hidden="true"><use href="#i-download"/></svg>下载安卓端应用';

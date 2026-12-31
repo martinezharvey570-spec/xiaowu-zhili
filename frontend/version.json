@@ -1,7 +1,7 @@
 {
-  "versionCode": 118,
-  "versionName": "1.060",
-  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk",
-  "notes": "1. 取消上滑时日期行淡出效果，日期年月日始终显示；2. 修复加载时偶发闪暗色模式：登录页不再把深色偏好写入原生，启动开屏严格跟随真实深浅色主题；3. 保留其余 iOS 视觉细节与性能优化。",
-  "releaseNotes": "1. 取消上滑时日期行淡出效果，日期年月日始终显示；2. 修复加载时偶发闪暗色模式：登录页不再把深色偏好写入原生，启动开屏严格跟随真实深浅色主题；3. 保留其余 iOS 视觉细节与性能优化。"
+  "versionCode": 119,
+  "versionName": "1.061",
+  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk?v=119",
+  "notes": "1. 修复 APK 下载缓存问题：版本信息与下载链接携带版本号参数，APK 响应改为 no-cache + 纯 ASCII 文件名，避免浏览器/边缘缓存下载到旧版本；2. 保留此前视觉与启动优化。",
+  "releaseNotes": "1. 修复 APK 下载缓存问题：版本信息与下载链接携带版本号参数，APK 响应改为 no-cache + 纯 ASCII 文件名，避免浏览器/边缘缓存下载到旧版本；2. 保留此前视觉与启动优化。"
 }
