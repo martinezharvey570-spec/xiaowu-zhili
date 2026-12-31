@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.052";
+    private String appVersionName = "1.053";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -172,6 +172,11 @@ public class MainActivity extends Activity {
     });
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "xiaowu-net");
+        t.setDaemon(true);
+        return t;
+    });
+    private final ExecutorService fetchExecutor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "xiaowu-fetch");
         t.setDaemon(true);
         return t;
     });
@@ -1786,6 +1791,24 @@ public class MainActivity extends Activity {
             return out.toString();
         }
 
+        /** 异步原生 HTTP 桥：后台线程执行请求，完成后通过 evaluateJavascript 回调主页面，避免阻塞 WebView JS 线程。 */
+        @JavascriptInterface
+        public void nativeFetchAsync(String reqId, String method, String url, String headersJson, String body, int timeoutMs) {
+            if (reqId == null || reqId.isEmpty()) return;
+            fetchExecutor.execute(() -> {
+                String raw = nativeFetch(method, url, headersJson, body, timeoutMs);
+                runOnUiThread(() -> {
+                    WebView wv = webView;
+                    if (wv == null || isFinishing()) return;
+                    try {
+                        String js = "window.__xzNativeFetchDone&&window.__xzNativeFetchDone("
+                                + JSONObject.quote(reqId) + "," + JSONObject.quote(raw) + ")";
+                        wv.evaluateJavascript(js, null);
+                    } catch (Exception ignored) {}
+                });
+            });
+        }
+
         @JavascriptInterface
         public void openNativeSettings() {
             openNativeSettingsPanel();
@@ -2117,6 +2140,7 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacksAndMessages(null);
         ioExecutor.shutdownNow();
         networkExecutor.shutdownNow();
+        fetchExecutor.shutdownNow();
         if (splashOverlay != null) splashOverlay.animate().cancel();
         if (pendingWebPermissionRequest != null) {
             try { pendingWebPermissionRequest.deny(); } catch (Exception ignored) {}

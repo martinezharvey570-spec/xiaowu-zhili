@@ -7,10 +7,20 @@ final class BootAttempt {
     private final boolean retry;
     private boolean pageFinished;
     private boolean ended;
+    private boolean assetError;
     private int missingScriptCount;
 
     BootAttempt(boolean retry) {
         this.retry = retry;
+    }
+
+    // A cancelled request or duplicate script fetch doesn't prove the document failed.
+    void noteAssetError() {
+        if (!ended) assetError = true;
+    }
+
+    boolean needsProbe() {
+        return retry || assetError;
     }
 
     boolean markPageFinished() {

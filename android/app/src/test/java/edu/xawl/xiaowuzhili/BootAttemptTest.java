@@ -6,6 +6,24 @@ import static edu.xawl.xiaowuzhili.BootAttempt.Action.*;
 import static org.junit.Assert.*;
 
 public class BootAttemptTest {
+    @Test public void cancelledSubresourceCannotEndAHealthyPage() {
+        BootAttempt first = new BootAttempt(false);
+        assertFalse(first.needsProbe());
+        first.noteAssetError();
+        assertTrue(first.needsProbe());
+        assertTrue(first.markPageFinished());
+        assertEquals(HANDOFF, first.probe("\"DONE\""));
+        assertEquals(IGNORE, first.fail());
+    }
+
+    @Test public void lateScriptErrorDoesNotBreakBundledRecovery() {
+        BootAttempt fallback = new BootAttempt(true);
+        assertTrue(fallback.needsProbe());
+        fallback.noteAssetError();
+        assertEquals(WAIT, fallback.probe("\"WAIT\""));
+        assertEquals(HANDOFF, fallback.probe("\"DONE\""));
+    }
+
     @Test public void stalledPageReloadsOnceEvenIfProbeNeverReturns() {
         BootAttempt first = new BootAttempt(false);
         assertEquals(WAIT, first.probe("\"WAIT\""));
