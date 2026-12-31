@@ -327,3 +327,175 @@ dialog:not(#docDialog) .school-search-wrap input {
   padding: 0;
   aspect-ratio: 1 / 1;
 }
+
+/* ---- Migrated from style.css (cascade-safe page-scoped rules) ---- */
+.knowledge-ref-box .doc-ref-chip {
+  background: var(--blue-light);
+  border-color: var(--blue-border);
+  color: var(--blue);
+  font-weight: 500;
+}
+
+.knowledge-ref-box .doc-ref-chip:hover {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
+.doc-dialog-actions { justify-content: space-between; align-items: center; }
+
+.doc-dialog-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-close {
+  color: var(--ink-secondary);
+  font-size: 20px;
+  line-height: 1;
+  place-items: center;
+  cursor: pointer;
+}
+
+.doc-close:hover { background: var(--line); }
+
+.doc-reader-progress {
+  height: 2px;
+  background: var(--line);
+  flex-shrink: 0;
+}
+
+.doc-reader-progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: linear-gradient(90deg, var(--blue), var(--purple));
+  transition: width 0.12s linear;
+}
+
+.doc-outline-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.08em;
+  padding: 2px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+
+.doc-outline-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border-left: 2px solid transparent;
+  cursor: pointer;
+}
+
+.doc-outline-item:hover { background: var(--card); color: var(--ink); }
+
+.doc-outline-item.lv2 {
+  padding-left: 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.doc-outline-item.active {
+  color: var(--blue);
+  background: var(--blue-light);
+  border-left-color: var(--blue);
+  font-weight: 600;
+}
+
+.doc-back-top {
+  position: fixed;
+  right: 18px;
+  bottom: 22px;
+  width: 38px;
+  height: 38px;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  z-index: 30;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(10px);
+  transition: opacity .2s, transform .2s;
+}
+
+.doc-back-top.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.doc-back-top .ico { width: 17px; height: 17px; }
+
+.doc-paper-title { display: none; }
+
+.doc-back-top {
+  border: 0;
+  background-clip: padding-box;
+  -webkit-background-clip: padding-box;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.78) 0%, rgba(240, 246, 255, 0.62) 100%);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 0 0 1px rgba(255, 255, 255, 0.76), 0 12px 28px -6px rgba(15, 23, 42, 0.14);
+}
+
+.doc-back-top { border-radius: 50%; }
+
+.doc-close {
+  border-radius: var(--r-circle);
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.doc-hl-banner {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #1d4ed8;
+  background: linear-gradient(160deg, rgba(59, 130, 246, 0.11), rgba(37, 99, 235, 0.16));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 0 0 1px rgba(37, 99, 235, 0.22);
+}
+
+.doc-hl-spark { color: #2563eb; font-weight: 700; }
+
+.doc-clause-hl {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.13) 0%, rgba(186, 230, 253, 0.16) 100%) !important;
+  border-left: 3px solid #2563eb !important;
+  padding: 8px 12px !important;
+  border-radius: 0 10px 10px 0 !important;
+  margin-left: -4px !important;
+}
+
+html.dark .doc-hl-banner {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.20);
+  box-shadow: 0 0 0 1px rgba(147, 197, 253, 0.28);
+}
+
+html.dark .doc-clause-hl {
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.26) 0%, rgba(37, 99, 235, 0.12) 100%) !important;
+  border-left-color: #60a5fa !important;
+}

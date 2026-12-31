@@ -1,19 +1,60 @@
 // 零依赖无损发布压缩 + 原子 SW 缓存派生 + 孤儿/旧兜底包裁剪脚本
 // 用法：node tools/optimize-dist.mjs
 // 目标：
-//   1. 词法安全 CSS / HTML / JS 无损压缩（JS 使用 vm.Script 语法自检，异常自动回退原文）
-//   2. 仅将活跃清单引用的资产打包入 dist/（跳过 6.5MB subjects.js、已分块的单体 search JSON、孤儿 catalog 与 index.prev.json）
-//   3. 基于 dist 压缩后的最终字节重算 CSS/JS ?v=<hash> 并派生唯一原子 CACHE_NAME（xiaowu-zhili-v<seq>-<hash6>），杜绝原地改写活缓存
+//   1. 词法安全 CSS / HTML(+SVG空白) / JS（含模板字符串嵌套 ${} 栈追踪）无损压缩 + vm.Script 语法自检
+//   2. 仅将活跃清单引用的资产打包入 dist/（跳过 6.5MB subjects.js、已分块单体 search JSON、孤儿 catalog 与 index.prev.json）
+//   3. 基于 dist 压缩后的最终字节重算 CSS/JS ?v=<hash> 并派生唯一原子 CACHE_NAME（xiaowu-zhili-v<seq>-<hash6>）
 //   4. 输出每个核心文件的 Raw / Compressed / Brotli 与香农熵报告
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import vm from "node:vm";
+import { execFileSync } from "node:child_process";
 
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "frontend");
 const DIST = path.join(ROOT, "dist");
+
+function detectEsbuild() {
+  const args = ["--version"];
+  const attempts = process.platform === "win32"
+    ? [
+        { bin: "cmd.exe", prefix: ["/d", "/s", "/c", "esbuild"] },
+        { bin: "esbuild", prefix: [] }
+      ]
+    : [{ bin: "esbuild", prefix: [] }];
+  for (const a of attempts) {
+    try {
+      const ver = execFileSync(a.bin, [...a.prefix, ...args], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+        timeout: 5000
+      }).trim();
+      if (/^\d+\.\d+/.test(ver)) return { bin: a.bin, prefix: a.prefix, ver };
+    } catch {}
+  }
+  return null;
+}
+const ESBUILD = detectEsbuild();
+
+function minifyJsWithEsbuild(src, filename) {
+  if (!ESBUILD) return null;
+  try {
+    const out = execFileSync(ESBUILD.bin, [...ESBUILD.prefix, "--minify", "--target=es2018", "--loader=js", `--sourcefile=${filename}`], {
+      input: src,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      timeout: 30000
+    });
+    const trimmed = out.trim();
+    new vm.Script(trimmed, { filename });
+    return trimmed.length < src.length ? trimmed : src;
+  } catch (err) {
+    console.warn(`[optimize-dist] esbuild failed for ${filename}, falling back: ${err.message}`);
+    return null;
+  }
+}
 
 function shannonEntropy(buf) {
   if (!buf.length) return 0;
@@ -52,7 +93,7 @@ function minifyCssSafe(src) {
   return s;
 }
 
-// 安全 HTML 压缩：不触碰 script/style/pre/textarea/svg（内联 style 同步安全压缩）
+// 安全 HTML 压缩：不触碰 script/pre/textarea；内联 style 安全压缩；不含 <text> 的 svg 折叠标签间空白
 function minifyHtmlSafe(src) {
   const protectedBlocks = [];
   const protect = m => `\u0000H${protectedBlocks.push(m) - 1}\u0000`;
@@ -63,23 +104,55 @@ function minifyHtmlSafe(src) {
     const blk = protectedBlocks[Number(i)];
     const sm = blk.match(/^(<style\b[^>]*>)([\s\S]*?)(<\/style>)$/i);
     if (sm) return sm[1] + minifyCssSafe(sm[2]) + sm[3];
+    if (/^<svg\b/i.test(blk) && !/<text\b/i.test(blk)) {
+      return blk.replace(/>\s+</g, "><").replace(/\s{2,}/g, " ");
+    }
     return blk;
   });
   return s.trim();
 }
 
-// 保守零依赖 JS 注释/空行/行首尾空白剥离（严格状态机保护字符串/模板字符串/正则，并经 vm.Script 语法自检）
+// 支持嵌套模板字符串 ${ ... } 与正则字面量的零依赖 JS 安全压缩器（经 vm.Script 语法自检）
 function minifyJsSafe(src, filename) {
   let out = "";
   let i = 0;
   const n = src.length;
+  let lastWord = "";
   let lastNonWs = "";
-  let inTemplateDepth = 0;
-  const regexAllowedAfter = new Set(["", "(", "[", "{", ",", ";", ":", "=", "!", "?", "&", "|", "^", "~", "+", "-", "*", "/", "%", "<", ">", "\n"]);
+  // 记录嵌套 ${ ... } 的花括号深度栈
+  const tplBraceStack = [];
+  const regexAllowedAfterChar = new Set(["", "(", "[", "{", ",", ";", ":", "=", "!", "?", "&", "|", "^", "~", "+", "-", "*", "%", "<", ">", "\n"]);
+  const regexAllowedAfterWord = new Set(["return", "throw", "case", "in", "of", "typeof", "void", "delete", "new", "else", "do", "yield", "await"]);
   const canStartRegex = () => {
-    if (regexAllowedAfter.has(lastNonWs)) return true;
-    const tail = out.slice(-12);
-    return /\b(?:return|throw|case|in|of|typeof|void|delete|new|else|do|yield|await)$/.test(tail);
+    if (lastNonWs === ")") return false;
+    if (regexAllowedAfterWord.has(lastWord)) return true;
+    if (regexAllowedAfterChar.has(lastNonWs)) return true;
+    return false;
+  };
+  const scanTemplateBody = () => {
+    while (i < n) {
+      const c = src[i];
+      if (c === "\\" && i + 1 < n) {
+        out += c + src[i + 1];
+        i += 2;
+        continue;
+      }
+      if (c === "$" && src[i + 1] === "{") {
+        tplBraceStack.push(0);
+        out += "${";
+        i += 2;
+        lastNonWs = "{";
+        lastWord = "";
+        return;
+      }
+      out += c;
+      i++;
+      if (c === "`") {
+        lastNonWs = "`";
+        lastWord = "";
+        return;
+      }
+    }
   };
   while (i < n) {
     const ch = src[i];
@@ -95,42 +168,49 @@ function minifyJsSafe(src, filename) {
         else if (c === q) break;
       }
       lastNonWs = q;
+      lastWord = "";
       continue;
     }
-    // 模板字符串（简化追踪 ${} 嵌套，遇到嵌套模板回退保真）
+    // 模板字符串起点
     if (ch === "`") {
       out += ch; i++;
-      while (i < n) {
-        const c = src[i];
-        if (c === "\\" && i + 1 < n) { out += c + src[i + 1]; i += 2; continue; }
-        if (c === "$" && src[i + 1] === "{") {
-          inTemplateDepth++;
-          out += "${"; i += 2;
-          break;
-        }
-        out += c; i++;
-        if (c === "`") { lastNonWs = "`"; break; }
-      }
+      scanTemplateBody();
       continue;
     }
-    if (inTemplateDepth > 0 && ch === "}") {
-      out += "}"; i++;
-      // 若外层处于模板表达式，仅保守原样输出；遇到复杂嵌套直接回退整文件避免误判
-      return src;
+    // 处于模板表达式 ${ ... } 中追踪花括号
+    if (tplBraceStack.length > 0) {
+      if (ch === "{") {
+        tplBraceStack[tplBraceStack.length - 1]++;
+        out += "{"; i++;
+        lastNonWs = "{"; lastWord = "";
+        continue;
+      }
+      if (ch === "}") {
+        if (tplBraceStack[tplBraceStack.length - 1] === 0) {
+          tplBraceStack.pop();
+          out += "}"; i++;
+          scanTemplateBody();
+          continue;
+        }
+        tplBraceStack[tplBraceStack.length - 1]--;
+        out += "}"; i++;
+        lastNonWs = "}"; lastWord = "";
+        continue;
+      }
     }
-    // 单行注释
+    // 单行注释（忽略 URL 中 http://，因为前面不会是 / 除非被字符串捕获）
     if (ch === "/" && nx === "/") {
       i += 2;
       while (i < n && src[i] !== "\n") i++;
       continue;
     }
-    // 块注释（保留许可/特殊注释）
+    // 块注释（保留 /*! 与 /* @xz- 特殊注释）
     if (ch === "/" && nx === "*") {
-      const isKeep = src[i + 2] === "!" || src.slice(i, i + 10).includes("@xz-");
+      const isKeep = src[i + 2] === "!" || src.slice(i, i + 12).includes("@xz-");
       const end = src.indexOf("*/", i + 2);
       if (end < 0) break;
       if (isKeep) out += src.slice(i, end + 2);
-      else out += " ";
+      else if (out.length && /[A-Za-z0-9_$]/.test(out[out.length - 1]) && /[A-Za-z0-9_$]/.test(src[end + 2] || "")) out += " ";
       i = end + 2;
       continue;
     }
@@ -148,34 +228,47 @@ function minifyJsSafe(src, filename) {
         else if (c === "\n") break;
       }
       while (i < n && /[gimsuyd]/.test(src[i])) { out += src[i]; i++; }
-      lastNonWs = "/";
+      lastNonWs = "/"; lastWord = "";
       continue;
     }
-    // 折叠连续空格/制表符
+    // 折叠水平空白
     if (ch === " " || ch === "\t" || ch === "\r") {
-      if (out.length && out[out.length - 1] !== "\n" && out[out.length - 1] !== " ") out += " ";
+      if (out.length && out[out.length - 1] !== "\n" && out[out.length - 1] !== " ") {
+        const prev = out[out.length - 1];
+        if (!"([{,;:=!?&|^~<>".includes(prev)) out += " ";
+      }
       i++;
       continue;
     }
     if (ch === "\n") {
       if (out.length && out[out.length - 1] !== "\n") {
-        // 移除行尾多余空格
         if (out[out.length - 1] === " ") out = out.slice(0, -1);
         out += "\n";
       }
+      lastNonWs = "\n";
+      lastWord = "";
       i++;
       continue;
     }
+    // 移除标点前的单个空格（保持 + - 安全，不触碰 return / - 等二义情况）
+    if (")]};,:".includes(ch) && out.length && out[out.length - 1] === " ") {
+      out = out.slice(0, -1);
+    }
     out += ch;
     lastNonWs = ch;
+    if (/[A-Za-z0-9_$]/.test(ch)) {
+      lastWord = (lastWord + ch).slice(-12);
+    } else {
+      lastWord = "";
+    }
     i++;
   }
   const trimmed = out.trim();
-  // 如果存在模板表达式提前回退或结果更大，保留原文；同时做语法校验确保零破损
   try {
     new vm.Script(trimmed, { filename });
     return trimmed.length < src.length ? trimmed : src;
-  } catch {
+  } catch (err) {
+    console.warn(`[optimize-dist] JS minify fallback for ${filename}: ${err.message}`);
     return src;
   }
 }
@@ -187,7 +280,6 @@ try {
   const sdManifest = JSON.parse(fs.readFileSync(path.join(SRC, "studydesk/data/subjects/index.json"), "utf8"));
   for (const s of sdManifest.subjects || []) {
     if (typeof s.catalog === "string") activeCatalogFiles.add(path.posix.basename(s.catalog));
-    // 仅当某学科索引未被分块（<=96KB）时才需要保留其单体搜索文件
     if (!s.searchKbMeta && typeof s.searchKb === "string") activeSearchMonoliths.add(path.posix.basename(s.searchKb));
     if (!s.searchQMeta && typeof s.searchQ === "string") activeSearchMonoliths.add(path.posix.basename(s.searchQ));
   }
@@ -201,7 +293,6 @@ function shouldSkipForDist(rel, size) {
   if (rel.startsWith("studydesk/data/catalog/assets/") && activeCatalogFiles.size && !activeCatalogFiles.has(path.posix.basename(rel))) {
     prunedCount++; prunedBytes += size; return true;
   }
-  // 跳过已分块的大体积单体搜索索引（保留 chunks/* 与未分块小学科文件）
   if (/^studydesk\/data\/search\/[^/]+\.json$/.test(rel) && activeSearchMonoliths.size && !activeSearchMonoliths.has(path.posix.basename(rel))) {
     prunedCount++; prunedBytes += size; return true;
   }
@@ -210,6 +301,7 @@ function shouldSkipForDist(rel, size) {
 
 const JS_MINIFY_TARGETS = new Set([
   "app.js", "config.js", "slider.js", "android-bridge.js",
+  "app-ai.js", "app-schedule.js", "app-knowledge.js", "app-admin.js",
   "app-schools.js", "app-tools.js", "app-sched-ui.js",
   "studydesk/sd-app.js", "studydesk/sd-host.js"
 ]);
@@ -235,7 +327,8 @@ function copyAndOptimize(srcDir, distDir, stats) {
       fs.writeFileSync(dp, min);
       stats.push({ rel, raw: raw.length, min: min.length, rawBr: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, minBr: zlib.brotliCompressSync(min, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, hRaw: shannonEntropy(raw), hMin: shannonEntropy(min) });
     } else if (JS_MINIFY_TARGETS.has(rel)) {
-      const minStr = minifyJsSafe(raw.toString("utf8"), rel);
+      const rawStr = raw.toString("utf8");
+      const minStr = minifyJsWithEsbuild(rawStr, rel) ?? minifyJsSafe(rawStr, rel);
       const min = Buffer.from(minStr, "utf8");
       fs.writeFileSync(dp, min);
       if (min.length < raw.length) {
@@ -251,7 +344,6 @@ fs.rmSync(DIST, { recursive: true, force: true });
 const stats = [];
 copyAndOptimize(SRC, DIST, stats);
 
-// 基于 dist 内压缩后的实际字节重算 CSS + JS ?v= 哈希并回写 dist 入口 HTML 与 dist/sw.js
 const hashMap = new Map();
 for (const s of stats) {
   if (s.rel.endsWith(".css") || s.rel.endsWith(".js")) {
@@ -267,7 +359,6 @@ for (const htmlRel of ["index.html", "studydesk/index.html", "sw.js"]) {
     txt = txt.replace(re, "$1?v=" + hash);
   }
   if (htmlRel === "sw.js") {
-    // 基于最终 dist 哈希列表派生唯一原子 CACHE_NAME，彻底杜绝改写 ?v= 却复用旧缓存名
     const distDigest = crypto.createHash("sha256")
       .update([...hashMap.entries()].sort().map(([k, v]) => k + ":" + v).join("|"))
       .digest("hex").slice(0, 6);
@@ -276,7 +367,7 @@ for (const htmlRel of ["index.html", "studydesk/index.html", "sw.js"]) {
   fs.writeFileSync(fp, txt, "utf8");
 }
 
-console.log("=== Production dist/ Optimization Report (Entropy + Brotli) ===");
+console.log(`=== Production dist/ Optimization Report (Entropy + Brotli | JS: ${ESBUILD ? "esbuild " + ESBUILD.ver : "safe-fallback"}) ===`);
 let tRaw = 0, tMin = 0, tRawBr = 0, tMinBr = 0;
 for (const s of stats.sort((a, b) => b.raw - a.raw)) {
   tRaw += s.raw; tMin += s.min; tRawBr += s.rawBr; tMinBr += s.minBr;

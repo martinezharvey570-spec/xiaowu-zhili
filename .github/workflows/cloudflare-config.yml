@@ -34,7 +34,7 @@ jobs:
 
           echo "=== pages project build_config ==="
           curl -sS --max-time 30 -X PATCH -H "$AUTH" -H "Content-Type: application/json" \
-            --data '{"build_config":{"build_command":"node tools/optimize-dist.mjs","destination_dir":"dist","root_dir":""}}' \
+            --data '{"build_config":{"build_command":"npm install -g esbuild@0.25.0 || true; node tools/optimize-dist.mjs","destination_dir":"dist","root_dir":""}}' \
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/pages/projects/frontend-code-for-the-school-administration" \
             | jq -c '{success, errors, build_config: (.result.build_config // null)}' 2>/dev/null || echo "request failed"
 

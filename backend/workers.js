@@ -5786,6 +5786,25 @@ async function handleSyncRoutes(reqCtx) {
         const stmtTaskStats = env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id);
         const stmtSched = env.DB.prepare("SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?").bind(u.id);
 
+        const makeHomeEtag = (userObj, statsObj, recents, schedObj) => {
+            const sig = [
+                userObj.id, userObj.role, userObj.display_name,
+                statsObj.notices, statsObj.pendingTasks, statsObj.doneTasks,
+                (recents || []).map(n => `${n.id}:${n.created_at || ""}:${String(n.title || "").length}`).join(","),
+                schedObj?.updated_at || "", (schedObj?.courses || []).length
+            ].join("|");
+            return etagOf(sig);
+        };
+        const respondHome = (payload) => {
+            const etag = makeHomeEtag(payload.me, payload.stats, payload.recentNotices, payload.schedule);
+            const hHome = { ...headers, "ETag": etag, "Cache-Control": "private, no-cache" };
+            const inm = request.headers.get("If-None-Match") || "";
+            if (!payload.partial.length && inm && inm.split(",").some(t => t.trim() === etag)) {
+                return new Response(null, { status: 304, headers: hHome });
+            }
+            return json({ ...payload, etag }, 200, hHome);
+        };
+
         if (typeof env.DB.batch === "function") {
             try {
                 if (cachedNotices) {
@@ -5798,7 +5817,7 @@ async function handleSyncRoutes(reqCtx) {
                     const { pending, done } = tallyTaskRows(tRes && tRes.results);
                     const stats = { notices: Math.min(200, cachedNotices.length), tasks: pending + done, pendingTasks: pending, doneTasks: done };
                     const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
-                    return json({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial }, 200, headers);
+                    return respondHome({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial });
                 }
                 const stmtRecent = env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3");
                 const stmtNCount = env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)");
@@ -5808,7 +5827,7 @@ async function handleSyncRoutes(reqCtx) {
                 const { pending, done } = tallyTaskRows(tRes && tRes.results);
                 const stats = { notices: nCount, tasks: pending + done, pendingTasks: pending, doneTasks: done };
                 const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
-                return json({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial }, 200, headers);
+                return respondHome({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial });
             } catch (e) {
                 /* 批处理异常时回退到隔离的 Promise.allSettled，保留 partial 语义 */
             }

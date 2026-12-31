@@ -45,6 +45,9 @@ jobs:
           keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
           EOF
 
+      - name: Run JVM unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
       - name: Build signed release APK
         run: gradle assembleRelease --no-daemon
 

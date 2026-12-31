@@ -18,8 +18,23 @@ jobs:
       - name: Install Wrangler
         run: npm install -g wrangler@4
 
+      - name: Verify web asset manifest
+        run: node tools/sync-web-assets.mjs --check
+
+      - name: Run glass quality gate
+        run: node docs/glass/check.mjs gate
+
+      - name: Install pinned esbuild
+        run: npm install -g esbuild@0.25.0
+
       - name: Build optimized dist
         run: node tools/optimize-dist.mjs
+
+      - name: Run frontend and dist contract tests
+        run: node --test tests/dist-integrity.test.mjs tests/frontend-boot-contracts.test.mjs
+
+      - name: Run headless Chrome dist smoke test
+        run: node tests/smoke-dist-chrome.mjs
 
       - name: Deploy dist to Cloudflare Pages
         run: wrangler pages deploy dist --project-name=frontend-code-for-the-school-administration --branch=main --commit-dirty=true

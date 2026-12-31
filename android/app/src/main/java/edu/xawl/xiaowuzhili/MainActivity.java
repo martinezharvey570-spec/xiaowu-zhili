@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.045";
+    private String appVersionName = "1.046";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
