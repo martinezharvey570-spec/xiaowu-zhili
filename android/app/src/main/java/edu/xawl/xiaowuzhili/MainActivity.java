@@ -106,9 +106,10 @@ public class MainActivity extends Activity {
     private static final int WEB_PERMISSION_REQUEST_CODE = 10002;
     private static final int CALENDAR_PERMISSION_REQUEST_CODE = 10003;
     private static final int NOTIF_PERMISSION_REQUEST_CODE = 10004;
-    private static final long SLOW_LOAD_RETRY_MS = 10000L;
-    private static final long BOOT_PROBE_INTERVAL_MS = 1000L;
-    private static final int BOOT_PROBE_MAX_COUNT = 16;
+    // Allow the web app's 13 s data fallback to run before replacing the document.
+    private static final long BOOT_TIMEOUT_MS = 15000L;
+    private static final long BOOT_HINT_MS = 8000L;
+    private static final long BOOT_PROBE_INTERVAL_MS = 850L;
     private static final long MIN_SPLASH_MS = 180L;
 
     private static final Set<String> ALLOWED_SHORTCUT_PAGES = new HashSet<>(Arrays.asList(
@@ -142,15 +143,14 @@ public class MainActivity extends Activity {
     private int currentProgressTarget = 0;
     private boolean appDataReady = false;
     private boolean isOfflineShown = false;
-    private boolean criticalAssetRetried = false;
     private boolean renderProcessLost = false;
-    private int bootProbeCount = 0;
-    private int mainFrameRetryCount = 0;
+    private BootAttempt bootAttempt;
+    private LinearLayout progressRow;
     private boolean isDarkTheme = false;
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.048";
+    private String appVersionName = "1.049";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -172,7 +172,9 @@ public class MainActivity extends Activity {
         return t;
     });
     private volatile String lastSyncedPayloadSig = "";
-    private Runnable slowLoadRunnable;
+    private Runnable bootDeadline;
+    private Runnable slowBootHint;
+    private int bootNavigationCount;
     private Runnable hideSplashRunnable;
     private Runnable forceHideSplashRunnable;
     private Runnable bootProbeRunnable;
@@ -305,15 +307,17 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
-                if (isOfflineShown || renderProcessLost) return;
-                if (url == null || !url.startsWith(APP_ORIGIN)) return;
-                mainFrameRetryCount = 0;
+                if (view != webView || isOfflineShown || renderProcessLost || url == null) return;
+                Uri page = Uri.parse(url);
+                if (!"https".equalsIgnoreCase(page.getScheme()) || !isCampusHost(page)) return;
                 pushSafeAreaToWebView();
                 injectNativeSidebarEntry();
-                if (!appDataReady) {
+                BootAttempt attempt = bootAttempt;
+                if (attempt != null && attempt.markPageFinished()) {
                     animateProgressTo(820, 480);
                     updateSplashStageText(82);
-                    scheduleBootProbe();
+                    armBootDeadline(attempt);
+                    scheduleBootProbe(attempt, 300L);
                 }
             }
 
@@ -321,10 +325,8 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 super.onReceivedError(view, request, error);
                 if (request == null || renderProcessLost) return;
-                if (request.isForMainFrame()) {
-                    retryOrShowOffline(view);
-                } else if (!appDataReady && !isOfflineShown && isCriticalBootAsset(request.getUrl())) {
-                    handleCriticalAssetFailure(view);
+                if (request.isForMainFrame() || isCriticalBootAsset(request.getUrl())) {
+                    failBoot(bootAttempt, "页面资源加载失败，请重新连接");
                 }
             }
 
@@ -333,10 +335,8 @@ public class MainActivity extends Activity {
                 super.onReceivedHttpError(view, request, errorResponse);
                 if (request == null || errorResponse == null || renderProcessLost) return;
                 int code = errorResponse.getStatusCode();
-                if (request.isForMainFrame() && code >= 500) {
-                    retryOrShowOffline(view);
-                } else if (!appDataReady && !isOfflineShown && code >= 400 && isCriticalBootAsset(request.getUrl())) {
-                    handleCriticalAssetFailure(view);
+                if (code >= 400 && (request.isForMainFrame() || isCriticalBootAsset(request.getUrl()))) {
+                    failBoot(bootAttempt, "服务暂时不可用，请重新连接");
                 }
             }
 
@@ -380,7 +380,7 @@ public class MainActivity extends Activity {
             @Override
             public void onProgressChanged(WebView view, int newProgress) {
                 // 仅在冷启动阶段驱动启动卡进度条，彻底杜绝 SPA 切页顶部残留蓝条
-                if (!appDataReady && !isOfflineShown) {
+                if (bootAttempt != null && currentProgressTarget < 820) {
                     int mapped = Math.min(760, Math.max(240, newProgress * 7 + 80));
                     animateProgressTo(mapped, 280);
                     updateSplashStageText(mapped / 10);
@@ -603,18 +603,23 @@ public class MainActivity extends Activity {
     }
 
     private void startCloudLoadWithSplash() {
+        startCloudLoadWithSplash(false);
+    }
+
+    private void startCloudLoadWithSplash(boolean retry) {
         if (renderProcessLost || webView == null) {
             recreate();
             return;
         }
         appDataReady = false;
         isOfflineShown = false;
-        criticalAssetRetried = false;
-        bootProbeCount = 0;
-        mainFrameRetryCount = 0;
+        bootNavigationCount++;
+        cancelBootChecks();
+        BootAttempt attempt = new BootAttempt(retry);
+        bootAttempt = attempt;
         currentProgressTarget = 0;
         splashStartTimeMs = SystemClock.uptimeMillis();
-        stopBootProbe();
+        progressRow.setVisibility(View.VISIBLE);
         if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
         if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
         if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
@@ -637,112 +642,129 @@ public class MainActivity extends Activity {
         if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
         animateProgressTo(280, 480);
 
-        if (slowLoadRunnable != null) mainHandler.removeCallbacks(slowLoadRunnable);
-        slowLoadRunnable = () -> {
-            if (!appDataReady && !isOfflineShown && !renderProcessLost
-                    && splashOverlay != null && splashOverlay.getVisibility() == View.VISIBLE) {
-                showSlowOrErrorSplash("服务响应稍慢，请点击重试");
-            }
+        armBootDeadline(attempt);
+        slowBootHint = () -> {
+            if (!isCurrentBoot(attempt)) return;
+            splashHintView.setText(retry ? "重新连接较慢，可点击下方按钮重试" : "连接较慢，超时后将自动重试一次");
+            splashRetryBtn.setVisibility(View.VISIBLE);
         };
-        mainHandler.postDelayed(slowLoadRunnable, SLOW_LOAD_RETRY_MS);
-
-        mainHandler.post(() -> {
-            if (isFinishing() || webView == null || isOfflineShown || renderProcessLost) return;
-            // 性能优化：直接发起加载，消除 140ms 人为延迟，让 WebView HTTP 缓存直接复用静态资源
+        mainHandler.postDelayed(slowBootHint, BOOT_HINT_MS);
+        if (retry) {
+            splashHintView.setText("正在重新连接校园服务…");
+            Map<String, String> noCacheHeaders = new HashMap<>();
+            noCacheHeaders.put("Cache-Control", "no-cache");
+            noCacheHeaders.put("Pragma", "no-cache");
+            webView.loadUrl(START_URL + "?_r=" + System.currentTimeMillis(), noCacheHeaders);
+        } else {
             webView.loadUrl(START_URL);
-        });
+        }
+    }
+
+    private static boolean isCampusHost(Uri uri) {
+        return "messageweb.xyz".equalsIgnoreCase(uri.getHost())
+                || "www.messageweb.xyz".equalsIgnoreCase(uri.getHost());
     }
 
     private boolean isCriticalBootAsset(Uri uri) {
-        if (uri == null) return false;
-        String host = uri.getHost() != null ? uri.getHost().toLowerCase(java.util.Locale.ROOT) : "";
-        if (!host.equals("messageweb.xyz") && !host.equals("www.messageweb.xyz")) return false;
+        if (uri == null || !isCampusHost(uri)) return false;
         String path = uri.getPath();
         return "/app.js".equals(path) || "/android-bridge.js".equals(path)
                 || "/slider.js".equals(path) || "/config.js".equals(path);
     }
 
-    private void handleCriticalAssetFailure(WebView view) {
-        if (isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
-        stopBootProbe();
-        if (!criticalAssetRetried && view != null) {
-            criticalAssetRetried = true;
-            mainHandler.postDelayed(() -> {
-                if (webView == null || isFinishing() || isOfflineShown || appDataReady || renderProcessLost) return;
-                try { webView.clearCache(true); } catch (Exception ignored) {}
-                Map<String, String> noCacheHeaders = new HashMap<>();
-                noCacheHeaders.put("Cache-Control", "no-cache");
-                noCacheHeaders.put("Pragma", "no-cache");
-                webView.loadUrl(START_URL + "?_r=" + System.currentTimeMillis(), noCacheHeaders);
-            }, 400);
-            return;
-        }
-        showSlowOrErrorSplash("核心脚本加载异常，请点击重新连接");
+    private static final String BOOT_STATUS_JS = "(function(){try{"
+            + "var r=document.documentElement,s=document.getElementById('appBootSplash');"
+            + "if(s&&s.classList.contains('is-error'))return 'ERR';"
+            + "if(!r.classList.contains('app-booting')&&(typeof window.__XZ_BOOT_TS__==='number'"
+            + "||(s&&s.classList.contains('is-done'))))return 'DONE';"
+            + "if(document.readyState==='complete'&&typeof enter!=='function')return 'NO_APP';"
+            + "return 'WAIT';}catch(e){return 'WAIT';}})()";
+
+    private void cancelBootChecks() {
+        bootAttempt = null;
+        if (slowBootHint != null) mainHandler.removeCallbacks(slowBootHint);
+        slowBootHint = null;
+        if (bootProbeRunnable != null) mainHandler.removeCallbacks(bootProbeRunnable);
+        if (bootDeadline != null) mainHandler.removeCallbacks(bootDeadline);
+        bootProbeRunnable = null;
+        bootDeadline = null;
     }
 
-    private void stopBootProbe() {
-        if (bootProbeRunnable != null) {
-            mainHandler.removeCallbacks(bootProbeRunnable);
-            bootProbeRunnable = null;
-        }
+    private boolean isCurrentBoot(BootAttempt attempt) {
+        return attempt != null && attempt == bootAttempt && webView != null
+                && !isFinishing() && !isDestroyed() && !renderProcessLost && !isOfflineShown;
     }
 
-    private void scheduleBootProbe() {
-        stopBootProbe();
-        bootProbeRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (isFinishing() || webView == null || appDataReady || isOfflineShown || renderProcessLost) return;
-                bootProbeCount++;
-                String js = "(function(){try{"
-                        + "var r=document.documentElement;"
-                        + "var s=document.getElementById('appBootSplash');"
-                        + "if(window.__XZ_BOOT_ERROR__||(s&&s.classList.contains('is-error')))return 'ERR';"
-                        + "if(typeof window.__XZ_BOOT_TS__==='number'&&!r.classList.contains('app-booting'))return 'DONE';"
-                        + "if(document.readyState==='complete'&&typeof enter!=='function')return 'NO_APP';"
-                        + "return 'WAIT';"
-                        + "}catch(e){return 'WAIT';}})();";
-                try {
-                    webView.evaluateJavascript(js, value -> {
-                        if (isFinishing() || appDataReady || isOfflineShown || renderProcessLost) return;
-                        if (value != null && (value.contains("DONE") || value.contains("ERR"))) {
-                            finishStartupAndHideSplash();
-                            return;
-                        }
-                        if (value != null && value.contains("NO_APP") && bootProbeCount >= 4) {
-                            handleCriticalAssetFailure(webView);
-                            return;
-                        }
-                        if (bootProbeCount < BOOT_PROBE_MAX_COUNT) {
-                            mainHandler.postDelayed(this, BOOT_PROBE_INTERVAL_MS);
-                        } else {
-                            showSlowOrErrorSplash("加载耗时较长，请点击重试");
-                        }
-                    });
-                } catch (Exception ignored) {
-                    showSlowOrErrorSplash("加载状态检测异常，请点击重试");
-                }
+    private void armBootDeadline(BootAttempt attempt) {
+        // Runs independently of evaluateJavascript: the renderer may never call back.
+        if (bootDeadline != null) mainHandler.removeCallbacks(bootDeadline);
+        bootDeadline = () -> failBoot(attempt, "启动超时，请检查网络后重新连接");
+        mainHandler.postDelayed(bootDeadline, BOOT_TIMEOUT_MS);
+    }
+
+    private void scheduleBootProbe(BootAttempt attempt, long delayMs) {
+        if (bootProbeRunnable != null) mainHandler.removeCallbacks(bootProbeRunnable);
+        bootProbeRunnable = () -> {
+            if (!isCurrentBoot(attempt)) return;
+            try {
+                webView.evaluateJavascript(BOOT_STATUS_JS, value -> {
+                    if (!isCurrentBoot(attempt)) return;
+                    handleBootAction(attempt.probe(value), "核心脚本未就绪，请重新连接");
+                });
+            } catch (IllegalStateException ex) {
+                failBoot(attempt, "页面加载异常，请重新连接");
             }
         };
-        mainHandler.postDelayed(bootProbeRunnable, BOOT_PROBE_INTERVAL_MS);
+        mainHandler.postDelayed(bootProbeRunnable, delayMs);
     }
 
-    private void showSlowOrErrorSplash(String hintText) {
-        runOnUiThread(() -> {
-            if (isFinishing() || isOfflineShown || appDataReady) return;
-            if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
-            if (bootBookView != null) bootBookView.setPaused(true);
-            if (splashHintView != null && hintText != null) splashHintView.setText(hintText);
-            if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.VISIBLE);
-        });
+    private void failBoot(BootAttempt attempt, String message) {
+        if (isCurrentBoot(attempt)) handleBootAction(attempt.fail(), message);
+    }
+
+    private void handleBootAction(BootAttempt.Action action, String message) {
+        switch (action) {
+            case WAIT:
+                scheduleBootProbe(bootAttempt, BOOT_PROBE_INTERVAL_MS);
+                return;
+            case HANDOFF:
+                finishStartupAndHideSplash();
+                return;
+            case IGNORE:
+                return;
+            case RELOAD:
+            case RECONNECT:
+                cancelBootChecks();
+                if (!isNetworkAvailable()) {
+                    showOfflineState(webView);
+                    return;
+                }
+                if (action == BootAttempt.Action.RELOAD) {
+                    splashRetryBtn.setVisibility(View.GONE);
+                    splashHintView.setText("正在重新连接校园服务…");
+                    // Leave the failing document's WebView callback before navigating again.
+                    bootDeadline = () -> {
+                        if (bootAttempt == null && !isFinishing() && !isDestroyed()
+                                && !isOfflineShown && !renderProcessLost && !appDataReady) {
+                            startCloudLoadWithSplash(true);
+                        }
+                    };
+                    mainHandler.postDelayed(bootDeadline, 400L);
+                    return;
+                }
+                if (progressAnimator != null) progressAnimator.cancel();
+                progressRow.setVisibility(View.GONE);
+                bootBookView.setPaused(true);
+                splashHintView.setText(message);
+                splashRetryBtn.setVisibility(View.VISIBLE);
+        }
     }
 
     private void handleRenderProcessGone(WebView deadView) {
         runOnUiThread(() -> {
             renderProcessLost = true;
             appDataReady = false;
-            stopBootProbe();
-            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
+            cancelBootChecks();
             if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
             if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
             if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
@@ -769,10 +791,10 @@ public class MainActivity extends Activity {
     }
 
     private void updateSplashStageText(int pct) {
-        if (splashHintView == null || appDataReady) return;
+        if (splashHintView == null || appDataReady || splashRetryBtn.getVisibility() == View.VISIBLE) return;
         if (pct < 48) splashHintView.setText("正在翻阅 117 份校园规章…");
         else if (pct < 78) splashHintView.setText("正在核对本周课表、通知与待办…");
-        else splashHintView.setText("校务指南 AI 正在热身 ✨");
+        else splashHintView.setText("正在确认登录状态与首页数据…");
     }
 
     private ProgressBar createVividBlueProgressBar(boolean rounded) {
@@ -822,14 +844,8 @@ public class MainActivity extends Activity {
 
     private void finishStartupAndHideSplash() {
         runOnUiThread(() -> {
-            if (isOfflineShown || renderProcessLost) return;
-            stopBootProbe();
-            if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
-            if (appDataReady && (splashOverlay == null || splashOverlay.getVisibility() == View.GONE)) {
-                dispatchPendingShortcut();
-                injectNativeSidebarEntry();
-                return;
-            }
+            if (!isCurrentBoot(bootAttempt) || appDataReady) return;
+            cancelBootChecks();
             appDataReady = true;
             if (splashRetryBtn != null) splashRetryBtn.setVisibility(View.GONE);
             long elapsed = SystemClock.uptimeMillis() - splashStartTimeMs;
@@ -937,7 +953,7 @@ public class MainActivity extends Activity {
         lpSub.topMargin = dpToPx(3);
         splashCard.addView(splashSubView, lpSub);
 
-        LinearLayout progressRow = new LinearLayout(this);
+        progressRow = new LinearLayout(this);
         progressRow.setOrientation(LinearLayout.HORIZONTAL);
         progressRow.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams lpRow = new LinearLayout.LayoutParams(dpToPx(244), LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -1302,25 +1318,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void retryOrShowOffline(WebView view) {
-        if (view == null || isOfflineShown || renderProcessLost) return;
-        if (mainFrameRetryCount < 2 && isNetworkAvailable() && !isFinishing()) {
-            mainFrameRetryCount++;
-            mainHandler.postDelayed(() -> {
-                if (webView != null && !isFinishing() && !appDataReady && !isOfflineShown && !renderProcessLost) {
-                    webView.loadUrl(START_URL);
-                }
-            }, 1100);
-            return;
-        }
-        showOfflineState(view);
-    }
-
     private void showOfflineState(WebView view) {
         isOfflineShown = true;
         appDataReady = false;
-        stopBootProbe();
-        if (slowLoadRunnable != null) { mainHandler.removeCallbacks(slowLoadRunnable); slowLoadRunnable = null; }
+        cancelBootChecks();
         if (hideSplashRunnable != null) { mainHandler.removeCallbacks(hideSplashRunnable); hideSplashRunnable = null; }
         if (forceHideSplashRunnable != null) { mainHandler.removeCallbacks(forceHideSplashRunnable); forceHideSplashRunnable = null; }
         if (progressAnimator != null) { progressAnimator.cancel(); progressAnimator = null; }
@@ -1600,7 +1601,13 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void onAppDataReady() {
-            finishStartupAndHideSplash();
+            runOnUiThread(() -> {
+                BootAttempt attempt = bootAttempt;
+                if (!isCurrentBoot(attempt)) return;
+                // After a reload, verify the current document instead of trusting a late bridge call.
+                if (bootNavigationCount > 1) scheduleBootProbe(attempt, 0L);
+                else finishStartupAndHideSplash();
+            });
         }
 
         @JavascriptInterface
@@ -1940,6 +1947,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        cancelBootChecks();
         mainHandler.removeCallbacksAndMessages(null);
         ioExecutor.shutdownNow();
         networkExecutor.shutdownNow();
