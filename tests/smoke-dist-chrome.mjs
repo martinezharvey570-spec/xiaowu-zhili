@@ -137,7 +137,20 @@ try {
             responseHeaders: [...corsH, { name: "ETag", value: '"etag-v1"' }]
           }).catch(() => {});
         } else {
-          replyJson(reqId, { detail: "过期" }, 401);
+          const todayDow = new Date().getDay() || 7;
+          replyJson(reqId, {
+            me: { id: 1, username: "admin", display_name: "管理员", role: "admin" },
+            stats: { notices: 4, tasks: 4, pendingTasks: 1, doneTasks: 3 },
+            recentNotices: [],
+            schedule: {
+              courses: [{ name: "高等数学", teacher: "李教授", room: "A101", day: todayDow, start: 1, end: 2, weeks: "1-30" }],
+              start_date: "2026-08-31",
+              total_weeks: 30,
+              updated_at: "2026-10-01T00:00:00Z"
+            },
+            partial: [],
+            etag: '"etag-v1"'
+          }, 200);
         }
         return;
       }
@@ -178,7 +191,13 @@ try {
         return;
       }
       if (reqUrl.includes("/api/schedule")) {
-        replyJson(reqId, { courses: [], start_date: "2026-08-31", total_weeks: 18, updated_at: "" });
+        const todayDow = new Date().getDay() || 7;
+        replyJson(reqId, {
+          courses: [{ name: "高等数学", teacher: "李教授", room: "A101", day: todayDow, start: 1, end: 2, weeks: "1-30" }],
+          start_date: "2026-08-31",
+          total_weeks: 30,
+          updated_at: "2026-10-01T00:00:00Z"
+        });
         return;
       }
       if (reqUrl.includes("/api/notices") || reqUrl.includes("/api/tasks")) {
@@ -203,13 +222,32 @@ try {
     source: `window.__calls=[];window.AndroidBridge={onAppDataReady:()=>window.__calls.push('ready'),getSafeTopDp:()=>28,getAppVersion:()=>"1.045",loadAuthData:()=>"",saveAuthData:()=>{},clearAuthData:()=>{},syncTheme:()=>{},syncNativeScheduleAndTasks:()=>{}};`
   });
 
+  // T0: Launch #1 fresh boot (no snapshot) with non-empty schedule courses in /api/sync/home
+  errs = [];
+  await send("Page.navigate", { url: baseUrl });
+  await sl(350);
+  await send("Runtime.evaluate", { expression: `localStorage.clear();localStorage.setItem("xz_token","tok.v1");` });
+  reqLog.length = 0;
+  await send("Page.reload", { ignoreCache: true });
+  let t0 = null;
+  for (let i = 0; i < 15; i++) {
+    t0 = (await send("Runtime.evaluate", {
+      expression: `({ ready: window.__calls.includes('ready'), appVisible: !document.getElementById('app')?.classList.contains('hide'), strip: document.getElementById('homeScheduleStrip')?.textContent || "", bootMsg: document.getElementById('bootStatus')?.textContent || "" })`,
+      returnByValue: true
+    })).result.value;
+    if (t0.ready && t0.appVisible) break;
+    await sl(150);
+  }
+  assert(errs.length === 0, `T0 fresh boot zero JS exceptions (${errs.join(" | ")})`);
+  assert(t0.ready && t0.appVisible && (t0.strip.includes("高等数学") || t0.strip.includes("今日共 1 门课")), `T0 fresh boot rendered non-empty schedule strip (${JSON.stringify(t0)})`);
+
   // T1: Launch #2 SWR + ETag 304 (before idle prefetch, split JS packs must NOT load on home boot!)
   errs = [];
   sawIfNoneMatch = "";
   await send("Page.navigate", { url: baseUrl });
   await sl(400);
   await send("Runtime.evaluate", {
-    expression: `localStorage.setItem("xz_token","tok.v1");localStorage.setItem("xz_home_snap_last",JSON.stringify({n:4,p:1,d:3,uid:1,uname:"admin",dname:"管理员",role:"admin",recent:[],etag:'"etag-v1"',at:Date.now()}));`
+    expression: `const d=new Date().getDay()||7;localStorage.setItem("xz_token","tok.v1");localStorage.setItem("xz_sched_v1_1",JSON.stringify({start_date:"2026-08-31",total_weeks:30,courses:[{name:"高等数学",teacher:"李教授",room:"A101",day:d,start:1,end:2,weeks:"1-30"}],base_updated_at:"2026-10-01T00:00:00Z",dirty:false}));localStorage.setItem("xz_home_snap_last",JSON.stringify({n:4,p:1,d:3,uid:1,uname:"admin",dname:"管理员",role:"admin",recent:[],etag:'"etag-v1"',at:Date.now()}));`
   });
   reqLog.length = 0;
   await send("Page.reload", { ignoreCache: true });

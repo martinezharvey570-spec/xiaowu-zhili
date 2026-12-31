@@ -112,13 +112,6 @@ async function load_schedule() {
   if (cur_page === "schedule") render_schedule_all();
 }
 
-function schedCoursesOfDay(weekNo, day) {
-  return schedState.courses
-    .map((c, i) => ({ ...c, _idx: i }))
-    .filter(c => Number(c.day) === day && schedParseWeeks(c.weeks).has(weekNo))
-    .sort((a, b) => a.start - b.start || a.end - b.end);
-}
-
 function schedBuildHeroHtml(now, dayCourses, weekNo, day, isToday) {
   const tagText = `第 ${weekNo} 周 · ${SCHED_DAY_NAMES[day]}`;
   const targetDate = schedGetDateOf(weekNo, day, schedState.startDate);

@@ -610,8 +610,6 @@ const meta_talk_sentence_res = [
   /(检索|搜索|查找|匹配)[^。！？\n]{0,12}(过程|日志|记录)[^。！？\n]{0,10}(不|无|省略|此处|如下)/,
 ];
 
-const hidden_meta_block_re = /<!--\s*(?:AGENT_ACTIONS|SCHEDULE_ACTION|UI_META)[\s\S]*?(?:(?:AGENT_ACTIONS|SCHEDULE_ACTION|UI_META)?-->|$)/g;
-
 function strip_meta_talk(text) {
   let out = String(text || "");
   if (!out) return out;
@@ -1245,9 +1243,6 @@ $("exportChat")?.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast("咨询记录已导出");
 });
-
-let pending_ai_images = [];
-let pending_ai_files = [];
 
 function format_att_size(bytes) {
   const n = Number(bytes || 0);

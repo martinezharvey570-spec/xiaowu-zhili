@@ -164,6 +164,17 @@ let token = localStorage.getItem("xz_token") || "",
   chat_history = [],
   current_doc_viewing = null,
   cur_page = "home";
+let pending_ai_images = [];
+let pending_ai_files = [];
+const hidden_meta_block_re = /<!--\s*(?:AGENT_ACTIONS|SCHEDULE_ACTION|UI_META)[\s\S]*?(?:(?:AGENT_ACTIONS|SCHEDULE_ACTION|UI_META)?-->|$)/g;
+function __friendly_boot_err(err, fallback) {
+  const msg = String((err && err.message) || "").trim();
+  if (!msg) return fallback;
+  if (/[\u4e00-\u9fa5]/.test(msg)) return msg;
+  if (/timeout|abort/i.test(msg)) return "网络响应超时";
+  if (/failed to fetch|networkerror|load failed/i.test(msg)) return "网络连接失败";
+  return fallback;
+}
 
 /* T1.5：隐藏页延迟渲染 —— enter/refresh 只绘当前页；数据变化时把未显示的页标脏，进入该页时再绘（数据层始终完整） */
 const __lazyDirty = { notices: true, tasks: true, homeStrip: true };
@@ -654,6 +665,7 @@ function restore_chat_from_local() {
 }
 
 function ensure_chat_restored() {
+  if (!window.__xzAiLoaded) return;
   if (!chat_restored) {
     chat_restored = true;
     restore_chat_from_local();
@@ -663,7 +675,7 @@ function ensure_chat_restored() {
       if (savedDraft && qBox && !qBox.value) {
         qBox.value = savedDraft;
         auto_resize_question();
-        sync_ask_idle();
+        if (typeof sync_ask_idle === "function") sync_ask_idle();
       }
     } catch {}
   }
@@ -1310,19 +1322,20 @@ function go(p) {
       }
       ensure_app_chunk("ai").then(() => {
         $(aiLoadingId)?.remove();
+        ensure_chat_restored();
         ensure_katex();
       }).catch(err => {
         const note = $(aiLoadingId);
         if (note) {
-          note.innerHTML = `${esc(err?.message || "AI 问答模块加载失败")} <button type="button" class="btn sm ghost" data-retry-chunk="ai">重试</button>`;
+          note.innerHTML = `${esc(__friendly_boot_err(err, "AI 问答模块加载失败"))} <button type="button" class="btn sm ghost" data-retry-chunk="ai">重试</button>`;
         }
-        toast(err?.message || "AI 问答模块加载失败，请重试");
+        toast(__friendly_boot_err(err, "AI 问答模块加载失败") + "，请重试");
       });
     } else {
       $(aiLoadingId)?.remove();
+      ensure_chat_restored();
       ensure_katex();
     }
-    ensure_chat_restored();
     check_ai();
     refresh_kb_health();
     /* T2c：AI 页的工具舱/待办解读需要完整通知与待办，进入时按需补齐 */
@@ -1339,16 +1352,17 @@ function go(p) {
     if (window.__xzScheduleLoaded) {
       if (typeof bind_schedule_events === "function") bind_schedule_events();
       if (typeof render_schedule_all === "function") render_schedule_all();
+      window.ensure_sched_ui?.();
     } else {
       ensure_app_chunk("schedule").then(() => {
         if (window.__xzScheduleLoaded) {
           if (typeof bind_schedule_events === "function") bind_schedule_events();
           if (typeof render_schedule_all === "function") render_schedule_all();
           if (typeof load_schedule === "function") load_schedule();
+          window.ensure_sched_ui?.();
         }
-      }).catch(err => toast(err?.message || "课表模块加载失败，请重试"));
+      }).catch(err => toast(__friendly_boot_err(err, "课表模块加载失败") + "，请重试"));
     }
-    window.ensure_sched_ui?.();
   }
   if (p === "parser" && typeof window.init_parser_page === "function") window.init_parser_page();
   if (p === "academic" && typeof window.init_academic_page === "function") window.init_academic_page();
@@ -1787,7 +1801,8 @@ async function enter(isBoot = false) {
     }
     if (isBoot && !boot_gate_done) {
       clear_boot_failsafe();
-      set_boot_progress(35, (e && e.message ? e.message : "网络连接异常") + "，请点击重试", true);
+      console.error("Boot auth/home error:", e);
+      set_boot_progress(35, __friendly_boot_err(e, "网络连接异常") + "，请点击重试", true);
       notify_native_boot_ready();
       return;
     }
@@ -1843,13 +1858,14 @@ async function enter(isBoot = false) {
       if (n.status === "rejected" || t.status === "rejected") toast("部分数据暂未同步，已显示可用内容，稍后可重试。");
     }
   } catch (e) {
+    console.error("Boot sync error:", e);
     if (isBoot && !boot_gate_done) {
       clear_boot_failsafe();
-      set_boot_progress(60, (e && e.message ? e.message : "数据同步失败") + "，请点击重试", true);
+      set_boot_progress(60, __friendly_boot_err(e, "数据同步失败") + "，请点击重试", true);
       notify_native_boot_ready();
       return;
     }
-    toast(e.message);
+    toast(__friendly_boot_err(e, "数据同步失败，请稍后重试"));
   }
 
   try {
@@ -3783,6 +3799,12 @@ function schedParseWeeks(str) {
 function schedCacheKey() {
   return "xz_sched_v1_" + (me?.id || "guest");
 }
+function schedCoursesOfDay(weekNo, day) {
+  return (Array.isArray(schedState.courses) ? schedState.courses : [])
+    .map((c, i) => ({ ...c, _idx: i }))
+    .filter(c => Number(c.day) === day && schedParseWeeks(c.weeks).has(weekNo))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+}
 /* ===== T5：超级课表主体拆出为懒加载分包 app-schedule.js（首页保留 schedState 与摘要条） ===== */
 function __apply_schedule_snapshot(d) {
   if (!d || !Array.isArray(d.courses)) return;
@@ -3790,7 +3812,11 @@ function __apply_schedule_snapshot(d) {
   schedState.totalWeeks = Number(d.total_weeks) || 18;
   schedState.courses = d.courses;
   if (d.updated_at !== undefined) schedState.version = d.updated_at || "";
-  if (typeof render_home_schedule_strip === "function") render_home_schedule_strip();
+  try {
+    if (typeof render_home_schedule_strip === "function") render_home_schedule_strip();
+  } catch (err) {
+    console.warn("Home schedule strip render error:", err);
+  }
 }
 function schedSaveLocal() {
   return xzStorage.setDurable(schedCacheKey(), JSON.stringify({ start_date: schedState.startDate, total_weeks: schedState.totalWeeks, courses: schedState.courses, base_updated_at: schedState.version ?? null, dirty: schedState.dirty }));
