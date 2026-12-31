@@ -680,7 +680,7 @@ function buildKnowledgeChunks(text) {
 const KNOWLEDGE_SEARCH_VERSION = "hybrid-rag-v6-fusion";
 const BM25_DELTA = 0.35;
 const DIRICHLET_MU = 1200;
-const MMR_LAMBDA = 0.78;
+const MMR_LAMBDA = 0.86;
 const SOFTMAX_TAU = 1.65;
 const KB_BLOOM_BITS = 8192;
 const KB_BLOOM_HASHES = 4;
@@ -1741,8 +1741,12 @@ function retrieveKnowledgeCore(question, opts = {}) {
         return true;
     };
 
-    // MMR 最大边际相关性主文档选取：兼顾相关性与跨条款去重多样性
-    const poolDocs = rankedDocs.filter(d => d.rel >= 0.16).slice(0, Math.max(maxDocs * 3, 12));
+    // MMR 最大边际相关性主文档选取：设置相对相关性下限，避免多样性惩罚把无关跨主题文档抬到第 2 位
+    const topRelForPool = rankedDocs[0]?.rel || 0;
+    const secondaryRelFloor = Math.max(0.28, topRelForPool * 0.48);
+    const poolDocs = rankedDocs
+        .filter((d, idx) => idx === 0 ? d.rel >= 0.16 : d.rel >= secondaryRelFloor)
+        .slice(0, Math.max(maxDocs * 3, 12));
     const maxH = Math.max(1e-6, poolDocs[0]?.hybridScore || 1);
     const chosenDocTitles = new Set();
     const primaries = [];
@@ -2821,9 +2825,23 @@ function removeSemanticCacheEntry(key) {
     }
 }
 
+function canonicalPolicyQuery(q) {
+    return String(q || "")
+        .toLowerCase()
+        .replace(/[？?！!。，,、；;：:\s"'“”‘’（）()]+/g, "")
+        .replace(/(请问一下|请问|帮我查一下|帮我查|帮我看看|帮我|一下|呢|吗|啊|呀|哦)/g, "")
+        .replace(/(以及|并且|还有)/g, "及")
+        .slice(0, 180);
+}
+
+function semanticPopCacheKey(scopeKey, q) {
+    return "https://xiaowu-semantic-cache.internal/v1/" + hashText(scopeKey + "|" + canonicalPolicyQuery(q));
+}
+
 function semanticCacheLookup(question, scopeKey) {
     const q = String(question || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
     if (q.length < 4 || !SEMANTIC_QA_CACHE.size) return null;
+    const canonQ = canonicalPolicyQuery(q);
     const now = Date.now();
     const fp = computeSimHash64(q);
     const bands = simHashBands(fp);
@@ -2838,6 +2856,11 @@ function semanticCacheLookup(question, scopeKey) {
         if (!ent) return;
         if (ent.exp <= now) { removeSemanticCacheEntry(k); return; }
         if (ent.scopeKey !== scopeKey) return;
+        if (ent.canonQ && ent.canonQ === canonQ) {
+            best = ent;
+            bestSim = 0.99;
+            return;
+        }
         if (simHashSimilarity(fp, ent.fp) < 0.56) return;
         const cos = bigramCosine(q, ent.query);
         if (cos >= SEMANTIC_COSINE_THRESHOLD && cos > bestSim) {
@@ -2864,11 +2887,12 @@ function semanticCacheLookup(question, scopeKey) {
 function semanticCacheStore(question, scopeKey, value) {
     const q = String(question || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 200);
     if (q.length < 4 || !value || !value.answer) return;
-    const key = scopeKey + "|" + hashText(q);
+    const canonQ = canonicalPolicyQuery(q);
+    const key = scopeKey + "|" + hashText(canonQ || q);
     const fp = computeSimHash64(q);
     const bands = simHashBands(fp).map(b => scopeKey + "|" + b);
     removeSemanticCacheEntry(key);
-    const ent = { key, scopeKey, query: q, fp, bands, value, exp: Date.now() + SEMANTIC_CACHE_TTL_MS };
+    const ent = { key, scopeKey, query: q, canonQ, fp, bands, value, exp: Date.now() + SEMANTIC_CACHE_TTL_MS };
     SEMANTIC_QA_CACHE.set(key, ent);
     for (const b of bands) {
         let set = SEMANTIC_LSH_BUCKETS.get(b);
@@ -3360,7 +3384,8 @@ function createSseChunkFilter(fenceFilter) {
             const delta = obj?.choices?.[0]?.delta;
             if (delta && typeof delta.content === "string") {
                 const safePiece = fenceFilter.push(delta.content);
-                if (!safePiece && !delta.reasoning_content) return;
+                const hasFinish = !!obj?.choices?.[0]?.finish_reason;
+                if (!safePiece && !delta.reasoning_content && !hasFinish) return;
                 obj.choices[0].delta = { ...delta, ...(safePiece ? { content: safePiece } : { content: "" }) };
                 outLines.push(sseFrame(obj));
             } else {
@@ -8926,9 +8951,19 @@ AGENT_ACTIONS-->
                     && !isProblemSolve
                     && matchedKnowledge.length > 0
                     && !/(今天|明天|昨天|本周|下周|刚刚|我的|课表|学号|成绩|挂科|处分|退学|作弊)/.test(question);
-                const semanticScopeKey = `${schoolName}|${sceneKey}|${verbosity}|${effectiveModel}|${knowledgeDocs.slice(0, 2).join(",")}`;
+                // 仅锚定主依据文档 #1（避免 #2 轻微波动导致同义缓存失效），并叠加 PoP 级 caches.default 跨隔离共享
+                const semanticScopeKey = `${schoolName}|${sceneKey}|${verbosity}|${effectiveModel}|${knowledgeDocs[0] || ""}`;
                 if (canUseSemanticCache && !isAdminDebug) {
-                    const semHit = semanticCacheLookup(question, semanticScopeKey);
+                    let semHit = semanticCacheLookup(question, semanticScopeKey);
+                    let cacheLayer = semHit ? "isolate_lsh" : "";
+                    if (!semHit) {
+                        const popHit = await readAnswerCache(semanticPopCacheKey(semanticScopeKey, question));
+                        if (popHit && popHit.answer && looksDone(popHit.answer)) {
+                            semHit = { ...popHit, similarity: 0.99 };
+                            cacheLayer = "edge_pop";
+                            semanticCacheStore(question, semanticScopeKey, popHit);
+                        }
+                    }
                     if (semHit && semHit.answer) {
                         return sseResponse([
                             sseFrame({
@@ -8937,6 +8972,7 @@ AGENT_ACTIONS-->
                                 web_search: false,
                                 confidence: semHit.confidence || confidence,
                                 semantic_cache_hit: true,
+                                semantic_cache_layer: cacheLayer,
                                 semantic_similarity: semHit.similarity,
                                 ui_policy: initialUiPolicy,
                                 allow_write_actions: false,
@@ -9125,8 +9161,11 @@ AGENT_ACTIONS-->
                         let collected = streamAcc.finish();
 
                         let rescueUiMeta = null;
-                        // Token-Starvation / 流中断自愈抢救：思考耗尽正文为空 或 流中途闲置未写完时，同模续写/直出收尾；专家模式严格只升不降！
-                        if ((collected.answerChars === 0 || (upstreamIdle && !looksDone(collected.answer))) && !isContinuation) {
+                        // Token-Starvation / 流中断 / 半句截断自愈抢救：思考耗尽、闲置超时、或无 stop 正常结尾且尾字残缺（如“材料齐、”）时无缝续写
+                        const tailIncomplete = collected.answerChars > 0
+                            && !looksDone(collected.answer)
+                            && (upstreamIdle || collected.finishReason !== "stop" || ANSWER_TAIL_BAD.test(collected.answer.trimEnd()) || ANSWER_TAIL_CUT.test(collected.answer.trimEnd()));
+                        if ((collected.answerChars === 0 || tailIncomplete) && !isContinuation) {
                             try {
                                 const rescueModel = explicitProRequested ? "deepseek-v4-pro" : "deepseek-flash";
                                 const rescuePayload = buildAskPayload(rescueModel, false, Math.max(explicitProRequested ? 4096 : 2048, sceneCfg.max_tokens_direct));
@@ -9212,14 +9251,16 @@ AGENT_ACTIONS-->
                             const quickCritic = criticAudit || criticVerifyAnswerDraft(guardedAnswer, { question, inlineAcademicAudit, allowWriteActions, dslText: dslSolution.dslText });
                             const latPenalty = Math.min(0.20, Math.max(0, (Date.now() - askStartedAt) - 3500) / 30000);
                             recordBanditReward(sceneKey, routeDecision.tier, Math.max(0, Math.min(1, quickCritic.score / 100 - latPenalty)));
-                            if (canUseSemanticCache && quickCritic.score >= 88 && grounding.status === "verified" && grounding.score >= 85 && confidence === "high") {
-                                semanticCacheStore(question, semanticScopeKey, {
+                            if (canUseSemanticCache && looksDone(guardedAnswer) && quickCritic.score >= 88 && grounding.status === "verified" && grounding.score >= 85 && confidence === "high") {
+                                const cachedVal = {
                                     answer: guardedAnswer,
                                     model: activeModel,
                                     confidence,
                                     ui_policy: finalUiPolicy,
                                     followups: finalFollowups
-                                });
+                                };
+                                semanticCacheStore(question, semanticScopeKey, cachedVal);
+                                runInBackground(ctx, () => writeAnswerCache(semanticPopCacheKey(semanticScopeKey, question), cachedVal, 600));
                             }
                         }
 
@@ -9229,7 +9270,7 @@ AGENT_ACTIONS-->
 
                         const truncatedReason = collected.finishReason === "length"
                             ? "length"
-                            : (upstreamIdle ? "incomplete" : "");
+                            : ((upstreamIdle || (collected.answerChars > 0 && !looksDone(guardedAnswer))) ? "incomplete" : "");
                         if (truncatedReason) {
                             await safeWrite(textEncoder.encode(
                                 `data: ${JSON.stringify({ type: "truncated", reason: truncatedReason })}\n\n`

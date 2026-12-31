@@ -69,6 +69,8 @@ const algoBundle = new Function(`
   ${extractTopLevelFn("evictRateLimitMap")}
   ${extractTopLevelFn("checkRateLimit")}
   ${extractTopLevelFn("removeSemanticCacheEntry")}
+  ${extractTopLevelFn("canonicalPolicyQuery")}
+  ${extractTopLevelFn("semanticPopCacheKey")}
   ${extractTopLevelFn("semanticCacheLookup")}
   ${extractTopLevelFn("semanticCacheStore")}
   ${extractTopLevelFn("getOrInitModelHealth")}
@@ -81,6 +83,7 @@ const algoBundle = new Function(`
   ${extractTopLevelFn("trimBlocksByBudget")}
   return {
     chunkScore, shannonEntropy, estimateTokens,
+    canonicalPolicyQuery, semanticPopCacheKey,
     computeSimHash64, simHashSimilarity, simHashBands,
     createBloomFilter, bloomAdd, bloomMayContain,
     computeMinHash16, minHashJaccard, bigramCosine, dedupByMinHash,
@@ -260,4 +263,49 @@ test("Hybrid RAG v6 debug, MinHash dedup search, Save-Data paging, and /api/heal
   assert.equal(qData.search_version, "hybrid-rag-v6-fusion");
   assert.ok(qData.matched_chunks.length > 0);
   assert.ok(Number.isFinite(qData.confidence_score));
+
+  // Regression: Q1 paraphrase must NOT rank overseas-exchange scholarship docs ahead/into top-4 via MMR penalty
+  const dbgQ1Res = await worker.fetch(new Request("https://api.example/api/ai/retrieve-debug", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ question: "缓考申请需要提交什么材料以及去哪里办理" })
+  }), env, ctx);
+  const dbgQ1 = await dbgQ1Res.json();
+  assert.ok(dbgQ1.retrieval.hits[0].title.includes("考试管理规定"));
+  assert.ok(!dbgQ1.retrieval.hits.slice(0, 4).some(h => h.title.includes("境外交流")), "MMR must not promote irrelevant cross-topic doc into top-4");
+
+  // Regression: canonicalPolicyQuery merges 以及/及 and trailing punctuation
+  assert.equal(
+    algoBundle.canonicalPolicyQuery("缓考申请需要提交什么材料以及去哪里办理"),
+    algoBundle.canonicalPolicyQuery("缓考申请需要提交什么材料及去哪里办理？")
+  );
+  assert.equal(
+    algoBundle.semanticPopCacheKey("xawl|policy|std|flash|考试管理规定", "缓考申请需要提交什么材料以及去哪里办理"),
+    algoBundle.semanticPopCacheKey("xawl|policy|std|flash|考试管理规定", "缓考申请需要提交什么材料及去哪里办理？")
+  );
+});
+
+test("SSE filter preserves finish_reason and looksDone flags mid-sentence truncation", () => {
+  const fnLooks = new Function(`
+    const ANSWER_TAIL_OK = /[。！？…」』”"'）)\\]】》!?.~～]$/;
+    const ANSWER_TAIL_BAD = /[，、,;；:：·（(\\[【《〈“"'\\-—]$/;
+    const ANSWER_TAIL_CUT = /[的该和与或及以于并且是在对为把被从此等而但就都也还很更最不没无]$/;
+    ${extractTopLevelFn("looksDone")}
+    return looksDone;
+  `)();
+  assert.equal(fnLooks("核心结论 缓考不是“考完再补个手续”，而是考试前就要办完审批。材料齐、"), false);
+  assert.equal(fnLooks("核心结论：考试前提交病历与申请表并完成审批。"), true);
+
+  const fStart = workersSrc.indexOf("function createStreamingFenceFilter(");
+  const fEnd = workersSrc.indexOf("// 100% 静态固定前缀", fStart);
+  assert.ok(fStart >= 0 && fEnd > fStart, "missing streaming filter block");
+  const mkFilter = new Function(`
+    const sseFrame = obj => "data: " + JSON.stringify(obj) + "\\n\\n";
+    const stripUnauthorizedActions = s => s;
+    ${workersSrc.slice(fStart, fEnd)}
+    return () => createSseChunkFilter(createStreamingFenceFilter({ stripActions: true }));
+  `)();
+  const f = mkFilter();
+  const out = f.push('data: {"choices":[{"delta":{"content":"<!"},"finish_reason":"stop"}]}\n\n');
+  assert.ok(out.includes('"finish_reason":"stop"'), "finish_reason must not be dropped when delta.content is buffered");
 });

@@ -4447,8 +4447,8 @@ dialog[open]::backdrop { animation: xzBackdropFade .2s ease; }
     background: linear-gradient(to top, var(--bg) 56%, rgba(248, 250, 252, 0));
   }
   html.dark body.on-ai-page .ask { background: linear-gradient(to top, var(--bg) 56%, rgba(11, 17, 32, 0)); }
-  body.on-ai-page .messages { padding-bottom: 118px; }
-  body.on-ai-page .scroll-bottom-btn { bottom: 108px; }
+  body.on-ai-page .messages { padding-bottom: 168px; }
+  body.on-ai-page .scroll-bottom-btn { bottom: 132px; }
   body.on-ai-page .ask .ask-input-wrap {
     width: min(820px, 100%);
     margin: 0 auto;
@@ -5348,7 +5348,7 @@ body.on-ai-page .messages { background: transparent; }
     scroll-behavior: auto;
     -webkit-overflow-scrolling: touch;
     background: transparent;
-    padding: 10px 14px 104px;
+    padding: 10px 14px calc(156px + env(safe-area-inset-bottom, 0px));
   }
   body.on-ai-page .ask { background: transparent; padding: 6px 12px 10px; }
   body.on-ai-page .chat-topbar {

@@ -1825,7 +1825,7 @@ $("askForm").onsubmit = async e => {
           if (parsed.ui_policy && typeof parsed.ui_policy === "object") ui_policy = parsed.ui_policy;
           if (typeof parsed.allow_write_actions === "boolean") allow_write_actions = parsed.allow_write_actions;
           if (typeof parsed.allow_nav_actions === "boolean") allow_nav_actions = parsed.allow_nav_actions;
-          if (parsed.cached === true) is_cached_hit = true;
+          if (parsed.cached === true || parsed.semantic_cache_hit === true) is_cached_hit = true;
           if (Array.isArray(parsed.followups)) follow_ups = parsed.followups;
           if (Array.isArray(parsed.knowledge_docs)) answer_docs = parsed.knowledge_docs;
           if (parsed.doc_citations && typeof parsed.doc_citations === "object") doc_citations = parsed.doc_citations;
