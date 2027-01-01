@@ -6394,13 +6394,13 @@ async function readSchedule(env, u) {
 }
 
 async function handleSyncRoutes(reqCtx) {
-    const { request, env, path, headers } = reqCtx;
+    const { request, env, path, headers, preloadedUser } = reqCtx;
 
     if (path === "/api/sync/home" && request.method === "POST") {
         /* T2c + D1 RPC 融合：利用 env.DB.batch 将多条独立查询合并为 1 次数据库往返；
            若 __noticesListCache 仍新鲜则直接内存裁剪复用，连 notices 查询都省掉。
            batch 失败时自动回退至逐项 Promise.allSettled，保持 partial 局部降级语义。 */
-        const u = await getUser(request, env);
+        const u = preloadedUser || await getUser(request, env);
         const partial = [];
         const cachedNotices = (__noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS && Array.isArray(__noticesListCache.data))
             ? __noticesListCache.data
@@ -6569,15 +6569,17 @@ async function handleAuthRoutes(reqCtx) {
             }
 
             if (path === "/api/auth/login" && request.method === "POST") {
-                await checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试");
                 const x = await body(request);
                 const username = String(x.username || "").trim();
                 const rawPwd = String(x.password || "");
                 if (!username || !rawPwd || rawPwd.length > 128) {
                     throw err("用户名或密码错误", 401);
                 }
-                const u = await env.DB.prepare("SELECT * FROM users WHERE username=?")
-                    .bind(username).first();
+                // 登录校验与限流计数并发执行：少一次 D1 串行往返（约 100-300ms）
+                const [, u] = await Promise.all([
+                    checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试"),
+                    env.DB.prepare("SELECT * FROM users WHERE username=?").bind(username).first()
+                ]);
 
                 if (!u || !await verifyPassword(rawPwd, u.password_salt, u.password_hash)) {
                     throw err("用户名或密码错误", 401);
@@ -6589,7 +6591,27 @@ async function handleAuthRoutes(reqCtx) {
                     exp: Math.floor(Date.now() / 1000) + 43200
                 }, jwtSecret);
 
-                return json({ token, user: publicUser(u) }, 200, headers);
+                // 登录成功即一次带回首页摘要，复用已有用户对象，省掉客户端登录后二次 /sync/home 往返
+                let home = null;
+                try {
+                    const homeUrl = new URL(request.url);
+                    homeUrl.pathname = "/api/sync/home";
+                    homeUrl.search = "";
+                    const internalReq = new Request(homeUrl.toString(), {
+                        method: "POST",
+                        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+                        body: "{}"
+                    });
+                    const homeRes = await handleSyncRoutes({ request: internalReq, env, path: "/api/sync/home", headers, preloadedUser: u });
+                    if (homeRes && homeRes.ok) {
+                        const hj = await homeRes.json();
+                        if (hj && hj.me) home = hj;
+                    }
+                } catch (e) {
+                    home = null;
+                }
+
+                return json({ token, user: publicUser(u), home }, 200, headers);
             }
 
             if (path === "/api/me" && request.method === "GET") {

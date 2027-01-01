@@ -1,9 +1,9 @@
 {
-  "versionCode": 121,
-  "versionName": "1.063",
-  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk?v=121",
-  "notes": "1. 原生网络桥抽成独立深模块（NativeHttpBridge）并补白名单单测；2. 前端新增 BootFlow 启动状态机与 Diagnostics 诊断环形缓冲；3. 版本信息新增 apkSha256/apkSize，更新校验更可靠；4. 新增 RAG 黄金评测与架构单测，补齐 GLOSSARY 与 ADR。",
-  "releaseNotes": "1. 原生网络桥抽成独立深模块（NativeHttpBridge）并补白名单单测；2. 前端新增 BootFlow 启动状态机与 Diagnostics 诊断环形缓冲；3. 版本信息新增 apkSha256/apkSize，更新校验更可靠；4. 新增 RAG 黄金评测与架构单测，补齐 GLOSSARY 与 ADR。",
-  "apkSha256": "530dc33d8eef356d47088deb5d457e9b3c55499ba4c2d6e77cefdb08537663d2",
-  "apkSize": 639716
+  "versionCode": 122,
+  "versionName": "1.064",
+  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk?v=122",
+  "notes": "1. 优化登录速度：登录时限流与用户查询并行，登录成功响应直接带回首页摘要，省掉登录后的二次同步请求；2. 前端登录直接复用该摘要快速进入首页；3. 其余功能保持不变。",
+  "releaseNotes": "1. 优化登录速度：登录时限流与用户查询并行，登录成功响应直接带回首页摘要，省掉登录后的二次同步请求；2. 前端登录直接复用该摘要快速进入首页；3. 其余功能保持不变。",
+  "apkSha256": "27482d57e9b24b7760a4ab6d0b4c99e2cc5bde4011c62a90dbeb9542133e1dd4",
+  "apkSize": 639786
 }

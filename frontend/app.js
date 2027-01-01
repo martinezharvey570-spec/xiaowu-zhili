@@ -899,6 +899,8 @@ $("authForm").onsubmit = async e => {
       sessionStorage.removeItem("xz_manual_logout_v1");
       localStorage.setItem("xz_token", token);
     } catch {}
+    // 登录响应已携带首页摘要时直接复用，省掉 /sync/home 二次请求
+    window.__XZ_LOGIN_HOME__ = (d.home && d.home.me) ? { token: token, data: d.home } : null;
     await enter();
   } catch (e) {
     toast(e.message);
@@ -1587,6 +1589,12 @@ $("appBootRetryBtn")?.addEventListener("click", async () => {
 
 // 一次预取只能交给发起它的会话。只在本地确实保留同版摘要时接受 304。
 async function load_home_summary(signal, etag = "") {
+  const loginHome = window.__XZ_LOGIN_HOME__;
+  window.__XZ_LOGIN_HOME__ = null;
+  if (loginHome && loginHome.token === token && loginHome.data && loginHome.data.me) {
+    if (signal && signal.aborted) throw signal.reason;
+    return loginHome.data;
+  }
   const early = window.__XZ_EARLY_HOME__;
   window.__XZ_EARLY_HOME__ = null;
   if (early?.matches?.(token)) {
