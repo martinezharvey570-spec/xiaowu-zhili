@@ -1516,6 +1516,7 @@ function set_boot_progress(pct, text, isError = false) {
   try {
     window.__XZ_BOOT_ERROR__ = isError ? String(text || "加载失败") : "";
   } catch {}
+  try { if (isError && window.XZBootFlow) window.XZBootFlow.dispatch("boot:error", { message: String(text || "") }); } catch {}
 }
 
 function next_paint() {
@@ -1546,6 +1547,7 @@ function wait_assets_ready() {
 }
 
 async function finish_boot_gate(showAuth) {
+  try { if (window.XZBootFlow) window.XZBootFlow.dispatch(showAuth ? "auth:401" : "data:ready"); } catch {}
   clear_boot_failsafe();
   try { window.__XZ_BOOT_ERROR__ = ""; } catch {}
   const authEl = $("auth");

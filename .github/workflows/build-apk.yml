@@ -79,8 +79,12 @@ jobs:
           echo "versionCode=$VC versionName=$VN"
           VC="$VC" VN="$VN" node -e "
             const fs=require('fs');
+            const crypto=require('crypto');
             const p='../frontend/version.json';
             const j=JSON.parse(fs.readFileSync(p,'utf8'));
+            const apk=fs.readFileSync('../frontend/xiaowu-zhili.apk');
+            j.apkSha256=crypto.createHash('sha256').update(apk).digest('hex');
+            j.apkSize=apk.length;
             j.versionCode=Number(process.env.VC);
             j.versionName=process.env.VN;
             j.apkUrl='https://messageweb.xyz/xiaowu-zhili.apk?v='+VC;

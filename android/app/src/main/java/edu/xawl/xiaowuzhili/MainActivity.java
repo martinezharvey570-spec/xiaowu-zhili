@@ -159,7 +159,7 @@ public class MainActivity extends Activity {
     private long splashStartTimeMs = 0L;
     private int safeTopDp = 0;
     private int safeTopPx = 0;
-    private String appVersionName = "1.062";
+    private String appVersionName = "1.063";
     private String pendingShortcutPage = null;
 
     private byte[] pendingCalendarIcsBytes = null;
@@ -185,25 +185,34 @@ public class MainActivity extends Activity {
         t.setDaemon(true);
         return t;
     });
-    private final Semaphore fetchPermits = new Semaphore(8);
-    private final Map<String, HttpURLConnection> activeFetches = new ConcurrentHashMap<>();
     private final Map<String, byte[]> bootAssetCache = new ConcurrentHashMap<>();
-    private static final class DnsEntry {
-        final InetAddress[] addrs;
-        final long expireAt;
-        DnsEntry(InetAddress[] addrs, long expireAt) { this.addrs = addrs; this.expireAt = expireAt; }
-    }
-    private final Map<String, DnsEntry> bridgeDnsCache = new ConcurrentHashMap<>();
+    private final NativeHttpBridge nativeHttpBridge = new NativeHttpBridge(new NativeHttpBridge.Callback() {
+        @Override
+        public void onFetchResult(final String reqId, final String resultJson) {
+            runOnUiThread(() -> {
+                WebView wv = webView;
+                if (wv == null || isFinishing()) return;
+                try {
+                    String js = "window.__xzNativeFetchDone&&window.__xzNativeFetchDone("
+                            + JSONObject.quote(reqId) + "," + JSONObject.quote(resultJson) + ")";
+                    wv.evaluateJavascript(js, null);
+                } catch (Exception ignored) {}
+            });
+        }
 
-    private InetAddress[] resolveBridgeHost(String host) throws Exception {
-        long now = SystemClock.elapsedRealtime();
-        DnsEntry cached = bridgeDnsCache.get(host);
-        if (cached != null && cached.expireAt > now) return cached.addrs;
-        InetAddress[] addrs = InetAddress.getAllByName(host);
-        bridgeDnsCache.put(host, new DnsEntry(addrs, now + 300000L));
-        Log.i("CampusNet", "dns " + host + " -> " + (addrs == null ? 0 : addrs.length));
-        return addrs;
-    }
+        @Override
+        public void onStreamEvent(final String reqId, final String eventJson) {
+            runOnUiThread(() -> {
+                WebView wv = webView;
+                if (wv == null || isFinishing()) return;
+                try {
+                    String js = "window.__xzNativeStreamEvent&&window.__xzNativeStreamEvent("
+                            + JSONObject.quote(reqId) + "," + JSONObject.quote(eventJson) + ")";
+                    wv.evaluateJavascript(js, null);
+                } catch (Exception ignored) {}
+            });
+        }
+    });
 
     private byte[] loadBootAsset(String name) {
         byte[] cached = bootAssetCache.get(name);
@@ -1753,271 +1762,24 @@ public class MainActivity extends Activity {
             return appVersionName;
         }
 
-        private boolean isAllowedBridgeUrl(String url) {
-            try {
-                URL u = new URL(url);
-                if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
-                String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
-                return "messageweb.xyz".equals(host) || "www.messageweb.xyz".equals(host) || "api.messageweb.xyz".equals(host);
-            } catch (Exception e) {
-                return false;
-            }
-        }
-
-        private String bridgeError(String msg) {
-            try {
-                JSONObject o = new JSONObject();
-                o.put("ok", false);
-                o.put("error", msg == null ? "request failed" : msg);
-                return o.toString();
-            } catch (Exception e) {
-                return "{\"ok\":false,\"error\":\"request failed\"}";
-            }
-        }
-
-        private HttpURLConnection openBridgeConnection(String reqId, String method, String url, String headersJson, String body, int timeoutMs) throws Exception {
-            String m = (method == null || method.trim().isEmpty()) ? "GET" : method.trim().toUpperCase(java.util.Locale.ROOT);
-            URL u = new URL(url);
-            String host = u.getHost();
-            try {
-                resolveBridgeHost(host);
-            } catch (Exception de) {
-                Log.w("CampusNet", "dns fail " + host + " " + de.getClass().getSimpleName());
-            }
-            HttpURLConnection conn = (HttpURLConnection) u.openConnection();
-            int total = timeoutMs > 0 ? timeoutMs : 30000;
-            conn.setConnectTimeout(Math.min(total, 12000));
-            conn.setReadTimeout(total);
-            conn.setRequestMethod(m);
-            conn.setInstanceFollowRedirects(true);
-            conn.setUseCaches(false);
-            boolean hasCT = false;
-            if (headersJson != null && !headersJson.trim().isEmpty()) {
-                JSONObject hdrs = new JSONObject(headersJson);
-                Iterator<String> it = hdrs.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    if (k == null || k.isEmpty()) continue;
-                    String lk = k.toLowerCase(java.util.Locale.ROOT);
-                    if (lk.equals("content-length") || lk.equals("host") || lk.equals("connection")
-                            || lk.equals("accept-encoding") || lk.equals("origin") || lk.equals("referer")
-                            || lk.startsWith("sec-") || lk.startsWith("proxy-")) continue;
-                    if (lk.equals("content-type")) hasCT = true;
-                    conn.setRequestProperty(k, hdrs.optString(k, ""));
-                }
-            }
-            if (!"GET".equals(m) && !"HEAD".equals(m)) {
-                conn.setDoOutput(true);
-                if (!hasCT && body != null && !body.isEmpty()) conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                byte[] payload = body == null ? new byte[0] : body.getBytes("UTF-8");
-                conn.setFixedLengthStreamingMode(payload.length);
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(payload);
-                    os.flush();
-                }
-            }
-            if (reqId != null && !reqId.isEmpty()) activeFetches.put(reqId, conn);
-            return conn;
-        }
-
-        private JSONObject collectBridgeHeaders(HttpURLConnection conn, String url) throws Exception {
-            JSONObject rh = new JSONObject();
-            Map<String, List<String>> respHeaders = conn.getHeaderFields();
-            if (respHeaders != null) {
-                for (Map.Entry<String, List<String>> e : respHeaders.entrySet()) {
-                    String k = e.getKey();
-                    List<String> vals = e.getValue();
-                    if (k == null || vals == null || vals.isEmpty()) continue;
-                    if ("set-cookie".equalsIgnoreCase(k)) {
-                        try {
-                            for (String v : vals) CookieManager.getInstance().setCookie(url, v);
-                        } catch (Exception ignored) {}
-                    }
-                    StringBuilder jv = new StringBuilder();
-                    for (int i = 0; i < vals.size(); i++) {
-                        if (i > 0) jv.append(", ");
-                        jv.append(vals.get(i));
-                    }
-                    rh.put(k, jv.toString());
-                }
-            }
-            return rh;
-        }
-
-        /**
-         * 原生 HTTP 桥：WebView 侧 window.fetch 通过这里走 HttpURLConnection，
-         * 绕开个别 ROM / WebView 版本自身的 DNS 解析失败。返回 JSON：
-         * {ok,status,statusText,headers,body} 或 {ok:false,error}。
-         */
         @JavascriptInterface
         public String nativeFetch(String method, String url, String headersJson, String body, int timeoutMs) {
-            return performNativeFetch(null, method, url, headersJson, body, timeoutMs);
+            return nativeHttpBridge.nativeFetch(method, url, headersJson, body, timeoutMs);
         }
 
-        private String performNativeFetch(String reqId, String method, String url, String headersJson, String body, int timeoutMs) {
-            JSONObject out = new JSONObject();
-            HttpURLConnection conn = null;
-            boolean permit = false;
-            String m = (method == null || method.trim().isEmpty()) ? "GET" : method.trim().toUpperCase(java.util.Locale.ROOT);
-            if (!isAllowedBridgeUrl(url)) return bridgeError("host not allowed");
-            try {
-                permit = fetchPermits.tryAcquire(5, TimeUnit.SECONDS);
-                if (!permit) return bridgeError("too many requests");
-                conn = openBridgeConnection(reqId, method, url, headersJson, body, timeoutMs);
-                int status = conn.getResponseCode();
-                InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                StringBuilder sb = new StringBuilder();
-                if (is != null) {
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
-                        char[] buf = new char[8192];
-                        int n;
-                        while ((n = br.read(buf)) != -1) sb.append(buf, 0, n);
-                    }
-                }
-                JSONObject rh = collectBridgeHeaders(conn, url);
-                String respMsg = conn.getResponseMessage();
-                out.put("ok", true);
-                out.put("status", status);
-                out.put("statusText", respMsg == null ? "" : respMsg);
-                out.put("headers", rh);
-                out.put("body", sb.toString());
-                if (status >= 400) Log.w("CampusNet", m + " " + new URL(url).getHost() + " -> " + status);
-            } catch (Exception e) {
-                try {
-                    out.put("ok", false);
-                    out.put("error", e.getClass().getSimpleName() + ": " + e.getMessage());
-                } catch (Exception ignored) {}
-                Log.w("CampusNet", "fail " + m + " " + url + " " + e.getClass().getSimpleName());
-            } finally {
-                if (reqId != null && !reqId.isEmpty()) activeFetches.remove(reqId);
-                if (conn != null) {
-                    try { conn.disconnect(); } catch (Exception ignored) {}
-                }
-                if (permit) fetchPermits.release();
-            }
-            return out.toString();
-        }
-
-        private void emitStreamEvent(String reqId, String evtJson) {
-            runOnUiThread(() -> {
-                WebView wv = webView;
-                if (wv == null || isFinishing()) return;
-                try {
-                    String js = "window.__xzNativeStreamEvent&&window.__xzNativeStreamEvent("
-                            + JSONObject.quote(reqId) + "," + JSONObject.quote(evtJson) + ")";
-                    wv.evaluateJavascript(js, null);
-                } catch (Exception ignored) {}
-            });
-        }
-
-        /** 异步原生 HTTP 桥：后台线程执行请求，完成后通过 evaluateJavascript 回调主页面，避免阻塞 WebView JS 线程。 */
         @JavascriptInterface
         public void nativeFetchAsync(String reqId, String method, String url, String headersJson, String body, int timeoutMs) {
-            if (reqId == null || reqId.isEmpty()) return;
-            if (!isAllowedBridgeUrl(url)) {
-                String raw = bridgeError("host not allowed");
-                runOnUiThread(() -> {
-                    WebView wv = webView;
-                    if (wv == null || isFinishing()) return;
-                    try {
-                        wv.evaluateJavascript("window.__xzNativeFetchDone&&window.__xzNativeFetchDone("
-                                + JSONObject.quote(reqId) + "," + JSONObject.quote(raw) + ")", null);
-                    } catch (Exception ignored) {}
-                });
-                return;
-            }
-            fetchExecutor.execute(() -> {
-                String raw = performNativeFetch(reqId, method, url, headersJson, body, timeoutMs);
-                runOnUiThread(() -> {
-                    WebView wv = webView;
-                    if (wv == null || isFinishing()) return;
-                    try {
-                        String js = "window.__xzNativeFetchDone&&window.__xzNativeFetchDone("
-                                + JSONObject.quote(reqId) + "," + JSONObject.quote(raw) + ")";
-                        wv.evaluateJavascript(js, null);
-                    } catch (Exception ignored) {}
-                });
-            });
+            nativeHttpBridge.nativeFetchAsync(reqId, method, url, headersJson, body, timeoutMs);
         }
 
-        /** 流式原生 HTTP 桥：SSE/流式回答按块回调，支持取消。 */
         @JavascriptInterface
         public void nativeFetchStream(String reqId, String method, String url, String headersJson, String body, int timeoutMs) {
-            if (reqId == null || reqId.isEmpty()) return;
-            if (!isAllowedBridgeUrl(url)) {
-                emitStreamEvent(reqId, bridgeError("host not allowed"));
-                return;
-            }
-            fetchExecutor.execute(() -> {
-                HttpURLConnection conn = null;
-                boolean permit = false;
-                try {
-                    permit = fetchPermits.tryAcquire(5, TimeUnit.SECONDS);
-                    if (!permit) {
-                        emitStreamEvent(reqId, bridgeError("too many requests"));
-                        return;
-                    }
-                    conn = openBridgeConnection(reqId, method, url, headersJson, body, timeoutMs);
-                    int status = conn.getResponseCode();
-                    JSONObject head = new JSONObject();
-                    head.put("type", "head");
-                    head.put("status", status);
-                    String respMsg = conn.getResponseMessage();
-                    head.put("statusText", respMsg == null ? "" : respMsg);
-                    head.put("headers", collectBridgeHeaders(conn, url));
-                    emitStreamEvent(reqId, head.toString());
-                    InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
-                    if (is != null) {
-                        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"))) {
-                            char[] buf = new char[4096];
-                            StringBuilder pending = new StringBuilder();
-                            long lastEmit = SystemClock.elapsedRealtime();
-                            boolean firstChunk = true;
-                            int n;
-                            while ((n = br.read(buf)) != -1) {
-                                pending.append(buf, 0, n);
-                                long now = SystemClock.elapsedRealtime();
-                                if (firstChunk || pending.length() >= 4096 || now - lastEmit >= 50L) {
-                                    JSONObject ch = new JSONObject();
-                                    ch.put("type", "chunk");
-                                    ch.put("data", pending.toString());
-                                    emitStreamEvent(reqId, ch.toString());
-                                    pending.setLength(0);
-                                    lastEmit = now;
-                                    firstChunk = false;
-                                }
-                            }
-                            if (pending.length() > 0) {
-                                JSONObject ch = new JSONObject();
-                                ch.put("type", "chunk");
-                                ch.put("data", pending.toString());
-                                emitStreamEvent(reqId, ch.toString());
-                            }
-                        }
-                    }
-                    JSONObject end = new JSONObject();
-                    end.put("type", "end");
-                    emitStreamEvent(reqId, end.toString());
-                } catch (Exception e) {
-                    Log.w("CampusNet", "stream fail " + url + " " + e.getClass().getSimpleName());
-                    emitStreamEvent(reqId, bridgeError(e.getClass().getSimpleName() + ": " + e.getMessage()));
-                } finally {
-                    activeFetches.remove(reqId);
-                    if (conn != null) {
-                        try { conn.disconnect(); } catch (Exception ignored) {}
-                    }
-                    if (permit) fetchPermits.release();
-                }
-            });
+            nativeHttpBridge.nativeFetchStream(reqId, method, url, headersJson, body, timeoutMs);
         }
 
         @JavascriptInterface
         public void cancelNativeFetch(String reqId) {
-            if (reqId == null) return;
-            HttpURLConnection c = activeFetches.remove(reqId);
-            if (c != null) {
-                try { c.disconnect(); } catch (Exception ignored) {}
-            }
+            nativeHttpBridge.cancel(reqId);
         }
 
         @JavascriptInterface
@@ -2356,12 +2118,6 @@ public class MainActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
-    private void disconnectAllActiveFetches() {
-        for (Map.Entry<String, HttpURLConnection> e : activeFetches.entrySet()) {
-            try { e.getValue().disconnect(); } catch (Exception ignored) {}
-        }
-        activeFetches.clear();
-    }
 
     @Override
     protected void onDestroy() {
@@ -2369,7 +2125,7 @@ public class MainActivity extends Activity {
         mainHandler.removeCallbacksAndMessages(null);
         ioExecutor.shutdownNow();
         networkExecutor.shutdownNow();
-        disconnectAllActiveFetches();
+        nativeHttpBridge.shutdown();
         fetchExecutor.shutdownNow();
         if (splashOverlay != null) splashOverlay.animate().cancel();
         if (pendingWebPermissionRequest != null) {

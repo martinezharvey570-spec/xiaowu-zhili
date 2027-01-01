@@ -2,6 +2,11 @@
 #
 # 一、三个静态资源让浏览器存一年，回访时一个请求都不发。
 #     代价是必须靠 ?v= 换版本号才能更新，改完文件记得同步改 index.html 里三处引用。
+/xiaowu-zhili.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="xiaowu-zhili.apk"
+  Cache-Control: no-cache, max-age=0, must-revalidate
+
 /pearl.css
   Cache-Control: public, max-age=31536000, immutable
 
