@@ -227,7 +227,7 @@ try {
 
   await send("Page.enable");
   await send("Runtime.enable");
-  await send("Fetch.enable", { patterns: [{ urlPattern: "*api.messageweb.xyz/*", requestStage: "Request" }] });
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*api/*", requestStage: "Request" }] });
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__calls=[];window.AndroidBridge={onAppDataReady:()=>window.__calls.push('ready'),getSafeTopDp:()=>28,getAppVersion:()=>"1.045",loadAuthData:()=>"",saveAuthData:()=>{},clearAuthData:()=>{},syncTheme:()=>{},syncNativeScheduleAndTasks:()=>{}};`

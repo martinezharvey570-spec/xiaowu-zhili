@@ -1,6 +1,6 @@
 # ADR 0003: Login Hot-Path Optimization, Prebuilt Engine Index, and Same-Origin `/api/*` Readiness
 
-- Status: Accepted (code complete; Cloudflare Route cutover optional manual step)
+- Status: Accepted (Cloudflare Route `messageweb.xyz/api/*` bound + frontend switched to same-origin `/api` in 1.066)
 - Date: 2027-01-02
 
 ## Context

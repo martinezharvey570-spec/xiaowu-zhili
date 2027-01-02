@@ -1,3 +1,3 @@
 window.XZ_CONFIG = {
-  API_BASE: "https://api.messageweb.xyz/api"
+  API_BASE: "/api"
 };

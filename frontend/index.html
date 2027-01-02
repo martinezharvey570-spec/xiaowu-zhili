@@ -7,8 +7,7 @@
   <meta name="theme-color" content="#f8fafc">
   <script src="native-fetch.js?v=56e4f533"></script>
   <script src="boot-flow.js?v=8fb99e07"></script>
-  <link rel="preconnect" href="https://api.messageweb.xyz" crossorigin>
-  <link rel="dns-prefetch" href="https://api.messageweb.xyz">
+
   <script>
     (function () {
       try {
@@ -64,7 +63,7 @@
             var earlyCtrl = typeof AbortController === "function" ? new AbortController() : null;
             var earlyTimer = earlyCtrl ? setTimeout(function () { try { earlyCtrl.abort(); } catch (e) {} }, 8000) : null;
             var earlyClear = function () { if (earlyTimer) { clearTimeout(earlyTimer); earlyTimer = null; } };
-            window.__XZ_EARLY_HOME__ = fetch("https://api.messageweb.xyz/api/sync/home", {
+            window.__XZ_EARLY_HOME__ = fetch("/api/sync/home", {
               method: "POST",
               headers: earlyHeaders,
               signal: earlyCtrl ? earlyCtrl.signal : undefined
@@ -89,7 +88,7 @@
   <script>/* @xz-study-catalogs:start */window.__XZ_STUDY_CATALOGS = {"phys_c2":"/studydesk/data/catalog/assets/phys_c2.ac63cc3b.json","gs":"/studydesk/data/catalog/assets/gs.ecff5442.json","xd":"/studydesk/data/catalog/assets/xd.c91c16e0.json","gl":"/studydesk/data/catalog/assets/gl.38ae93aa.json","java":"/studydesk/data/catalog/assets/java.d078c934.json","db":"/studydesk/data/catalog/assets/db.b82b72ca.json","xdhy":"/studydesk/data/catalog/assets/xdhy.89b0b18c.json","xlx":"/studydesk/data/catalog/assets/xlx.ac1a7133.json","kg":"/studydesk/data/catalog/assets/kg.cd782625.json","wl":"/studydesk/data/catalog/assets/wl.53ca2b2b.json","my":"/studydesk/data/catalog/assets/my.005d412a.json","mg":"/studydesk/data/catalog/assets/mg.bab93b7d.json","sxdd":"/studydesk/data/catalog/assets/sxdd.38e877b4.json","jds":"/studydesk/data/catalog/assets/jds.db9966ab.json","kx":"/studydesk/data/catalog/assets/kx.684b27f8.json"};/* @xz-study-catalogs:end */</script>
   <script defer src="slider.js?v=f90a7248"></script>
   <script defer src="android-bridge.js?v=4afea830"></script>
-  <script defer src="config.js?v=2a246464"></script>
+  <script defer src="config.js?v=90edaac8"></script>
   <script defer src="app.js?v=3f69b12c" fetchpriority="high"></script>
   <script defer src="ios-polish.js?v=56173cd7"></script>
   <script defer src="diagnostics.js?v=9f93122a"></script>

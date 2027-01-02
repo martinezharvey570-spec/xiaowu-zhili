@@ -1,9 +1,9 @@
 {
-  "versionCode": 123,
-  "versionName": "1.065",
-  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk?v=123",
-  "notes": "1. 登录与首页后端热路径提速：用户缓存预热、首页摘要共享无回环、登录限流快筛、D1 新索引；2. 预构建知识库引擎索引，冷启动检索大幅提速；3. 前端关键小脚本内联与 esbuild 压缩，减少首屏请求、登录更顺滑；4. 保留全部显示效果与交互。",
-  "releaseNotes": "1. 登录与首页后端热路径提速：用户缓存预热、首页摘要共享无回环、登录限流快筛、D1 新索引；2. 预构建知识库引擎索引，冷启动检索大幅提速；3. 前端关键小脚本内联与 esbuild 压缩，减少首屏请求、登录更顺滑；4. 保留全部显示效果与交互。",
-  "apkSha256": "4befa18d8938cf49f8e612ba7dd19f54789f02069311ab12317afb1ac2313266",
-  "apkSize": 640046
+  "versionCode": 124,
+  "versionName": "1.066",
+  "apkUrl": "https://messageweb.xyz/xiaowu-zhili.apk?v=124",
+  "notes": "1. API 全面切换为同源 /api（Cloudflare 已绑定 messageweb.xyz/api/* 至 Worker），消除跨域冷登录 OPTIONS 预检；2. 移除不再需要的 api 域名预连接；3. 其余功能与显示效果不变。",
+  "releaseNotes": "1. API 全面切换为同源 /api（Cloudflare 已绑定 messageweb.xyz/api/* 至 Worker），消除跨域冷登录 OPTIONS 预检；2. 移除不再需要的 api 域名预连接；3. 其余功能与显示效果不变。",
+  "apkSha256": "0484e39786f5502fd0026e6bddf5ec71cf410fa9a8dfaa0ea3e75abeaaa8049e",
+  "apkSize": 639969
 }
