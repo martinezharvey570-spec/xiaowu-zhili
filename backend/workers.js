@@ -380,6 +380,7 @@ async function ensureSchema(env) {
         created_at TEXT NOT NULL
       )`),
             env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_tasks_user_id ON tasks(user_id)`),
+            env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_tasks_user_status ON tasks(user_id, status)`),
             env.DB.prepare(`CREATE TABLE IF NOT EXISTS user_schedules (
         user_id INTEGER PRIMARY KEY,
         start_date TEXT NOT NULL DEFAULT '2026-08-31',
@@ -423,6 +424,7 @@ async function ensureSchema(env) {
         reset_at INTEGER NOT NULL,
         PRIMARY KEY (bucket, key)
       )`),
+            env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_rate_limits_reset_at ON rate_limits(reset_at)`),
             env.DB.prepare(`CREATE TABLE IF NOT EXISTS study_sync (
         user_id INTEGER PRIMARY KEY,
         records TEXT NOT NULL DEFAULT '{}',
@@ -912,38 +914,68 @@ function indexChunkPostings(hay, idx, postings) {
 
 let _kbRawText = null;
 let _kbChunks = null;
+let _kbPrebuiltIndex = null;
 let _kbLoadError = null;
 let _kbPromise = null;
-// 冷启动优先读取 CI 预构建的分块 JSON（chunks.json.gz，跳过 28.5 万字符原文解析）；缺失时回退解析原文
-// 直接返回原始 JSON 文本以消除冷隔离 JSON.parse -> JSON.stringify -> caches.put -> JSON.parse 的双次序列化
+function decodeB64TypedArray(b64, Ctor, expectedLen = -1) {
+    if (typeof b64 !== "string" || !b64) throw new Error("invalid base64 typed array");
+    const bin = atob(b64);
+    if (bin.length % Ctor.BYTES_PER_ELEMENT !== 0) throw new Error("misaligned typed array length");
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const view = new Ctor(bytes.buffer);
+    if (expectedLen >= 0 && view.length !== expectedLen) throw new Error("unexpected typed array length");
+    return view;
+}
+// 冷启动并行读取 chunks.json(.gz) 与预构建 engine-index.json(.gz)，跳过 Workers 隔离开局 ~400ms CPU 建模
+async function loadPrebuiltIndexFromR2(env, gunzipText) {
+    try {
+        const ig = await env.KNOWLEDGE_R2.get("knowledge/engine-index.json.gz");
+        if (ig) {
+            const raw = await gunzipText(ig);
+            if (raw && raw.trim().startsWith("{")) return raw;
+        }
+    } catch {}
+    try {
+        const ij = await env.KNOWLEDGE_R2.get("knowledge/engine-index.json");
+        if (ij) {
+            const raw = await ij.text();
+            if (raw && raw.trim().startsWith("{")) return raw;
+        }
+    } catch {}
+    return null;
+}
 async function loadKnowledgeDataFromR2(env) {
     if (!env.KNOWLEDGE_R2) throw new Error("缺少 R2 绑定 KNOWLEDGE_R2");
     const gunzipText = async (obj) => {
         const ds = new DecompressionStream("gzip");
         return await new Response(obj.body.pipeThrough(ds)).text();
     };
-    const cg = await env.KNOWLEDGE_R2.get("knowledge/chunks.json.gz");
+    const [cg, indexRaw] = await Promise.all([
+        env.KNOWLEDGE_R2.get("knowledge/chunks.json.gz"),
+        loadPrebuiltIndexFromR2(env, gunzipText)
+    ]);
     if (cg) {
         try {
             const rawText = await gunzipText(cg);
-            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks" };
+            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks", indexRaw };
         } catch (e) { console.warn("[kb] corrupt chunks.json.gz, falling back", e); }
     }
     const cj = await env.KNOWLEDGE_R2.get("knowledge/chunks.json");
     if (cj) {
         try {
             const rawText = await cj.text();
-            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks" };
+            if (rawText && rawText.trim().startsWith("[")) return { rawText, kind: "chunks", indexRaw };
         } catch (e) { console.warn("[kb] corrupt chunks.json, falling back", e); }
     }
     const gz = await env.KNOWLEDGE_R2.get("knowledge/base.txt.gz");
     if (gz) {
-        try { return { rawText: await gunzipText(gz), kind: "text" }; }
+        try { return { rawText: await gunzipText(gz), kind: "text", indexRaw: null }; }
         catch (e) { console.warn("[kb] corrupt base.txt.gz, falling back", e); }
     }
     const raw = await env.KNOWLEDGE_R2.get("knowledge/base.txt");
     if (!raw) throw new Error("R2 中不存在 knowledge/chunks.json(.gz) 或 knowledge/base.txt(.gz)");
-    return { rawText: await raw.text(), kind: "text" };
+    return { rawText: await raw.text(), kind: "text", indexRaw: null };
 }
 async function ensureKnowledgeBase(env) {
     if (_kbChunks || _kbRawText) return _kbChunks || _kbRawText;
@@ -954,21 +986,24 @@ async function ensureKnowledgeBase(env) {
                 // 边缘缓存（5 分钟）：同机房的其它隔离实例直接复用，减少 R2 读取次数
                 const cache = (typeof caches !== "undefined" && caches && caches.default) ? caches.default : null;
                 const cacheKey = new Request("https://xiaowu-knowledge.internal/knowledge/data-v2");
-                let payloadText = null, kind = null;
+                const indexCacheKey = new Request("https://xiaowu-knowledge.internal/knowledge/engine-index-v6");
+                let payloadText = null, kind = null, indexRaw = null;
                 if (cache) {
                     try {
-                        const hit = await cache.match(cacheKey);
+                        const [hit, ihit] = await Promise.all([cache.match(cacheKey), cache.match(indexCacheKey)]);
                         if (hit) { payloadText = await hit.text(); kind = hit.headers.get("X-Kb-Kind"); }
+                        if (ihit) { indexRaw = await ihit.text(); }
                     } catch (e) { /* 缓存不可用时忽略，直接读 R2 */ }
                 }
                 if (!payloadText || (kind !== "chunks" && kind !== "text")) {
                     const data = await loadKnowledgeDataFromR2(env);
                     payloadText = data.rawText;
                     kind = data.kind;
+                    indexRaw = data.indexRaw || indexRaw;
                     if (cache) {
-                        try {
-                            await cache.put(cacheKey, new Response(payloadText, { headers: { "Cache-Control": "max-age=300", "X-Kb-Kind": kind } }));
-                        } catch (e) { /* 回填失败不影响本次加载 */ }
+                        const puts = [cache.put(cacheKey, new Response(payloadText, { headers: { "Cache-Control": "max-age=300", "X-Kb-Kind": kind } })).catch(() => {})];
+                        if (indexRaw) puts.push(cache.put(indexCacheKey, new Response(indexRaw, { headers: { "Cache-Control": "max-age=300" } })).catch(() => {}));
+                        try { await Promise.all(puts); } catch (e) { /* 回填失败不影响本次加载 */ }
                     }
                 }
                 if (kind === "chunks") {
@@ -977,11 +1012,35 @@ async function ensureKnowledgeBase(env) {
                         if (!Array.isArray(parsed) || !parsed.length) throw new Error("chunks.json 为空或格式无效");
                         _kbChunks = parsed;
                         _kbRawText = null;
+                        if (indexRaw) {
+                            try {
+                                const pi = JSON.parse(indexRaw);
+                                const expectedDigest = etagOf(payloadText);
+                                const hasRequiredFields = pi
+                                    && pi.version === KNOWLEDGE_SEARCH_VERSION
+                                    && pi.postingsEncoding === "delta36"
+                                    && pi.chunkCount === parsed.length
+                                    && (!pi.chunksDigest || pi.chunksDigest === expectedDigest)
+                                    && pi.postings && typeof pi.postings === "object"
+                                    && typeof pi.bloomB64 === "string"
+                                    && typeof pi.kbLenB64 === "string"
+                                    && typeof pi.vecNormB64 === "string"
+                                    && typeof pi.simHashB64 === "string"
+                                    && typeof pi.minHashB64 === "string";
+                                if (hasRequiredFields) {
+                                    _kbPrebuiltIndex = pi;
+                                } else {
+                                    _kbPrebuiltIndex = null;
+                                }
+                            } catch { _kbPrebuiltIndex = null; }
+                        } else {
+                            _kbPrebuiltIndex = null;
+                        }
                     } catch (pe) {
                         if (cache) { try { await cache.delete(cacheKey); } catch {} }
                         throw pe;
                     }
-                } else { _kbRawText = payloadText; _kbChunks = null; }
+                } else { _kbRawText = payloadText; _kbChunks = null; _kbPrebuiltIndex = null; }
                 _kbLoadError = null;
             } catch (e) {
                 _kbLoadError = e.message || String(e);
@@ -1013,16 +1072,6 @@ function getKnowledgeEngine() {
 
     const docChunksMap = new Map();
     const docSeq = new Map();
-    const kbLen = new Float64Array(searchable.length);
-    const postings = new Map();
-    const bloom = createBloomFilter(KB_BLOOM_BITS, KB_BLOOM_HASHES);
-    const termTotalTf = new Map();
-    const chunkSimHash = new Array(searchable.length);
-    const chunkMinHash = new Array(searchable.length);
-    const chunkVecNorm = new Float32Array(searchable.length);
-    let lenSum = 0;
-    let entropySum = 0;
-
     for (let i = 0; i < searchable.length; i++) {
         const c = searchable[i];
         const key = c.docTitle || c.name;
@@ -1030,24 +1079,87 @@ function getKnowledgeEngine() {
         docChunksMap.get(key).push({ name: c.name, content: c.content, dept: c.dept, category: c.category, date: c.date, url: c.url });
         if (!docSeq.has(key)) docSeq.set(key, []);
         docSeq.get(key).push(c);
-        const len = c.hay.length + TITLE_WEIGHT * c.titleHay.length;
-        kbLen[i] = len;
-        lenSum += len;
-        indexChunkPostings(c.hay, i, postings);
-        // 单次特征提取复用：计算 64 位 SimHash、16 维 MinHash 草图、稀疏 TF-L2 范数及香农字符熵
-        const headSlice = c.titleHay + " " + c.content.slice(0, 720);
-        const sh = extractShingleMap(headSlice, 140);
-        chunkSimHash[i] = computeSimHash64FromMap(sh);
-        chunkMinHash[i] = computeMinHash16FromMap(sh, 96);
-        entropySum += shannonEntropy(c.content.slice(0, 720));
-        let n2 = 0;
-        for (const [tok, tf] of sh) {
-            n2 += tf * tf;
-            termTotalTf.set(tok, (termTotalTf.get(tok) || 0) + tf);
-        }
-        chunkVecNorm[i] = Math.sqrt(Math.max(1e-6, n2));
     }
-    for (const term of postings.keys()) bloomAdd(bloom, term);
+
+    const pi = (_kbPrebuiltIndex && _kbPrebuiltIndex.version === KNOWLEDGE_SEARCH_VERSION && _kbPrebuiltIndex.chunkCount === searchable.length)
+        ? _kbPrebuiltIndex
+        : null;
+
+    let kbLen, postings, bloom, termTotalTf, chunkSimHash, chunkMinHash, chunkVecNorm, avgLen, totalCorpusTokens, avgChunkEntropy;
+    let usedPrebuilt = false;
+    if (pi) {
+        try {
+            // 预构建索引直载路径（含严格长度校验与异常回退）：跳过全部特征哈希/倒排分词计算
+            const N = searchable.length;
+            const bBits = pi.bloomBits || KB_BLOOM_BITS;
+            kbLen = decodeB64TypedArray(pi.kbLenB64, Float64Array, N);
+            chunkVecNorm = decodeB64TypedArray(pi.vecNormB64, Float32Array, N);
+            const simFlat = decodeB64TypedArray(pi.simHashB64, Uint32Array, N * 2);
+            const minFlat = decodeB64TypedArray(pi.minHashB64, Uint32Array, N * MINHASH_SIZE);
+            const bloomBits = decodeB64TypedArray(pi.bloomB64, Uint32Array, Math.ceil(bBits / 32));
+            chunkSimHash = new Array(N);
+            chunkMinHash = new Array(N);
+            for (let i = 0; i < N; i++) {
+                chunkSimHash[i] = [simFlat[i * 2], simFlat[i * 2 + 1]];
+                chunkMinHash[i] = minFlat.subarray(i * MINHASH_SIZE, (i + 1) * MINHASH_SIZE);
+            }
+            bloom = { bits: bloomBits, m: bBits, k: pi.bloomHashes || KB_BLOOM_HASHES };
+            postings = new Map();
+            for (const [k, encStr] of Object.entries(pi.postings)) {
+                if (!encStr) { postings.set(k, []); continue; }
+                const parts = String(encStr).split(",");
+                const arr = new Array(parts.length);
+                let acc = 0;
+                for (let j = 0; j < parts.length; j++) {
+                    acc += parseInt(parts[j], 36) || 0;
+                    arr[j] = acc;
+                }
+                postings.set(k, arr);
+            }
+            termTotalTf = new Map(Object.entries(pi.termTotalTf || {}));
+            avgLen = Number(pi.avgLen) || 1;
+            totalCorpusTokens = Number(pi.totalCorpusTokens) || avgLen;
+            avgChunkEntropy = Number(pi.avgChunkEntropy) || 0;
+            usedPrebuilt = true;
+        } catch (idxErr) {
+            console.warn("[kb] prebuilt engine-index decode failed, falling back to runtime build", idxErr);
+            _kbPrebuiltIndex = null;
+        }
+    }
+    if (!usedPrebuilt) {
+        kbLen = new Float64Array(searchable.length);
+        postings = new Map();
+        bloom = createBloomFilter(KB_BLOOM_BITS, KB_BLOOM_HASHES);
+        termTotalTf = new Map();
+        chunkSimHash = new Array(searchable.length);
+        chunkMinHash = new Array(searchable.length);
+        chunkVecNorm = new Float32Array(searchable.length);
+        let lenSum = 0;
+        let entropySum = 0;
+        for (let i = 0; i < searchable.length; i++) {
+            const c = searchable[i];
+            const len = c.hay.length + TITLE_WEIGHT * c.titleHay.length;
+            kbLen[i] = len;
+            lenSum += len;
+            indexChunkPostings(c.hay, i, postings);
+            // 单次特征提取复用：计算 64 位 SimHash、16 维 MinHash 草图、稀疏 TF-L2 范数及香农字符熵
+            const headSlice = c.titleHay + " " + c.content.slice(0, 720);
+            const sh = extractShingleMap(headSlice, 140);
+            chunkSimHash[i] = computeSimHash64FromMap(sh);
+            chunkMinHash[i] = computeMinHash16FromMap(sh, 96);
+            entropySum += shannonEntropy(c.content.slice(0, 720));
+            let n2 = 0;
+            for (const [tok, tf] of sh) {
+                n2 += tf * tf;
+                termTotalTf.set(tok, (termTotalTf.get(tok) || 0) + tf);
+            }
+            chunkVecNorm[i] = Math.sqrt(Math.max(1e-6, n2));
+        }
+        for (const term of postings.keys()) bloomAdd(bloom, term);
+        avgLen = Math.max(1, lenSum / Math.max(1, searchable.length));
+        totalCorpusTokens = Math.max(1, lenSum);
+        avgChunkEntropy = Number((entropySum / Math.max(1, searchable.length)).toFixed(3));
+    }
 
     const docs = buildDocCatalog(chunks);
     const officialDirectLinks = docs.filter(d => !!d.url).length;
@@ -1057,8 +1169,8 @@ function getKnowledgeEngine() {
         docChunksMap,
         docSeq,
         kbLen,
-        avgLen: Math.max(1, lenSum / Math.max(1, searchable.length)),
-        totalCorpusTokens: Math.max(1, lenSum),
+        avgLen,
+        totalCorpusTokens,
         allTitles: searchable.map(c => c.titleHay).join("\n"),
         postings,
         bloom,
@@ -1066,7 +1178,8 @@ function getKnowledgeEngine() {
         chunkSimHash,
         chunkMinHash,
         chunkVecNorm,
-        avgChunkEntropy: Number((entropySum / Math.max(1, searchable.length)).toFixed(3)),
+        avgChunkEntropy,
+        indexSource: usedPrebuilt ? "prebuilt" : "runtime",
         docs,
         docCount: docs.length,
         officialDirectLinks,
@@ -2725,9 +2838,37 @@ function checkRateLimit(map, ip, maxCount, windowMs, errorMsg) {
     if (map.size > 5000) evictRateLimitMap(map, nowMs, 5000);
 }
 
-// 全局限流：D1 共享计数（跨隔离实例生效，免费版之前是每实例独立计数形同虚设）；D1 异常时自动回退内存限流
-async function checkRateLimitGlobal(env, bucket, memMap, key, maxCount, windowMs, errorMsg) {
+// 全局限流：D1 共享计数（跨隔离实例生效）；支持 auth 登录内存快筛 + 突增升级 D1 强一致校验，避免正常单次登录白等 D1 写往返
+const AUTH_FAST_HITS = new Map();
+async function checkRateLimitGlobal(env, bucket, memMap, key, maxCount, windowMs, errorMsg, opts = {}) {
     const nowMs = Date.now();
+    const fastAllowed = opts && opts.fastPath === true && opts.ctx && maxCount > 3;
+    if (fastAllowed) {
+        const fk = `${bucket}:${key}`;
+        let st = AUTH_FAST_HITS.get(fk);
+        if (!st || st.resetAt <= nowMs) {
+            st = { count: 0, resetAt: nowMs + windowMs };
+        } else {
+            AUTH_FAST_HITS.delete(fk);
+        }
+        st.count++;
+        AUTH_FAST_HITS.set(fk, st);
+        if (AUTH_FAST_HITS.size > 4000) evictRateLimitMap(AUTH_FAST_HITS, nowMs, 4000);
+        if (st.count <= 1) {
+            checkRateLimit(memMap, key, maxCount, windowMs, errorMsg);
+            if (env && env.DB && typeof env.DB.prepare === "function") {
+                runInBackground(opts.ctx, () =>
+                    env.DB.prepare(
+                        `INSERT INTO rate_limits(bucket, key, count, reset_at) VALUES(?, ?, 1, ?)
+                         ON CONFLICT(bucket, key) DO UPDATE SET
+                           count = CASE WHEN reset_at <= ? THEN 1 ELSE count + 1 END,
+                           reset_at = CASE WHEN reset_at <= ? THEN ? ELSE reset_at END`
+                    ).bind(bucket, key, nowMs + windowMs, nowMs, nowMs, nowMs + windowMs).run()
+                );
+            }
+            return;
+        }
+    }
     try {
         if (env && env.DB && typeof env.DB.prepare === "function") {
             const row = await env.DB.prepare(
@@ -6163,6 +6304,7 @@ async function handleHealth(env, headers) {
                     custom_knowledge_files: customDocsHealth.length,
                     knowledge_chunks: (base ? base.chunks.length : 0) + customDocsHealth.length,
                     knowledge_search_version: KNOWLEDGE_SEARCH_VERSION,
+                    knowledge_index_source: base ? base.indexSource : "none",
                     algo_features: [
                         "bloom-filter-reject",
                         "simhash64-lsh-semantic-cache",
@@ -6393,100 +6535,99 @@ async function readSchedule(env, u) {
     };
 }
 
+async function buildHomeSummary(env, u) {
+    const partial = [];
+    const cachedNotices = (__noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS && Array.isArray(__noticesListCache.data))
+        ? __noticesListCache.data
+        : null;
+    const parseScheduleRow = row => {
+        let courses = [];
+        if (row && row.courses_json) { try { courses = JSON.parse(row.courses_json); } catch {} }
+        return {
+            start_date: row?.start_date || "2026-08-31",
+            total_weeks: Number(row?.total_weeks) || 18,
+            courses: Array.isArray(courses) ? courses : [],
+            updated_at: row?.updated_at || ""
+        };
+    };
+    const tallyTaskRows = rows => {
+        let pending = 0, done = 0;
+        for (const row of (rows || [])) {
+            if (row.status === "pending") pending += Number(row.c) || 0;
+            else if (row.status === "completed") done += Number(row.c) || 0;
+        }
+        return { pending, done };
+    };
+    // 覆盖索引 idx_tasks_user_status (user_id, status)：零回表、零临时 B-tree CASE WHEN 排序
+    const stmtTaskStats = env.DB.prepare("SELECT status, COUNT(*) AS c FROM tasks WHERE user_id=? GROUP BY status").bind(u.id);
+    const stmtSched = env.DB.prepare("SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?").bind(u.id);
+
+    if (typeof env.DB.batch === "function") {
+        try {
+            if (cachedNotices) {
+                const [tRes, sRes] = await env.DB.batch([stmtTaskStats, stmtSched]);
+                const recentNotices = cachedNotices.slice(0, 3).map(n => ({
+                    id: n.id, title: n.title, category: n.category, audience: n.audience,
+                    deadline: n.deadline, publisher_id: n.publisher_id, created_at: n.created_at,
+                    body: String(n.body || "").slice(0, 120), publisher: n.publisher || "系统管理员"
+                }));
+                const { pending, done } = tallyTaskRows(tRes && tRes.results);
+                const stats = { notices: Math.min(200, cachedNotices.length), tasks: pending + done, pendingTasks: pending, doneTasks: done };
+                const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
+                return { me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial };
+            }
+            const stmtRecent = env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3");
+            const stmtNCount = env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)");
+            const [rRes, nRes, tRes, sRes] = await env.DB.batch([stmtRecent, stmtNCount, stmtTaskStats, stmtSched]);
+            const recentNotices = (rRes && Array.isArray(rRes.results)) ? rRes.results : [];
+            const nCount = Number(nRes && nRes.results && nRes.results[0] && nRes.results[0].c) || 0;
+            const { pending, done } = tallyTaskRows(tRes && tRes.results);
+            const stats = { notices: nCount, tasks: pending + done, pendingTasks: pending, doneTasks: done };
+            const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
+            return { me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial };
+        } catch (e) {
+            /* 批处理异常时回退到隔离的 Promise.allSettled，保留 partial 语义 */
+        }
+    }
+
+    const [recentP, statsP, schedP] = await Promise.allSettled([
+        env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
+        (async () => {
+            const [nRow, tRows] = await Promise.all([
+                env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first(),
+                stmtTaskStats.all()
+            ]);
+            const { pending, done } = tallyTaskRows(tRows.results);
+            return { notices: Number(nRow && nRow.c) || 0, tasks: pending + done, pendingTasks: pending, doneTasks: done };
+        })(),
+        readSchedule(env, u)
+    ]);
+    let recentNotices = [];
+    if (recentP.status === "fulfilled" && recentP.value && Array.isArray(recentP.value.results)) recentNotices = recentP.value.results;
+    else partial.push("recentNotices");
+    let stats = { notices: 0, tasks: 0, pendingTasks: 0, doneTasks: 0 };
+    if (statsP.status === "fulfilled") stats = statsP.value;
+    else partial.push("stats");
+    let schedule = null;
+    if (schedP.status === "fulfilled") schedule = schedP.value;
+    else partial.push("schedule");
+    return { me: publicUser(u), stats, recentNotices, schedule, partial };
+}
+
 async function handleSyncRoutes(reqCtx) {
     const { request, env, path, headers, preloadedUser } = reqCtx;
 
     if (path === "/api/sync/home" && request.method === "POST") {
-        /* T2c + D1 RPC 融合：利用 env.DB.batch 将多条独立查询合并为 1 次数据库往返；
-           若 __noticesListCache 仍新鲜则直接内存裁剪复用，连 notices 查询都省掉。
-           batch 失败时自动回退至逐项 Promise.allSettled，保持 partial 局部降级语义。 */
         const u = preloadedUser || await getUser(request, env);
-        const partial = [];
-        const cachedNotices = (__noticesListCache && Date.now() - __noticesListCache.ts < NOTICES_CACHE_TTL_MS && Array.isArray(__noticesListCache.data))
-            ? __noticesListCache.data
-            : null;
-        const parseScheduleRow = row => {
-            let courses = [];
-            if (row && row.courses_json) { try { courses = JSON.parse(row.courses_json); } catch {} }
-            return {
-                start_date: row?.start_date || "2026-08-31",
-                total_weeks: Number(row?.total_weeks) || 18,
-                courses: Array.isArray(courses) ? courses : [],
-                updated_at: row?.updated_at || ""
-            };
-        };
-        const tallyTaskRows = rows => {
-            let pending = 0, done = 0;
-            for (const row of (rows || [])) {
-                if (row.status === "pending") pending += Number(row.c) || 0;
-                else if (row.status === "completed") done += Number(row.c) || 0;
-            }
-            return { pending, done };
-        };
-        const stmtTaskStats = env.DB.prepare("SELECT status, COUNT(*) AS c FROM (SELECT status FROM tasks WHERE user_id=? ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END ASC, CASE WHEN due_date IS NULL OR due_date='' THEN 1 ELSE 0 END ASC, due_date ASC, created_at DESC LIMIT 500) GROUP BY status").bind(u.id);
-        const stmtSched = env.DB.prepare("SELECT start_date, total_weeks, courses_json, updated_at FROM user_schedules WHERE user_id = ?").bind(u.id);
-
-        const respondHome = (payload) => {
-            // 同一份实际返回的数据决定版本，等长改名、正文和截止日期变更也能失效。
-            const etag = etagOf(JSON.stringify(payload));
-            const hHome = { ...headers, "ETag": etag, "Cache-Control": "private, no-cache" };
-            const inm = request.headers.get("If-None-Match") || "";
-            if (!payload.partial.length && inm && inm.split(",").some(t => t.trim() === etag)) {
-                return new Response(null, { status: 304, headers: hHome });
-            }
-            return json({ ...payload, etag }, 200, hHome);
-        };
-
-        if (typeof env.DB.batch === "function") {
-            try {
-                if (cachedNotices) {
-                    const [tRes, sRes] = await env.DB.batch([stmtTaskStats, stmtSched]);
-                    const recentNotices = cachedNotices.slice(0, 3).map(n => ({
-                        id: n.id, title: n.title, category: n.category, audience: n.audience,
-                        deadline: n.deadline, publisher_id: n.publisher_id, created_at: n.created_at,
-                        body: String(n.body || "").slice(0, 120), publisher: n.publisher || "系统管理员"
-                    }));
-                    const { pending, done } = tallyTaskRows(tRes && tRes.results);
-                    const stats = { notices: Math.min(200, cachedNotices.length), tasks: pending + done, pendingTasks: pending, doneTasks: done };
-                    const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
-                    return respondHome({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial });
-                }
-                const stmtRecent = env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3");
-                const stmtNCount = env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)");
-                const [rRes, nRes, tRes, sRes] = await env.DB.batch([stmtRecent, stmtNCount, stmtTaskStats, stmtSched]);
-                const recentNotices = (rRes && Array.isArray(rRes.results)) ? rRes.results : [];
-                const nCount = Number(nRes && nRes.results && nRes.results[0] && nRes.results[0].c) || 0;
-                const { pending, done } = tallyTaskRows(tRes && tRes.results);
-                const stats = { notices: nCount, tasks: pending + done, pendingTasks: pending, doneTasks: done };
-                const schedRow = (sRes && Array.isArray(sRes.results) ? sRes.results[0] : null) || null;
-                return respondHome({ me: publicUser(u), stats, recentNotices, schedule: parseScheduleRow(schedRow), partial });
-            } catch (e) {
-                /* 批处理异常时回退到隔离的 Promise.allSettled，保留 partial 语义 */
-            }
+        const payload = await buildHomeSummary(env, u);
+        // 同一份实际返回的数据决定版本，等长改名、正文和截止日期变更也能失效。
+        const etag = etagOf(JSON.stringify(payload));
+        const hHome = { ...headers, "ETag": etag, "Cache-Control": "private, no-cache" };
+        const inm = request.headers.get("If-None-Match") || "";
+        if (!payload.partial.length && inm && inm.split(",").some(t => t.trim() === etag)) {
+            return new Response(null, { status: 304, headers: hHome });
         }
-
-        const [recentP, statsP, schedP] = await Promise.allSettled([
-            env.DB.prepare("SELECT n.id, n.title, n.category, n.audience, n.deadline, n.publisher_id, n.created_at, substr(n.body, 1, 120) AS body, COALESCE(p.display_name, '系统管理员') AS publisher FROM notices n LEFT JOIN users p ON p.id=n.publisher_id ORDER BY n.created_at DESC LIMIT 3").all(),
-            (async () => {
-                const [nRow, tRows] = await Promise.all([
-                    env.DB.prepare("SELECT COUNT(*) AS c FROM (SELECT 1 FROM notices ORDER BY created_at DESC LIMIT 200)").first(),
-                    stmtTaskStats.all()
-                ]);
-                const { pending, done } = tallyTaskRows(tRows.results);
-                return { notices: Number(nRow && nRow.c) || 0, tasks: pending + done, pendingTasks: pending, doneTasks: done };
-            })(),
-            readSchedule(env, u)
-        ]);
-        let recentNotices = [];
-        if (recentP.status === "fulfilled" && recentP.value && Array.isArray(recentP.value.results)) recentNotices = recentP.value.results;
-        else partial.push("recentNotices");
-        let stats = { notices: 0, tasks: 0, pendingTasks: 0, doneTasks: 0 };
-        if (statsP.status === "fulfilled") stats = statsP.value;
-        else partial.push("stats");
-        let schedule = null;
-        if (schedP.status === "fulfilled") schedule = schedP.value;
-        else partial.push("schedule");
-        return json({ me: publicUser(u), stats, recentNotices, schedule, partial }, 200, headers);
+        return json({ ...payload, etag }, 200, hHome);
     }
 
     if (path !== "/api/sync/boot" || request.method !== "POST") return null;
@@ -6558,6 +6699,7 @@ async function handleAuthRoutes(reqCtx) {
                     role: "student",
                     created_at: now
                 };
+                authCacheSet(u.id, { ...u, password_hash: p.hash });
 
                 const token = await jwtSign({
                     sub: u.id,
@@ -6575,9 +6717,9 @@ async function handleAuthRoutes(reqCtx) {
                 if (!username || !rawPwd || rawPwd.length > 128) {
                     throw err("用户名或密码错误", 401);
                 }
-                // 登录校验与限流计数并发执行：少一次 D1 串行往返（约 100-300ms）
+                // 登录校验与限流并发执行；正常首访/前 2 次走内存令牌桶快筛（异步记账 D1），突增第 3 次起升级 D1 强一致拦截
                 const [, u] = await Promise.all([
-                    checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试"),
+                    checkRateLimitGlobal(env, "auth", AUTH_LIMIT_MAP, clientIp, AUTH_LIMIT_MAX, AUTH_LIMIT_WINDOW_MS, "登录尝试过于频繁，请一分钟后再试", { fastPath: true, ctx }),
                     env.DB.prepare("SELECT * FROM users WHERE username=?").bind(username).first()
                 ]);
 
@@ -6585,27 +6727,24 @@ async function handleAuthRoutes(reqCtx) {
                     throw err("用户名或密码错误", 401);
                 }
 
+                // 登录成功立即预热 AUTH_USER_CACHE（剥离 password_salt 与回查字段严格一致）
+                const { password_salt: _dropSalt, ...cacheableUser } = u;
+                authCacheSet(u.id, cacheableUser);
+
                 const token = await jwtSign({
                     sub: u.id,
                     pv: getPasswordVersion(u.password_hash),
                     exp: Math.floor(Date.now() / 1000) + 43200
                 }, jwtSecret);
 
-                // 登录成功即一次带回首页摘要，复用已有用户对象，省掉客户端登录后二次 /sync/home 往返
+                // 直接调用内存聚合函数 buildHomeSummary，消除内部伪 Request/Response；partial 降级时不附带 etag
                 let home = null;
                 try {
-                    const homeUrl = new URL(request.url);
-                    homeUrl.pathname = "/api/sync/home";
-                    homeUrl.search = "";
-                    const internalReq = new Request(homeUrl.toString(), {
-                        method: "POST",
-                        headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
-                        body: "{}"
-                    });
-                    const homeRes = await handleSyncRoutes({ request: internalReq, env, path: "/api/sync/home", headers, preloadedUser: u });
-                    if (homeRes && homeRes.ok) {
-                        const hj = await homeRes.json();
-                        if (hj && hj.me) home = hj;
+                    const summary = await buildHomeSummary(env, u);
+                    if (summary && summary.me) {
+                        home = summary.partial.length
+                            ? summary
+                            : { ...summary, etag: etagOf(JSON.stringify(summary)) };
                     }
                 } catch (e) {
                     home = null;

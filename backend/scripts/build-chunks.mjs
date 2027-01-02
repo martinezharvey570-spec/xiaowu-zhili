@@ -61,4 +61,106 @@ const manifest = {
   algoVersion: "hybrid-rag-v6-fusion"
 };
 fs.writeFileSync(path.join(root, "knowledge", "manifest.json"), JSON.stringify(manifest));
-console.log(`[build-chunks] OK docs=${titles.size} chunks=${chunks.length} avgQ=${avgQuality} avgH=${avgEntropy} json=${json.length} chars gz=${gz.length} bytes`);
+
+const chunksDigest = (() => {
+  const s = src.indexOf("const etagOf =");
+  const e = src.indexOf("async function withConditionalCache", s);
+  if (s < 0 || e <= s) throw new Error("未找到 etagOf 定义区间");
+  const fn = new Function(`${src.slice(s, e)} return etagOf;`)();
+  return fn(json);
+})();
+// 预构建 hybrid-rag-v6-fusion 引擎索引（engine-index.json/.gz）：
+// 将倒排表、布隆过滤器、SimHash64、MinHash16、L2 范数与背景词频移至构建期，Worker 冷隔离跳过 ~400ms CPU 建模
+const indexFns = [
+  "shannonEntropy", "fnv1a32", "extractShingleMap",
+  "computeSimHash64FromMap", "createBloomFilter", "bloomAdd",
+  "computeMinHash16FromMap", "indexChunkPostings"
+].map(fnText).join("\n");
+const buildIndex = new Function(`
+  const TITLE_WEIGHT = 3.5;
+  const KB_BLOOM_BITS = 8192;
+  const KB_BLOOM_HASHES = 4;
+  const MINHASH_SIZE = 16;
+  const MINHASH_PRIME = 2147483647;
+  const MINHASH_SEEDS = new Uint32Array([
+    0x9e3779b1, 0x85ebca77, 0xc2b2ae3d, 0x27d4eb2f,
+    0x165667b1, 0xd3a2646c, 0xfd7046c5, 0xb55a4f09,
+    0x4cf5ad43, 0x5f356495, 0x7f4a7c15, 0x94d049bb,
+    0xbf58476d, 0x1ce4e5b9, 0x9b6e87c1, 0x6a09e667
+  ]);
+  ${indexFns}
+  return function(chunks) {
+    const N = chunks.length;
+    const kbLen = new Float64Array(N);
+    const chunkVecNorm = new Float32Array(N);
+    const simHash = new Uint32Array(N * 2);
+    const minHash = new Uint32Array(N * MINHASH_SIZE);
+    const postings = new Map();
+    const bloom = createBloomFilter(KB_BLOOM_BITS, KB_BLOOM_HASHES);
+    const termTotalTf = new Map();
+    let lenSum = 0, entropySum = 0;
+    for (let i = 0; i < N; i++) {
+      const c = chunks[i];
+      const titleHay = String(c.docTitle || c.name || "").toLowerCase();
+      const hay = (String(c.name || "") + "\\n" + String(c.dept || "") + "\\n" + String(c.content || "")).toLowerCase();
+      const len = hay.length + TITLE_WEIGHT * titleHay.length;
+      kbLen[i] = len;
+      lenSum += len;
+      indexChunkPostings(hay, i, postings);
+      const headSlice = titleHay + " " + String(c.content || "").toLowerCase().slice(0, 720);
+      const sh = extractShingleMap(headSlice, 140);
+      const fp = computeSimHash64FromMap(sh);
+      simHash[i * 2] = fp[0];
+      simHash[i * 2 + 1] = fp[1];
+      const mh = computeMinHash16FromMap(sh, 96);
+      minHash.set(mh, i * MINHASH_SIZE);
+      entropySum += shannonEntropy(String(c.content || "").slice(0, 720));
+      let n2 = 0;
+      for (const [tok, tf] of sh) {
+        n2 += tf * tf;
+        termTotalTf.set(tok, (termTotalTf.get(tok) || 0) + tf);
+      }
+      chunkVecNorm[i] = Math.sqrt(Math.max(1e-6, n2));
+    }
+    for (const term of postings.keys()) bloomAdd(bloom, term);
+    // 倒排表 base36 差分编码（[10,12,15] -> "a,2,3"），大幅缩小 R2 传输与 JSON.parse 开销
+    const postingsObj = {};
+    for (const [k, v] of postings) {
+      let prev = 0;
+      const parts = new Array(v.length);
+      for (let j = 0; j < v.length; j++) {
+        const cur = v[j];
+        parts[j] = (cur - prev).toString(36);
+        prev = cur;
+      }
+      postingsObj[k] = parts.join(",");
+    }
+    const termTfObj = {};
+    for (const [k, v] of termTotalTf) termTfObj[k] = v;
+    const toB64 = ta => Buffer.from(ta.buffer, ta.byteOffset, ta.byteLength).toString("base64");
+    return {
+      version: "hybrid-rag-v6-fusion",
+      postingsEncoding: "delta36",
+      chunksDigest: ${JSON.stringify(chunksDigest)},
+      chunkCount: N,
+      avgLen: Math.max(1, lenSum / Math.max(1, N)),
+      totalCorpusTokens: Math.max(1, lenSum),
+      avgChunkEntropy: Number((entropySum / Math.max(1, N)).toFixed(3)),
+      bloomBits: KB_BLOOM_BITS,
+      bloomHashes: KB_BLOOM_HASHES,
+      bloomB64: toB64(bloom.bits),
+      kbLenB64: toB64(kbLen),
+      vecNormB64: toB64(chunkVecNorm),
+      simHashB64: toB64(simHash),
+      minHashB64: toB64(minHash),
+      termTotalTf: termTfObj,
+      postings: postingsObj
+    };
+  };
+`)();
+const engineIndex = buildIndex(chunks);
+const idxJson = JSON.stringify(engineIndex);
+fs.writeFileSync(path.join(root, "knowledge", "engine-index.json"), idxJson);
+const idxGz = zlib.gzipSync(Buffer.from(idxJson, "utf8"), { level: 9 });
+fs.writeFileSync(path.join(root, "knowledge", "engine-index.json.gz"), idxGz);
+console.log(`[build-chunks] OK docs=${titles.size} chunks=${chunks.length} avgQ=${avgQuality} avgH=${avgEntropy} json=${json.length} chars gz=${gz.length}B | idx=${idxJson.length} chars idxGz=${idxGz.length}B`);

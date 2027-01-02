@@ -301,6 +301,7 @@ function shouldSkipForDist(rel, size) {
 
 const JS_MINIFY_TARGETS = new Set([
   "app.js", "config.js", "slider.js", "android-bridge.js",
+  "native-fetch.js", "boot-flow.js", "ios-polish.js", "diagnostics.js",
   "app-ai.js", "app-schedule.js", "app-knowledge.js", "app-admin.js",
   "app-schools.js", "app-tools.js", "app-sched-ui.js",
   "studydesk/sd-app.js", "studydesk/sd-host.js"
@@ -335,9 +336,7 @@ function copyAndOptimize(srcDir, distDir, stats) {
       const minStr = minifyJsWithEsbuild(rawStr, rel) ?? minifyJsSafe(rawStr, rel);
       const min = Buffer.from(minStr, "utf8");
       fs.writeFileSync(dp, min);
-      if (min.length < raw.length) {
-        stats.push({ rel, raw: raw.length, min: min.length, rawBr: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, minBr: zlib.brotliCompressSync(min, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, hRaw: shannonEntropy(raw), hMin: shannonEntropy(min) });
-      }
+      stats.push({ rel, raw: raw.length, min: min.length, rawBr: zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, minBr: zlib.brotliCompressSync(min, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }).length, hRaw: shannonEntropy(raw), hMin: shannonEntropy(min) });
     } else {
       fs.writeFileSync(dp, raw);
     }
@@ -361,6 +360,19 @@ for (const htmlRel of ["index.html", "studydesk/index.html", "sw.js"]) {
   for (const [base, hash] of hashMap) {
     const re = new RegExp("(" + base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")\\?v=[A-Za-z0-9._-]+", "g");
     txt = txt.replace(re, "$1?v=" + hash);
+  }
+  if (htmlRel === "index.html") {
+    // 消除冷访/登录首屏 3 个阻塞型小脚本 HTTP RTT（保留 dist/ 原文件供 sw.js、iframe 与 Android 兜底使用）
+    for (const inlineFile of ["native-fetch.js", "boot-flow.js", "config.js"]) {
+      const jsPath = path.join(DIST, inlineFile);
+      if (!fs.existsSync(jsPath)) continue;
+      const safeJs = fs.readFileSync(jsPath, "utf8");
+      if (/<\/script/i.test(safeJs)) throw new Error(`refusing to inline ${inlineFile}: contains </script`);
+      const tagRe = new RegExp(`<script\\s+(?:defer\\s+)?src="${inlineFile.replace(/\./g, "\\.")}(?:\\?v=[A-Za-z0-9._-]+)?"><\\/script>`);
+      if (tagRe.test(txt)) {
+        txt = txt.replace(tagRe, () => `<script>${safeJs}</script>`);
+      }
+    }
   }
   if (htmlRel === "sw.js") {
     const distDigest = crypto.createHash("sha256")

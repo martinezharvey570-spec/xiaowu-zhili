@@ -1,8 +1,8 @@
 {
   "appVersion": "1.215",
   "note": "Web 资源单一清单（T4）。运行 node tools/sync-web-assets.mjs 按文件内容哈希写入 ?v=、内联懒加载映射与预缓存列表；未改动的文件保持同一 URL，可复用旧缓存。",
-  "swCacheSeq": 1296,
-  "lastDigest": "d93f60ebb9bb",
+  "swCacheSeq": 1298,
+  "lastDigest": "822ee56d6a68",
   "entries": [
     "index.html",
     "studydesk/index.html"

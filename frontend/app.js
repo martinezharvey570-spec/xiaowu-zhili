@@ -1583,9 +1583,15 @@ $("appBootRetryBtn")?.addEventListener("click", async () => {
   } else {
     set_boot_progress(100, "校园服务已就绪 ✨", false);
     await finish_boot_gate(true);
-    schedule_check_ai();
+    // 未登录首屏先让表单可交互，AI 健康探测延后到空闲期执行
+    run_when_idle(() => schedule_check_ai(), 1800, 600);
   }
 });
+
+function run_when_idle(fn, timeoutMs = 1600, fallbackMs = 500) {
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(fn, { timeout: timeoutMs });
+  else setTimeout(fn, fallbackMs);
+}
 
 // 一次预取只能交给发起它的会话。只在本地确实保留同版摘要时接受 304。
 async function load_home_summary(signal, etag = "") {
@@ -1651,9 +1657,11 @@ async function __revalidate_boot_summary(expectedToken, prevEtag, signal) {
       $("newNotice")?.classList.toggle("hide", me?.role !== "admin");
       document.querySelectorAll(".admin-only").forEach(el => el.classList.toggle("hide", me?.role !== "admin"));
       render_home();
-      schedule_check_ai();
-      setTimeout(prefetch_page_css_lazy, 1800);
-      setTimeout(prefetch_app_chunks_idle, 2400);
+      run_when_idle(() => {
+        schedule_check_ai();
+        setTimeout(prefetch_page_css_lazy, 1200);
+        setTimeout(prefetch_app_chunks_idle, 1800);
+      }, 2000, 600);
     }
   } catch (e) {
     if (!current()) return;
@@ -1908,8 +1916,9 @@ async function enter(isBoot = false) {
       .forEach(el => el.classList.toggle("hide", me?.role !== "admin"));
     load_starred_notices();
     render_home();
-    render_notices();
-    render_tasks();
+    // 摘要登录路径跳过空列表无效 DOM 渲染，按需进入通知/待办页时再绘制
+    if (noticesFullLoaded || cur_page === "notices") render_notices();
+    if (tasksFullLoaded || cur_page === "tasks") render_tasks();
     if (window.__xzScheduleLoaded || cur_page === "schedule") {
       if (typeof render_schedule_all === "function") render_schedule_all();
     } else if (typeof render_home_schedule_strip === "function") {
@@ -1917,9 +1926,11 @@ async function enter(isBoot = false) {
     }
     if (cur_page === "home") go("home");
     else if (summary_mode_active()) go(cur_page);
-    schedule_check_ai();
-    setTimeout(prefetch_page_css_lazy, 500);
-    setTimeout(prefetch_app_chunks_idle, 700);
+    run_when_idle(() => {
+      schedule_check_ai();
+      setTimeout(prefetch_page_css_lazy, 450);
+      setTimeout(prefetch_app_chunks_idle, 650);
+    }, 1600, 500);
   } catch (renderErr) {
     console.error("Boot render error:", renderErr);
     try { toast("部分界面模块初始化异常，已进入首页"); } catch {}

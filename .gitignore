@@ -25,3 +25,4 @@ backend/knowledge/chunks.json
 
 # 发布压缩产物（由 tools/optimize-dist.mjs 生成，不入库）
 /dist/
+backend/knowledge/engine-index.json
